@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros.html" import task_status %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<form method="post" class="stack">
+  <section class="card form-grid" id="resume">
+    <h2 class="wide">Resume and files</h2>
+    <label class="wide">Base resume (Word .docx) <input name="base_resume_path" value="{{ values.base_resume_path }}"></label>
+    <label class="wide">Applications folder <input name="applications_dir" value="{{ values.applications_dir }}">
+      <span class="muted small">Each application gets its own folder here, e.g. <code>2026-11-23 Company - Role/</code>.</span></label>
+  </section>
+
+  <section class="card form-grid" id="ai">
+    <h2 class="wide">AI (Claude Code CLI)</h2>
+    <p class="wide muted small">Job Desk runs the <code>claude</code> program installed on this Mac in non-interactive mode, so usage counts toward your Claude plan. It never sees your Claude login. Runs use safe mode (your personal Claude Code setup is ignored), and API-key environment variables are removed so nothing is billed to an API account. For your own use only.</p>
+    <label>Model <input name="model" value="{{ values.model }}"></label>
+    <label>Effort
+      <select name="effort">{% for e in ['low', 'medium', 'high', 'xhigh', 'max'] %}<option {{ 'selected' if e == values.effort }}>{{ e }}</option>{% endfor %}</select></label>
+    <label class="wide"><span>Path to <code>claude</code> <span class="muted small">(leave empty to find it automatically)</span></span><input name="claude_path" value="{{ values.claude_path }}"></label>
+    <div class="wide">
+      <button class="btn" form="ai-test-form">Test AI connection</button>
+      <p class="muted small">Checks that Claude Code is installed and signed in with your Claude plan, then asks the model one tiny question (a little plan usage). It tests the saved settings, so save first if you changed them.</p>
+      {{ task_status(ai_task, done_text=ai_task.progress if ai_task else '') }}
+    </div>
+  </section>
+
+  <section class="card form-grid" id="lark">
+    <h2 class="wide">Lark Wiki</h2>
+    <ol class="wide small muted">
+      <li>In the <a href="https://open.larksuite.com/app" target="_blank" rel="noopener">Lark Developer Console</a>, create a custom app and copy its App ID and App Secret.</li>
+      <li>Give it read permissions for Wiki and Docs (<code>wiki:wiki:readonly</code>, <code>docx:document:readonly</code>) and publish the version.</li>
+      <li>Add the app to your wiki space (or share the pages with it). Without this, Lark refuses to show the pages.</li>
+    </ol>
+    <label>App ID <input name="lark_app_id" value="{{ values.lark_app_id }}"></label>
+    <label>App Secret <input name="lark_app_secret" type="password" placeholder="{{ 'saved (leave empty to keep)' if has_secret else '' }}"></label>
+    <label class="wide">Wiki space ID, or a link to any page in the space <input name="lark_space" value="{{ values.lark_space }}"></label>
+    <label class="wide">Wiki address for page links (optional) <input name="lark_wiki_url" value="{{ values.lark_wiki_url }}" placeholder="https://yourteam.larksuite.com/wiki"></label>
+    <label>API domain <input name="lark_domain" value="{{ values.lark_domain }}"></label>
+  </section>
+  <div><button class="btn primary">Save settings</button></div>
+</form>
+
+<form id="ai-test-form" method="post" action="/settings/ai-test"></form>
+
+<section class="card" id="extension">
+  <h2>Chrome extension</h2>
+  <p>Adds the job you're looking at to Job Desk with one click. It reads the posting from the page (or the text you select), shows it to you to check, and sends it here with the page's link. It only talks to Job Desk on this Mac.</p>
+  <ol class="small">
+    <li>In Chrome, open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong> (top right).</li>
+    <li>Click <strong>Load unpacked</strong> and choose this folder: <code>{{ extension_dir }}</code></li>
+    <li>Pin it: click the puzzle icon in the toolbar, then the pin next to <strong>Job Desk: add job</strong>.</li>
+    <li>On a job posting, click the Job Desk icon, check the text, and click <strong>Add to Job Desk</strong>. Job Desk must be running.</li>
+  </ol>
+  <p class="muted small">On LinkedIn, open the job (or click it in the search list) before you click the icon. If the text looks wrong, select the description on the page with the mouse and click the icon again: the extension then uses your selection.</p>
+</section>
+
+<section class="card">
+  <h2>Resume template</h2>
+  <p>Built once from your base resume: a copy where the summary, skills, projects and experience are replaced by placeholder lines that keep your fonts and layout. Education and your header stay exactly as they are. You can open the template in Word to adjust how a placeholder line looks.</p>
+  <p class="muted small">{{ template.path }} — {{ 'built' if template.exists else 'not built yet (it is built automatically the first time)' }}
+    {% if template.budget %}· one-page budget: about {{ template.budget.words }} words, {{ template.budget.bullets }} bullets{% endif %}</p>
+  <form method="post" action="/settings/template" class="inline"><button class="btn">{{ 'Rebuild template from base resume' if template.exists else 'Build template' }}</button></form>
+</section>
+
+<section class="card">
+  <h2>PDF export (Microsoft Word)</h2>
+  {% if word %}
+    <p>Word makes the PDFs so the layout matches your resume exactly. Word on Mac is sandboxed: <strong>the first time</strong>, it shows a "Grant File Access" dialog. Click <em>Select…</em>, choose your <strong>applications folder</strong> ({{ values.applications_dir }}), and click <em>Grant Access</em>. macOS may also ask once whether this app can control Microsoft Word; allow it.</p>
+    <form method="post" action="/settings/pdf-test" class="inline"><button class="btn">Test PDF export</button></form>
+    {{ task_status(pdf_task, done_text=pdf_task.progress if pdf_task else '') }}
+  {% else %}
+    <p class="bad-text">Microsoft Word isn't installed, so only .docx files can be made.</p>
+  {% endif %}
+</section>
+{% endblock %}

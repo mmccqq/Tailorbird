@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "macros.html" import task_status, match_report, deadline %}
+{% block title %}{{ job.title or 'New job' }}{% endblock %}
+{% block content %}
+<p><a href="/jobs">← Jobs in progress</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ job.title or 'New job' }}</h1>
+    <div class="muted">{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}{% if job.job_type and job.job_type != 'unknown' %} · {{ job.job_type }}{% endif %}</div>
+  </div>
+  <span class="stage stage-{{ job.stage }}">{{ job.stage_label }}</span>
+</div>
+
+{% if job.stage in ('extracting', 'analyzing') or task_active %}
+  {{ task_status(task) }}
+{% endif %}
+
+{% if job.stage == 'error' %}
+  <div class="callout bad"><strong>The AI couldn't read this posting.</strong> {{ job.error }}</div>
+  <form method="post" action="/jobs/{{ job.id }}/retry" class="inline"><button class="btn primary">Try again</button></form>
+  <form method="post" action="/jobs/{{ job.id }}/delete" class="inline"><button class="btn ghost">Delete</button></form>
+{% endif %}
+
+{% if job.error and job.stage != 'error' and not task_active %}
+  <div class="callout bad"><strong>Match analysis failed:</strong> {{ job.error }}
+    {% if job.match_data %}<div class="small">The analysis below is the previous one.</div>{% endif %}</div>
+{% endif %}
+
+{% if duplicates %}
+  <div class="callout warn"><strong>This job may already be saved:</strong>
+    <ul>{% for d in duplicates %}<li><a href="/jobs/{{ d.id }}">{{ d.title }} · {{ d.company }}</a> ({{ d.reason }}, {{ d.stage_label|lower }})</li>{% endfor %}</ul>
+    You can continue if it's a different job.</div>
+{% endif %}
+
+{% if job.stage == 'review' or editing %}
+  {% if problems %}<div class="callout bad"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid">
+    <h2 class="wide">{{ 'Edit the details' if job.match_data else 'Check the details' }}</h2>
+    <label>Company <input name="company" value="{{ job.company }}" required></label>
+    <label>Job title <input name="title" value="{{ job.title }}" required></label>
+    <label>Location <input name="location" value="{{ job.location }}"></label>
+    <label>Job type
+      <select name="job_type">{% for t in job_types %}<option {{ 'selected' if t == job.job_type }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>Posting date <span class="req-mark">required</span>
+      <span class="row"><input type="date" name="posting_date" id="posting_date" value="{{ job.posting_date or '' }}">
+      <button type="button" class="btn small" onclick="document.getElementById('posting_date').valueAsDate = new Date()">Today</button></span>
+      <span class="muted small">{{ job.posting_date_evidence or 'Not stated in the posting.' }}{% if not job.posting_date %} Enter the date you found it if the posting doesn't say.{% endif %}</span></label>
+    <label>Application deadline <span class="muted small">(optional)</span>
+      <input type="date" name="deadline" value="{{ job.deadline or '' }}">
+      <span class="muted small">{{ job.deadline_evidence or 'Not stated in the posting.' }}</span></label>
+    <label>Where did you find it?
+      <select name="source">{% for s in sources %}<option {{ 'selected' if s == job.source }}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Job link <span class="req-mark">required</span> <input name="url" type="url" required placeholder="https://…" value="{{ job.url }}"></label>
+    {% if job.keywords_list %}
+      <div class="wide"><span class="muted small">Key terms found in the posting</span>
+        <ul class="chips">{% for k in job.keywords_list %}<li>{{ k }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <div class="wide actions">
+      {% if job.match_data %}
+        <button class="btn primary" name="analyze" value="0">Save</button>
+        <button class="btn" name="analyze" value="1">Save and analyze again</button>
+        <a class="btn ghost" href="/jobs/{{ job.id }}">Cancel</a>
+        <span class="muted small">"Save" keeps the current match analysis. Analyze again only if you changed something the match depends on.</span>
+      {% else %}
+        <button class="btn primary" name="analyze" value="1">Save and analyze match</button>
+        {% if lib.confirmed == 0 %}<span class="muted small">Confirm library entries first, or the analysis will stop.</span>{% endif %}
+      {% endif %}
+    </div>
+  </form>
+{% endif %}
+
+{% if job.match_data and not editing %}
+  <section class="card">
+    <div class="page-head"><h2>Match analysis</h2>
+      <div class="actions">
+        <a class="btn small" href="/jobs/{{ job.id }}?edit=1">Edit details</a>
+        <form method="post" action="/jobs/{{ job.id }}/reanalyze"><button class="btn small" {{ 'disabled' if task_active }}>Analyze again</button></form>
+      </div></div>
+    {{ match_report(job.match_data, relevant) }}
+  </section>
+  <div class="card facts">
+    <div><span class="muted small">Posted</span><div>{{ job.posting_date|fdate or '—' }}</div></div>
+    <div><span class="muted small">Deadline</span><div>{{ deadline(job) }}</div></div>
+    <div><span class="muted small">Source</span><div>{{ job.source }}{% if job.url %} · <a href="{{ job.url }}" target="_blank" rel="noopener">link ↗</a>{% endif %}</div></div>
+  </div>
+{% endif %}
+
+{% if job.stage == 'analyzed' and not editing %}
+  <div class="decide">
+    <form method="post" action="/jobs/{{ job.id }}/track"><button class="btn primary big">Go ahead: add to tracker</button></form>
+    <form method="post" action="/jobs/{{ job.id }}/skip"><button class="btn big ghost">Skip this job</button></form>
+  </div>
+{% elif job.stage == 'tracked' and application_id %}
+  <div class="callout ok">This job is in your tracker. <a href="/applications/{{ application_id }}">Open the application →</a></div>
+{% elif job.stage == 'skipped' %}
+  <div class="callout">You skipped this job. <form method="post" action="/jobs/{{ job.id }}/restore" class="inline"><button class="btn small">Restore</button></form>
+    <form method="post" action="/jobs/{{ job.id }}/delete" class="inline" onsubmit="return confirm('Delete this job?')"><button class="btn small ghost">Delete</button></form></div>
+{% endif %}
+
+<details class="card"><summary>Job description</summary><pre class="jd">{{ job.description }}</pre></details>
+{% endblock %}

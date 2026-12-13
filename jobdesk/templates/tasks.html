@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}AI activity{% endblock %}
+{% block content %}
+<h1>AI activity</h1>
+<p class="muted">Every AI task and how long it took. "Estimate" is Claude Code's API-equivalent estimate; with your Claude plan you aren't billed per call, but it shows which tasks use the most of your plan's limits. Total so far: ${{ '%.2f'|format(total.cost or 0) }} over {{ total.n }} tasks.</p>
+<table class="card">
+  <tr><th>#</th><th>Task</th><th>Status</th><th>Time</th><th>Estimate</th><th>Started</th></tr>
+  {% for t in rows %}
+    <tr>
+      <td class="muted">{{ t.id }}</td>
+      <td>{{ t.label }}{% if t.error %}<div class="task-error small">{{ t.error }}</div>{% endif %}</td>
+      <td><span class="dot dot-{{ t.status }}"></span>{{ t.status }}
+        {% if t.status in ('error', 'waiting') %}<form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button class="btn small">Retry</button></form>{% endif %}</td>
+      <td>{{ '%.0f'|format(t.duration_s) }}s</td>
+      <td>${{ '%.3f'|format(t.cost_usd) }}</td>
+      <td class="muted small">{{ t.created_at[:16].replace('T', ' ') }}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import deadline %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="stats">
+  <a class="stat" href="/tracker"><span class="num">{{ total }}</span><span>in tracker</span></a>
+  <a class="stat" href="/tracker?status=Saved"><span class="num">{{ counts.get('Saved', 0) }}</span><span>saved, not applied</span></a>
+  <a class="stat" href="/tracker?status=Applied"><span class="num">{{ counts.get('Applied', 0) }}</span><span>applied</span></a>
+  <a class="stat" href="/tracker?status=Interview"><span class="num">{{ counts.get('Interview', 0) + counts.get('Online assessment', 0) }}</span><span>assessment / interview</span></a>
+  <a class="stat" href="/library"><span class="num">{{ lib.confirmed }}</span><span>confirmed library entries</span></a>
+</div>
+
+<div class="cols">
+  <section class="card">
+    <h2>Deadlines in the next 14 days</h2>
+    {% if upcoming %}
+      <table>
+        <tr><th>Job</th><th>Deadline</th></tr>
+        {% for a in upcoming %}
+          <tr><td><a href="/applications/{{ a.id }}">{{ a.title }}</a> <span class="muted">· {{ a.company }}</span></td><td>{{ deadline(a) }}</td></tr>
+        {% endfor %}
+      </table>
+    {% else %}<p class="muted">No saved jobs with a deadline in the next two weeks.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Jobs in progress</h2>
+    {% if open_jobs %}
+      <table>
+        {% for j in open_jobs[:8] %}
+          <tr><td><a href="/jobs/{{ j.id }}">{{ j.title or 'New job' }}</a> <span class="muted">· {{ j.company }}</span></td><td><span class="stage stage-{{ j.stage }}">{{ j.stage_label }}</span></td></tr>
+        {% endfor %}
+      </table>
+    {% else %}<p class="muted">Nothing in progress. <a href="/jobs/new">Add a job</a>.</p>{% endif %}
+  </section>
+</div>
+
+<div class="cols">
+  <section class="card">
+    <h2>Setup</h2>
+    <ul class="checks">
+      {% for c in checks %}
+        <li class="{{ 'ok' if c.ok else 'todo' }}"><span class="check-icon">{{ '✓' if c.ok else '○' }}</span>
+          <a href="{{ c.link }}">{{ c.label }}</a>{% if c.detail %}<div class="muted small">{{ c.detail }}</div>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Recent AI activity</h2>
+    {% if recent %}
+      <table>
+        {% for t in recent %}
+          <tr><td>{{ t.label }}</td><td><span class="dot dot-{{ t.status }}"></span>{{ t.status }}</td><td class="muted small">{{ t.updated_at[11:16] }}</td></tr>
+        {% endfor %}
+      </table>
+      <p><a href="/tasks">All activity</a></p>
+    {% else %}<p class="muted">No AI tasks yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

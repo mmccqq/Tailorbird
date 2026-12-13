@@ -1,0 +1,59 @@
+{% macro task_status(t, done_text='') %}
+  {% if t %}
+    <div class="task task-{{ t.status }}" data-task-id="{{ t.id }}" data-status="{{ t.status }}">
+      {% if t.status in ('queued', 'running') %}<span class="spinner"></span>{% endif %}
+      <div class="task-body">
+        <strong>{{ t.label }}</strong>
+        {% if t.status == 'queued' %} · waiting to start
+        {% elif t.status == 'running' %} · working{% if t.progress %}: {{ t.progress }}{% endif %} <span class="muted small elapsed" data-since="{{ t.updated_at }}"></span>
+        {% elif t.status == 'waiting' %} · paused
+        {% elif t.status == 'done' %} · done{% if done_text %} — {{ done_text }}{% endif %}
+        {% elif t.status == 'error' %} · failed
+        {% endif %}
+        {% if t.status in ('error', 'waiting') and t.error %}<div class="task-error">{{ t.error }}</div>{% endif %}
+        {% if t.status in ('error', 'waiting') %}
+          <form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button class="btn small">Try again now</button></form>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro score_badge(score) %}
+  {% if score is not none %}
+    <span class="score {{ 'score-high' if score >= 65 else ('score-mid' if score >= 50 else 'score-low') }}">{{ score }}</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro deadline(job) %}
+  {% if job.deadline %}
+    {% set d = days_until(job.deadline) %}
+    <span class="{{ 'urgent' if d is not none and d <= 3 and d >= 0 else ('past' if d is not none and d < 0 else '') }}">{{ job.deadline|fdate }}</span>
+    {% if d is not none and d >= 0 and d <= 14 %}<span class="muted small">({{ 'today' if d == 0 else d ~ ' day' ~ ('' if d == 1 else 's') }})</span>{% endif %}
+  {% else %}<span class="muted">Not set</span>{% endif %}
+{% endmacro %}
+
+{% macro match_report(m, relevant=[]) %}
+  <div class="match">
+    <div class="match-head">
+      {{ score_badge(m.score) }}
+      <div>
+        <div class="rec rec-{{ m.recommendation }}">{{ m.recommendation_label }}</div>
+        <ul class="summary">{% for point in m.summary %}<li>{{ point }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+    {% if m.deal_breakers %}
+      <div class="callout bad"><strong>Possible deal breakers</strong>
+        <ul>{% for d in m.deal_breakers %}<li>{{ d }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <div class="grid3">
+      <div><h4>Met</h4><ul class="req">{% for r in m.met %}<li><strong>{{ r.requirement }}</strong><span class="muted">{{ r.evidence }}</span></li>{% else %}<li class="muted">None</li>{% endfor %}</ul></div>
+      <div><h4>Partly met</h4><ul class="req">{% for r in m.partial %}<li><strong>{{ r.requirement }}</strong><span class="muted">{{ r.gap }}</span></li>{% else %}<li class="muted">None</li>{% endfor %}</ul></div>
+      <div><h4>Not met</h4><ul class="req">{% for r in m.missing %}<li><strong>{{ r.requirement }}</strong> <span class="tag">{{ r.importance }}</span><span class="muted">{{ r.how_to_address }}</span></li>{% else %}<li class="muted">None</li>{% endfor %}</ul></div>
+    </div>
+    {% if relevant %}
+      <h4>Most relevant library entries</h4>
+      <ul class="chips">{% for e in relevant %}<li><a href="/library/entries/{{ e.id }}">#{{ e.id }} {{ e.title }}{% if e.organization %} · {{ e.organization }}{% endif %}</a></li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+{% endmacro %}

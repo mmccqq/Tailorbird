@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Job Desk{% endblock %} · Job Desk</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/">Job Desk</a>
+    <nav>
+      <a href="/" class="{{ 'active' if nav == 'dashboard' }}">Dashboard</a>
+      <a href="/jobs/new" class="{{ 'active' if nav == 'new' }}">＋ New job</a>
+      <a href="/jobs" class="{{ 'active' if nav == 'jobs' }}">Jobs in progress</a>
+      <a href="/tracker" class="{{ 'active' if nav == 'tracker' }}">Tracker</a>
+      <a href="/library" class="{{ 'active' if nav == 'library' }}">Library</a>
+      <a href="/guide" class="{{ 'active' if nav == 'guide' }}">Guide</a>
+      <a href="/settings" class="{{ 'active' if nav == 'settings' }}">Settings</a>
+      <a href="/tasks" class="{{ 'active' if nav == 'tasks' }}">AI activity</a>
+    </nav>
+    <div class="sidebar-tasks" id="sidebar-tasks" data-count="{{ active_tasks|length }}">
+      {% if active_tasks %}
+        <div class="muted small">AI working</div>
+        {% for t in active_tasks %}
+          <div class="small"><span class="dot dot-{{ t.status }}"></span>{{ t.label }}</div>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </aside>
+  <main>
+    {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

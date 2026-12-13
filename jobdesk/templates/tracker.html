@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "macros.html" import score_badge, deadline %}
+{% block title %}Tracker{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Tracker</h1><a class="btn primary" href="/jobs/new">＋ New job</a></div>
+
+<form method="get" class="filters">
+  <div class="pills">
+    <a class="pill {{ 'active' if not status }}" href="?sort={{ sort }}">All <span>{{ counts.values()|sum }}</span></a>
+    {% for s in STATUSES %}
+      <a class="pill {{ 'active' if status == s }}" href="?status={{ s|urlencode }}&sort={{ sort }}">{{ s }} <span>{{ counts.get(s, 0) }}</span></a>
+    {% endfor %}
+  </div>
+  <label class="small">Sort by
+    <select name="sort" onchange="this.form.submit()">
+      {% for k, label in [('deadline', 'Deadline'), ('posted', 'Posting date'), ('added', 'Recently added'), ('company', 'Company')] %}
+        <option value="{{ k }}" {{ 'selected' if sort == k }}>{{ label }}</option>{% endfor %}
+    </select>
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  </label>
+</form>
+
+{% if apps %}
+<table class="card">
+  <tr><th>Company</th><th>Job</th><th>Source</th><th>Posted</th><th>Deadline</th><th>Match</th><th>Status</th></tr>
+  {% for a in apps %}
+    <tr>
+      <td>{{ a.company }}</td>
+      <td><a href="/applications/{{ a.id }}">{{ a.title }}</a></td>
+      <td class="muted">{{ a.source }}</td>
+      <td>{{ a.posting_date|fdate }}</td>
+      <td>{{ deadline(a) }}</td>
+      <td>{{ score_badge(a.score) }}</td>
+      <td><span class="status status-{{ a.status|lower|replace(' ', '-') }}">{{ a.status }}</span>{% if a.applied_date %}<div class="muted small">applied {{ a.applied_date|fdate }}</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% else %}
+  <p class="muted">No applications{% if status %} with status "{{ status }}"{% endif %}. Add a job and choose "Go ahead".</p>
+{% endif %}
+{% endblock %}

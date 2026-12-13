@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% from "macros.html" import task_status, match_report, deadline, score_badge %}
+{% block title %}{{ app.title }} · {{ app.company }}{% endblock %}
+{% block content %}
+<p><a href="/tracker">← Tracker</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ app.title }}</h1>
+    <div class="muted">{{ app.company }}{% if app.location %} · {{ app.location }}{% endif %}{% if app.job_type and app.job_type != 'unknown' %} · {{ app.job_type }}{% endif %} · <a href="/jobs/{{ app.job_id }}">job details</a></div>
+  </div>
+  <form method="post" action="/applications/{{ app.id }}/status" class="status-form">
+    <select name="status" onchange="this.form.submit()">
+      {% for s in STATUSES %}<option {{ 'selected' if s == app.status }}>{{ s }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="card facts">
+  <div><span class="muted small">Posted</span><div>{{ app.posting_date|fdate or '—' }}</div></div>
+  <div><span class="muted small">Deadline</span><div>{{ deadline(app) }}</div></div>
+  <div><span class="muted small">Applied</span><div>{{ app.applied_date|fdate or '—' }}</div></div>
+  <div><span class="muted small">Match</span><div>{{ score_badge(app.match_data.score if app.match_data else none) }} {{ app.match_data.recommendation_label if app.match_data else '' }}</div></div>
+  <div><span class="muted small">Source</span><div>{{ app.source }}{% if app.url %} · <a href="{{ app.url }}" target="_blank" rel="noopener">link ↗</a>{% endif %}</div></div>
+</div>
+
+<nav class="tabs">
+  <a href="#resume">Resume</a><a href="#cover">Cover letter</a><a href="#interview">Interview</a><a href="#files">Files</a><a href="#match">Match</a><a href="#history">History</a>
+</nav>
+
+<!-- ------------------------------------------------------------------ resume -->
+<section class="card" id="resume">
+  <div class="page-head"><h2>Tailored resume</h2>
+    <form method="post" action="/applications/{{ app.id }}/resume/generate">
+      <button class="btn {{ '' if resume else 'primary' }}">{{ 'Regenerate with AI' if resume else 'Generate with AI' }}</button></form></div>
+  {{ task_status(resume_task) if resume_task and (resume_task.status != 'done' or not resume) }}
+  {% if resume %}
+    {% set c = resume.content_data %}
+    <div class="doc-status">
+      {% if resume.pdf_path %}
+        <span class="{{ 'ok-text' if resume.page_count == 1 else 'bad-text' }}">{{ resume.page_count }} page{{ 's' if resume.page_count != 1 }}</span>
+        · <a href="/applications/{{ app.id }}/file?name=Resume.pdf" target="_blank">Open PDF</a>
+      {% else %}
+        <span class="bad-text">No PDF yet</span>
+      {% endif %}
+      · <a href="/applications/{{ app.id }}/file?name=Resume.docx">Download .docx</a>
+      · <form method="post" action="/applications/{{ app.id }}/open" class="inline"><input type="hidden" name="name" value="Resume.docx"><button class="link">Open in Word</button></form>
+      <span class="muted small">· saved {{ resume.updated_at[:16].replace('T', ' ') }}</span>
+    </div>
+    {% if resume.pdf_error %}<div class="callout warn"><strong>PDF export didn't work:</strong> {{ resume.pdf_error }}<br><span class="small">The .docx is ready. Fix the issue (see Settings → Test PDF export), then press "Save and export" again.</span></div>{% endif %}
+    {% if resume.warnings_list %}<div class="callout warn"><strong>Check before sending</strong><ul>{% for w in resume.warnings_list %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if resume.notes %}<div class="callout"><strong>AI notes:</strong> {{ resume.notes }}</div>{% endif %}
+    {% if keywords %}
+      <div class="keywords">
+        <div><h4>Job keywords in the resume ({{ keywords.found|length }})</h4><ul class="chips good">{% for k in keywords.found %}<li>{{ k }}</li>{% endfor %}</ul></div>
+        <div><h4>Missing ({{ keywords.missing|length }})</h4><ul class="chips bad">{% for k in keywords.missing %}<li>{{ k }}</li>{% endfor %}</ul>
+          <p class="muted small">Add a missing term only if it's true for you, using the posting's exact wording.</p></div>
+      </div>
+    {% endif %}
+
+    <details {{ 'open' if request.query_params.get('edit') }}><summary><strong>Edit the text</strong> <span class="muted small">(use **double asterisks** for bold)</span></summary>
+    <form method="post" action="/applications/{{ app.id }}/resume/save" class="stack resume-form">
+      <label>Summary <textarea name="summary" rows="3">{{ c.summary }}</textarea></label>
+      <label>Skills (one line each: <code>Category: item, item</code>)
+        <textarea name="skills" rows="{{ (c.skills|length) + 1 }}">{% for s in c.skills %}{{ s.category }}: {{ s.items }}
+{% endfor %}</textarea></label>
+      <h3>Projects</h3>
+      {% for p in c.projects %}
+        <fieldset>
+          <div class="cols3"><label>Name <input name="proj-{{ loop.index0 }}-name" value="{{ p.name }}"></label>
+          <label>Role <input name="proj-{{ loop.index0 }}-role" value="{{ p.role }}"></label>
+          <label>Tech <input name="proj-{{ loop.index0 }}-tech" value="{{ p.tech }}"></label></div>
+          <label>Bullets (one per line) <textarea name="proj-{{ loop.index0 }}-bullets" rows="{{ p.bullets|length + 1 }}">{{ p.bullets|join('\n') }}</textarea></label>
+          <label class="check small"><input type="checkbox" name="proj-{{ loop.index0 }}-remove"> Remove this project</label>
+        </fieldset>
+      {% endfor %}
+      <h3>Experience</h3>
+      {% for e in c.experience %}
+        <fieldset>
+          <div class="cols4"><label>Title <input name="exp-{{ loop.index0 }}-title" value="{{ e.title }}"></label>
+          <label>Company <input name="exp-{{ loop.index0 }}-company" value="{{ e.company }}"></label>
+          <label>Location <input name="exp-{{ loop.index0 }}-location" value="{{ e.location }}"></label>
+          <label>Dates <input name="exp-{{ loop.index0 }}-dates" value="{{ e.dates }}"></label></div>
+          <label>Bullets (one per line) <textarea name="exp-{{ loop.index0 }}-bullets" rows="{{ e.bullets|length + 1 }}">{{ e.bullets|join('\n') }}</textarea></label>
+          <label class="check small"><input type="checkbox" name="exp-{{ loop.index0 }}-remove"> Remove this job</label>
+        </fieldset>
+      {% endfor %}
+      <div><button class="btn primary">Save and export (Word + PDF)</button></div>
+    </form>
+    </details>
+  {% elif not resume_task %}
+    <p class="muted">The AI picks your most relevant experience for this job and writes it into your own Word resume layout, then exports Word and PDF files to this application's folder.</p>
+  {% endif %}
+</section>
+
+<!-- ------------------------------------------------------------ cover letter -->
+<section class="card" id="cover">
+  <div class="page-head"><h2>Cover letter</h2>
+    <form method="post" action="/applications/{{ app.id }}/cover/generate">
+      <button class="btn {{ '' if cover else 'primary' }}">{{ 'Regenerate with AI' if cover else 'Generate with AI' }}</button></form></div>
+  {{ task_status(cover_task) if cover_task and (cover_task.status != 'done' or not cover) }}
+  {% if cover %}
+    {% set l = cover.content_data %}
+    <div class="doc-status">
+      {% if cover.pdf_path %}{{ cover.page_count }} page{{ 's' if cover.page_count != 1 }} · <a href="/applications/{{ app.id }}/file?name=Cover%20Letter.pdf" target="_blank">Open PDF</a>{% else %}<span class="bad-text">No PDF yet</span>{% endif %}
+      · <a href="/applications/{{ app.id }}/file?name=Cover%20Letter.docx">Download .docx</a>
+      · <form method="post" action="/applications/{{ app.id }}/open" class="inline"><input type="hidden" name="name" value="Cover Letter.docx"><button class="link">Open in Word</button></form>
+    </div>
+    {% if cover.pdf_error %}<div class="callout warn"><strong>PDF export didn't work:</strong> {{ cover.pdf_error }}</div>{% endif %}
+    {% if cover.warnings_list %}<div class="callout warn">{{ cover.warnings_list|join(' ') }}</div>{% endif %}
+    <form method="post" action="/applications/{{ app.id }}/cover/save" class="stack">
+      <label>Greeting <input name="greeting" value="{{ l.greeting }}"></label>
+      <label>Body (blank line between paragraphs) <textarea name="body" rows="14">{{ l.paragraphs|join('\n\n') }}</textarea></label>
+      <label>Closing <input name="closing" value="{{ l.closing }}"></label>
+      <div><button class="btn primary">Save and export (Word + PDF)</button>
+        <span class="muted small">{{ (l.paragraphs|join(' ')).split()|length }} words</span></div>
+    </form>
+  {% elif not cover_task %}
+    <p class="muted">Written from your library and your cover letter rules in the Guide, in the same fonts as your resume.</p>
+  {% endif %}
+</section>
+
+<!-- --------------------------------------------------------------- interview -->
+<section class="card" id="interview">
+  <h2>Interview preparation</h2>
+
+  <h3>Interview experiences</h3>
+  {% for l in links %}
+    <div class="row-item"><div><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title or l.url }}</a>{% if l.notes %}<p class="small">{{ l.notes }}</p>{% endif %}</div>
+      <form method="post" action="/interview/links/{{ l.id }}/delete"><button class="btn small ghost">Remove</button></form></div>
+  {% else %}<p class="muted small">Add links and notes, for example from <a href="https://www.interndb.io/reviews" target="_blank" rel="noopener">interndb.io</a>.</p>{% endfor %}
+  <form method="post" action="/applications/{{ app.id }}/links" class="cols3 compact">
+    <input name="url" placeholder="Link">
+    <input name="title" placeholder="Title">
+    <input name="notes" placeholder="Notes">
+    <button class="btn small">Add</button>
+  </form>
+
+  <div class="page-head"><h3>Questions and answers</h3>
+    <form method="post" action="/applications/{{ app.id }}/questions/suggest"><button class="btn small">Suggest likely questions</button></form></div>
+  {{ task_status(suggest_task) if suggest_task and suggest_task.status != 'done' }}
+  {% for q in questions %}
+    <div class="question" id="q-{{ q.id }}">
+      <div class="entry-head"><div><span class="tag">{{ q.kind }}</span> <strong>{{ q.question }}</strong></div>
+        <div class="actions">
+          <form method="post" action="/questions/{{ q.id }}/draft"><button class="btn small">{{ 'Redraft with AI' if q.answer else 'Draft answer with AI' }}</button></form>
+          <form method="post" action="/interview/questions/{{ q.id }}/delete"><button class="btn small ghost">Remove</button></form>
+        </div></div>
+      {{ task_status(q.active_task or (q.last_task if q.last_task and q.last_task.status == 'error' else none)) }}
+      <form method="post" action="/questions/{{ q.id }}" class="stack">
+        <textarea name="answer" rows="{{ 6 if q.answer else 2 }}" placeholder="Your answer">{{ q.answer }}</textarea>
+        <textarea name="notes" rows="2" placeholder="Notes" class="small">{{ q.notes }}</textarea>
+        <div><button class="btn small">Save</button></div>
+      </form>
+    </div>
+  {% endfor %}
+  <form method="post" action="/applications/{{ app.id }}/questions" class="row compact">
+    <input name="question" placeholder="Add a question you were asked or expect" class="grow">
+    <select name="kind">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select>
+    <label class="check small"><input type="checkbox" name="draft" checked> Draft an answer</label>
+    <button class="btn small">Add</button>
+  </form>
+
+  <h3>Rounds and notes</h3>
+  {% for r in rounds %}
+    <div class="row-item"><div><strong>{{ r.name }}</strong> <span class="muted">{{ r.date|fdate }}</span><p class="small pre">{{ r.notes }}</p></div>
+      <form method="post" action="/interview/rounds/{{ r.id }}/delete"><button class="btn small ghost">Remove</button></form></div>
+  {% else %}<p class="muted small">No rounds yet.</p>{% endfor %}
+  <form method="post" action="/applications/{{ app.id }}/rounds" class="stack compact">
+    <div class="cols"><input name="name" placeholder="Round, e.g. 'Phone screen'"><input type="date" name="date"></div>
+    <textarea name="notes" rows="3" placeholder="What happened, who you met, what they asked"></textarea>
+    <div><button class="btn small">Add round</button></div>
+  </form>
+</section>
+
+<!-- ------------------------------------------------------------------- files -->
+<section class="card" id="files">
+  <div class="page-head"><h2>Files</h2>
+    <form method="post" action="/applications/{{ app.id }}/open"><button class="btn small">Open folder in Finder</button></form></div>
+  <p class="muted small">{{ app.folder }}</p>
+  {% if files %}
+    <ul class="files">{% for f in files %}<li><a href="/applications/{{ app.id }}/file?name={{ f.name|urlencode }}" target="_blank">{{ f.name }}</a> <span class="muted small">{{ f.size_kb }} KB</span></li>{% endfor %}</ul>
+    <p class="muted small">When you set the status to Applied, the current resume and cover letter are copied into <code>Sent/</code>, so you always keep the exact files you sent.</p>
+  {% else %}<p class="muted">No files yet.</p>{% endif %}
+</section>
+
+<section class="card" id="match">
+  <h2>Match analysis</h2>
+  {% if app.match_data %}{{ match_report(app.match_data) }}{% else %}<p class="muted">No analysis.</p>{% endif %}
+</section>
+
+<section class="card" id="history">
+  <h2>Status history</h2>
+  <ul>{% for h in app.history %}<li><strong>{{ h.status }}</strong> <span class="muted">{{ h.changed_at[:16].replace('T', ' ') }}</span></li>{% endfor %}</ul>
+  <form method="post" action="/applications/{{ app.id }}/delete" onsubmit="return confirm('Remove this application from the tracker? Files on disk are kept.')"><button class="btn small ghost">Remove from tracker</button></form>
+</section>
+
+<details class="card"><summary>Job description</summary><pre class="jd">{{ app.description }}</pre></details>
+{% endblock %}

@@ -1,0 +1,771 @@
+"""FastAPI app: server-rendered pages plus a small JSON API for task progress."""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import config, db, tasks
+from .ai import engine as ai_engine
+from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "testserver"}
+# The Chrome extension may only call these. Websites can't (their Origin is refused).
+EXTENSION_PATHS = {"/api/jobs"}
+EXTENSION_DIR = config.PACKAGE_DIR.parent / "chrome-extension"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    if os.environ.get("JOBDESK_NO_WORKERS") != "1":
+        tasks.start_workers()
+        try:
+            library.import_base_resume()
+        except Exception:  # noqa: BLE001 - shown on the Library page instead
+            logging.getLogger("jobdesk").exception("Base resume import failed")
+    yield
+
+
+app = FastAPI(title="Job Desk", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=str(config.PACKAGE_DIR / "templates"))
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next: Any) -> Any:
+    """Only answer requests addressed to this Mac, and refuse form posts from other websites."""
+    host = (request.headers.get("host") or "").split(":")[0]
+    if host not in ALLOWED_HOSTS:
+        return PlainTextResponse("Job Desk only accepts requests from this computer.", status_code=403)
+    if request.method == "POST":
+        origin = request.headers.get("origin") or request.headers.get("referer") or ""
+        parts = urlsplit(origin)
+        from_extension = parts.scheme == "chrome-extension" and request.url.path in EXTENSION_PATHS
+        if origin and parts.hostname not in ALLOWED_HOSTS and not from_extension:
+            return PlainTextResponse("Cross-site request refused.", status_code=403)
+    return await call_next(request)
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def page(request: Request, name: str, **ctx: Any) -> Any:
+    ctx.setdefault("msg", request.query_params.get("msg", ""))
+    ctx.setdefault("err", request.query_params.get("err", ""))
+    ctx["request"] = request
+    ctx["active_tasks"] = tasks.active_all()
+    return templates.TemplateResponse(request, name, ctx)
+
+
+def go(url: str, msg: str = "", err: str = "") -> RedirectResponse:
+    if msg or err:
+        sep = "&" if "?" in url else "?"
+        anchor = ""
+        if "#" in url:
+            url, anchor = url.split("#", 1)
+            anchor = "#" + anchor
+        url = f"{url}{sep}{'msg=' + quote(msg) if msg else 'err=' + quote(err)}{anchor}"
+    return RedirectResponse(url, status_code=303)
+
+
+async def form(request: Request) -> dict[str, str]:
+    data = await request.form()
+    return {k: str(v) for k, v in data.items()}
+
+
+def lines(text: str) -> list[str]:
+    return [ln.strip().lstrip("-•* ").strip() for ln in text.splitlines() if ln.strip()]
+
+
+def fmt_date(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        return date.fromisoformat(value[:10]).strftime("%b %-d, %Y")
+    except ValueError:
+        return value
+
+
+def days_until(value: str | None) -> int | None:
+    if not value:
+        return None
+    try:
+        return (date.fromisoformat(value[:10]) - date.today()).days
+    except ValueError:
+        return None
+
+
+templates.env.filters["fdate"] = fmt_date
+templates.env.globals["days_until"] = days_until
+templates.env.globals["STATUSES"] = applications.STATUSES
+
+
+# --------------------------------------------------------------- dashboard
+
+
+@app.get("/")
+def dashboard(request: Request) -> Any:
+    apps = applications.list_all()
+    soon = date.today() + timedelta(days=14)
+    upcoming = [
+        a for a in apps
+        if a["status"] == "Saved" and a["deadline"] and date.fromisoformat(a["deadline"]) <= soon
+    ]
+    checks = setup_checks()
+    return page(
+        request,
+        "dashboard.html",
+        nav="dashboard",
+        counts=applications.counts(),
+        total=len(apps),
+        upcoming=upcoming,
+        open_jobs=[j for j in jobs.list_open() if j["stage"] != "skipped"],
+        lib=library.stats(),
+        checks=checks,
+        recent=db.query("SELECT * FROM tasks ORDER BY id DESC LIMIT 6"),
+    )
+
+
+def setup_checks() -> list[dict[str, Any]]:
+    try:
+        claude = ai_engine.find_claude(db.get_setting("claude_path"))
+        claude_ok, claude_detail = True, claude
+    except ai_engine.AIError as exc:
+        claude_ok, claude_detail = False, str(exc)
+    tmpl = documents.template_status()
+    lib = library.stats()
+    test = ai_check.last()
+    if test is None:
+        test_ok, test_detail = False, "Not tested yet: Settings → Test AI connection"
+    elif test["status"] == "done":
+        test_ok, test_detail = True, test["progress"]
+    elif test["status"] == "error":
+        test_ok, test_detail = False, test["error"]
+    else:
+        test_ok, test_detail = False, "Testing now…"
+    return [
+        {"label": "Claude Code CLI found", "ok": claude_ok, "detail": claude_detail, "link": "/settings#ai"},
+        {"label": "AI connection works", "ok": test_ok, "detail": test_detail, "link": "/settings#ai"},
+        {"label": "Base resume found", "ok": tmpl["base_exists"], "detail": tmpl["base"], "link": "/settings"},
+        {"label": "Library has confirmed entries", "ok": lib["confirmed"] > 0,
+         "detail": f"{lib['confirmed']} of {lib['total']} confirmed", "link": "/library"},
+        {"label": "Resume template built", "ok": tmpl["exists"], "detail": "Built from the base resume on first use",
+         "link": "/settings"},
+        {"label": "Microsoft Word (for PDF export)", "ok": resume_doc.word_available(), "detail": "", "link": "/settings"},
+        {"label": "Lark Wiki connected", "ok": lark.is_configured(), "detail": "Optional until you add your wiki",
+         "link": "/settings"},
+    ]
+
+
+# ------------------------------------------------------------------ library
+
+
+@app.get("/library")
+def library_page(request: Request) -> Any:
+    docs = library.list_docs()
+    entries = library.list_entries()
+    by_doc: dict[int, list[dict[str, Any]]] = {}
+    for e in entries:
+        by_doc.setdefault(e["source_doc_id"], []).append(e)
+    return page(
+        request,
+        "library.html",
+        nav="library",
+        docs=docs,
+        by_doc=by_doc,
+        stats=library.stats(),
+        profile=library.profile(),
+        profile_task=tasks.latest_for("profile", 0),
+        lark_ready=lark.is_configured(),
+        lark_task=tasks.latest_for("lark", 0),
+    )
+
+
+@app.post("/library/sync")
+def library_sync() -> Any:
+    parts = []
+    if library.import_base_resume() is not None:
+        parts.append("base resume checked")
+    queued = projects.check_all()
+    parts.append(f"{queued} project folder(s) changed")
+    if lark.is_configured():
+        tasks.enqueue("lark_sync", "Sync Lark Wiki", "lark", 0)
+        parts.append("Lark sync started")
+    else:
+        parts.append("Lark isn't set up yet (Settings)")
+    return go("/library", msg="Sync: " + ", ".join(parts) + ".")
+
+
+@app.post("/library/lark-sync")
+def lark_sync() -> Any:
+    if not lark.is_configured():
+        return go("/settings#lark", err="Add your Lark app details first.")
+    tasks.enqueue("lark_sync", "Sync Lark Wiki", "lark", 0)
+    return go("/library", msg="Lark sync started.")
+
+
+@app.post("/library/projects")
+async def add_project(request: Request) -> Any:
+    data = await form(request)
+    try:
+        projects.add_folder(data.get("path", ""))
+    except ValueError as exc:
+        return go("/library", err=str(exc))
+    return go("/library", msg="Project folder added. The AI is reading it now.")
+
+
+@app.post("/library/manual")
+async def add_manual(request: Request) -> Any:
+    data = await form(request)
+    if len(data.get("text", "").strip()) < 20:
+        return go("/library", err="Paste a bit more text.")
+    library.add_manual(data.get("title", ""), data["text"])
+    return go("/library", msg="Notes added. The AI is organizing them.")
+
+
+@app.post("/library/docs/{doc_id}/process")
+def reprocess_doc(doc_id: int) -> Any:
+    doc = library.get_doc(doc_id)
+    if doc is None:
+        raise HTTPException(404)
+    if doc["kind"] == "project":
+        projects.refresh(Path(doc["ref"]), force=True)
+    elif doc["kind"] == "resume":
+        library.upsert_doc("resume", doc["ref"], doc["title"], library.docx_text(Path(doc["ref"])))
+        library.queue_processing(doc_id)
+    else:
+        library.queue_processing(doc_id)
+    return go("/library", msg=f"Re-reading {doc['title']}.")
+
+
+@app.post("/library/docs/{doc_id}/confirm")
+def confirm_doc(doc_id: int) -> Any:
+    library.confirm_doc(doc_id)
+    return go(f"/library#doc-{doc_id}", msg="All entries from this source are confirmed.")
+
+
+@app.post("/library/docs/{doc_id}/delete")
+def delete_doc(doc_id: int) -> Any:
+    projects.remove_folder(doc_id)
+    return go("/library", msg="Source removed from the library.")
+
+
+@app.post("/library/profile")
+def refresh_profile() -> Any:
+    library.queue_profile()
+    return go("/library", msg="Updating the profile summary.")
+
+
+@app.get("/library/entries/{entry_id}")
+def entry_page(request: Request, entry_id: int) -> Any:
+    entry = library.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(404)
+    return page(request, "entry.html", nav="library", entry=entry, types=library.ENTRY_TYPES)
+
+
+@app.post("/library/entries/{entry_id}")
+async def save_entry(request: Request, entry_id: int) -> Any:
+    data = await form(request)
+    library.update_entry(
+        entry_id,
+        {
+            **data,
+            "results": lines(data.get("results", "")),
+            "skills": [s.strip() for s in data.get("skills", "").replace("\n", ",").split(",") if s.strip()],
+        },
+    )
+    library.set_confirmed(entry_id, data.get("confirmed") == "on")
+    entry = library.get_entry(entry_id)
+    return go(f"/library#doc-{entry['source_doc_id']}" if entry else "/library", msg="Entry saved.")
+
+
+@app.post("/library/entries/{entry_id}/confirm")
+async def toggle_entry(request: Request, entry_id: int) -> Any:
+    data = await form(request)
+    library.set_confirmed(entry_id, data.get("value") == "1")
+    entry = library.get_entry(entry_id)
+    return go(f"/library#entry-{entry_id}" if entry else "/library")
+
+
+@app.post("/library/entries/{entry_id}/delete")
+def delete_entry(entry_id: int) -> Any:
+    library.delete_entry(entry_id)
+    return go("/library", msg="Entry deleted.")
+
+
+# --------------------------------------------------------------------- jobs
+
+
+@app.get("/jobs")
+def jobs_page(request: Request) -> Any:
+    return page(request, "jobs.html", nav="jobs", jobs=jobs.list_open())
+
+
+@app.get("/jobs/new")
+def new_job_page(request: Request) -> Any:
+    return page(request, "job_new.html", nav="new", sources=jobs.SOURCES, lib=library.stats())
+
+
+@app.post("/jobs")
+async def create_job(request: Request) -> Any:
+    data = await form(request)
+    try:
+        job_id = jobs.create(data.get("description", ""), data.get("url", ""), data.get("source", ""))
+    except ValueError as exc:
+        return page(request, "job_new.html", nav="new", sources=jobs.SOURCES, lib=library.stats(), err=str(exc), form=data)
+    return go(f"/jobs/{job_id}")
+
+
+def job_view(request: Request, job_id: int, editing: bool = False, problems: list[str] | None = None,
+             submitted: dict[str, str] | None = None) -> Any:
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404)
+    if submitted:  # show what was typed, not what is saved, when the form has problems
+        job.update({k: submitted.get(k, "") for k in jobs.REVIEW_FIELDS})
+    app_row = db.one("SELECT id FROM applications WHERE job_id = ?", (job_id,))
+    relevant = []
+    if job["match_data"]:
+        by_id = {e["id"]: e for e in library.list_entries()}
+        relevant = [by_id[i] for i in job["match_data"].get("relevant_entry_ids", []) if i in by_id]
+    task = tasks.latest_for("job", job_id)
+    return page(
+        request,
+        "job.html",
+        nav="jobs",
+        job=job,
+        task=task,
+        task_active=bool(task and task["status"] in tasks.ACTIVE),
+        duplicates=jobs.find_duplicates(job) if job["stage"] in ("review", "analyzed", "analyzing") else [],
+        sources=jobs.SOURCES,
+        job_types=jobs.JOB_TYPES,
+        application_id=app_row["id"] if app_row else None,
+        relevant=relevant,
+        editing=editing,
+        problems=problems or [],
+        lib=library.stats(),
+    )
+
+
+@app.get("/jobs/{job_id}")
+def job_page(request: Request, job_id: int) -> Any:
+    return job_view(request, job_id, editing=request.query_params.get("edit") == "1")
+
+
+@app.post("/jobs/{job_id}/review")
+async def review_job(request: Request, job_id: int) -> Any:
+    data = await form(request)
+    analyze = data.get("analyze", "1") != "0"
+    had_match = bool((jobs.get(job_id) or {}).get("match_data"))
+    problems = jobs.save_review(job_id, data, analyze=analyze)
+    if problems:
+        return job_view(request, job_id, editing=True, problems=problems, submitted=data)
+    if analyze or not had_match:
+        return go(f"/jobs/{job_id}", msg="Details saved. Analyzing the match…")
+    return go(f"/jobs/{job_id}", msg="Details saved. The match analysis is unchanged.")
+
+
+@app.post("/jobs/{job_id}/track")
+def track_job(job_id: int) -> Any:
+    app_id = applications.create_for_job(job_id)
+    return go(f"/applications/{app_id}", msg="Added to the tracker.")
+
+
+@app.post("/jobs/{job_id}/{action}")
+def job_action(job_id: int, action: str) -> Any:
+    if action == "skip":
+        jobs.skip(job_id)
+        return go("/jobs", msg="Job skipped.")
+    if action == "restore":
+        jobs.restore(job_id)
+    elif action == "reanalyze":
+        jobs.reanalyze(job_id)
+    elif action == "retry":
+        jobs.retry_extraction(job_id)
+    elif action == "delete":
+        jobs.delete(job_id)
+        return go("/jobs", msg="Job deleted.")
+    else:
+        raise HTTPException(404)
+    return go(f"/jobs/{job_id}")
+
+
+# ------------------------------------------------------------------ tracker
+
+
+@app.get("/tracker")
+def tracker_page(request: Request) -> Any:
+    status = request.query_params.get("status", "")
+    sort = request.query_params.get("sort", "deadline")
+    return page(
+        request,
+        "tracker.html",
+        nav="tracker",
+        apps=applications.list_all(status, sort),
+        status=status,
+        sort=sort,
+        counts=applications.counts(),
+    )
+
+
+@app.get("/applications/{app_id}")
+def application_page(request: Request, app_id: int) -> Any:
+    app_row = applications.get(app_id)
+    if app_row is None:
+        raise HTTPException(404)
+    resume = documents.get(app_id, "resume")
+    cover = documents.get(app_id, "cover_letter")
+    return page(
+        request,
+        "application.html",
+        nav="tracker",
+        app=app_row,
+        resume=resume,
+        cover=cover,
+        keywords=documents.keyword_report(app_row, resume["content_data"]) if resume else None,
+        resume_task=tasks.latest_for("application", app_id, "tailor_resume"),
+        cover_task=tasks.latest_for("application", app_id, "cover_letter"),
+        suggest_task=tasks.latest_for("application", app_id, "suggest_questions"),
+        files=applications.files(app_row),
+        links=interview.links(app_id),
+        questions=interview.questions(app_id),
+        rounds=interview.rounds(app_id),
+        kinds=interview.KINDS,
+    )
+
+
+@app.post("/applications/{app_id}/status")
+async def set_status(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    try:
+        applications.set_status(app_id, data.get("status", ""))
+    except ValueError as exc:
+        return go(f"/applications/{app_id}", err=str(exc))
+    msg = "Status updated."
+    if data.get("status") == "Applied":
+        msg += " A copy of the current resume and cover letter was saved in the 'Sent' folder."
+    return go(f"/applications/{app_id}", msg=msg)
+
+
+@app.post("/applications/{app_id}/delete")
+def delete_application(app_id: int) -> Any:
+    applications.delete(app_id)
+    return go("/tracker", msg="Removed from the tracker (the job is still under Jobs; files were kept).")
+
+
+@app.post("/applications/{app_id}/resume/generate")
+def generate_resume(app_id: int) -> Any:
+    documents.queue_resume(app_id)
+    return go(f"/applications/{app_id}#resume", msg="Tailoring the resume. This can take a few minutes.")
+
+
+@app.post("/applications/{app_id}/resume/save")
+async def save_resume(request: Request, app_id: int) -> Any:
+    raw = await request.form()
+    data = {k: str(v) for k, v in raw.items()}
+    content: dict[str, Any] = {"summary": data.get("summary", ""), "skills": [], "projects": [], "experience": []}
+    for line in data.get("skills", "").splitlines():
+        if ":" in line:
+            cat, items = line.split(":", 1)
+            content["skills"].append({"category": cat.strip(), "items": items.strip()})
+        elif line.strip():
+            content["skills"].append({"category": "", "items": line.strip()})
+    for prefix, key, fields in (
+        ("proj", "projects", ("name", "role", "tech")),
+        ("exp", "experience", ("title", "company", "location", "dates")),
+    ):
+        i = 0
+        while f"{prefix}-{i}-bullets" in data:
+            if data.get(f"{prefix}-{i}-remove") != "on":
+                item = {f: data.get(f"{prefix}-{i}-{f}", "") for f in fields}
+                item["bullets"] = lines(data.get(f"{prefix}-{i}-bullets", ""))
+                content[key].append(item)
+            i += 1
+    try:
+        documents.save_resume_edits(app_id, content)
+    except Exception as exc:  # noqa: BLE001
+        return go(f"/applications/{app_id}#resume", err=f"Couldn't save: {exc}")
+    return go(f"/applications/{app_id}#resume", msg="Resume saved and exported.")
+
+
+@app.post("/applications/{app_id}/cover/generate")
+def generate_cover(app_id: int) -> Any:
+    documents.queue_cover_letter(app_id)
+    return go(f"/applications/{app_id}#cover", msg="Writing the cover letter.")
+
+
+@app.post("/applications/{app_id}/cover/save")
+async def save_cover(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    paragraphs = [p.strip() for p in data.get("body", "").replace("\r\n", "\n").split("\n\n") if p.strip()]
+    letter = {"greeting": data.get("greeting", ""), "paragraphs": paragraphs, "closing": data.get("closing", "")}
+    try:
+        documents.save_cover_edits(app_id, letter)
+    except Exception as exc:  # noqa: BLE001
+        return go(f"/applications/{app_id}#cover", err=f"Couldn't save: {exc}")
+    return go(f"/applications/{app_id}#cover", msg="Cover letter saved and exported.")
+
+
+def _app_file(app_id: int, name: str) -> Path:
+    app_row = applications.get(app_id)
+    if app_row is None:
+        raise HTTPException(404)
+    folder = applications.folder_for(app_row).resolve()
+    path = (folder / name).resolve()
+    if folder not in path.parents or not path.is_file():
+        raise HTTPException(404)
+    return path
+
+
+@app.get("/applications/{app_id}/file")
+def download_file(app_id: int, name: str) -> Any:
+    path = _app_file(app_id, name)
+    return FileResponse(path, filename=path.name, content_disposition_type="inline" if path.suffix == ".pdf" else "attachment")
+
+
+@app.post("/applications/{app_id}/open")
+async def open_in_finder(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    app_row = applications.get(app_id)
+    if app_row is None:
+        raise HTTPException(404)
+    if data.get("name"):
+        target = _app_file(app_id, data["name"])
+        cmd = ["open", "-a", "Microsoft Word", str(target)] if target.suffix == ".docx" else ["open", str(target)]
+    else:
+        folder = applications.folder_for(app_row)
+        folder.mkdir(parents=True, exist_ok=True)
+        cmd = ["open", str(folder)]
+    subprocess.run(cmd, check=False)
+    return go(f"/applications/{app_id}#files")
+
+
+# ---------------------------------------------------------------- interview
+
+
+@app.post("/applications/{app_id}/links")
+async def add_link(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    interview.add_link(app_id, data.get("url", ""), data.get("title", ""), data.get("notes", ""))
+    return go(f"/applications/{app_id}#interview")
+
+
+@app.post("/applications/{app_id}/questions")
+async def add_question(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    if data.get("question", "").strip():
+        q_id = interview.add_question(app_id, data["question"], data.get("kind", "behavioral"))
+        if data.get("draft") == "on":
+            interview.queue_draft(q_id)
+    return go(f"/applications/{app_id}#interview")
+
+
+@app.post("/applications/{app_id}/questions/suggest")
+def suggest_questions(app_id: int) -> Any:
+    interview.queue_suggestions(app_id)
+    return go(f"/applications/{app_id}#interview", msg="Finding likely questions.")
+
+
+@app.post("/questions/{q_id}")
+async def save_question(request: Request, q_id: int) -> Any:
+    data = await form(request)
+    interview.update_question(q_id, data.get("answer", ""), data.get("notes", ""))
+    row = db.one("SELECT application_id FROM interview_questions WHERE id = ?", (q_id,))
+    return go(f"/applications/{row['application_id']}#q-{q_id}" if row else "/tracker", msg="Saved.")
+
+
+@app.post("/questions/{q_id}/draft")
+def draft_question(q_id: int) -> Any:
+    interview.queue_draft(q_id)
+    row = db.one("SELECT application_id FROM interview_questions WHERE id = ?", (q_id,))
+    return go(f"/applications/{row['application_id']}#q-{q_id}" if row else "/tracker")
+
+
+@app.post("/applications/{app_id}/rounds")
+async def add_round(request: Request, app_id: int) -> Any:
+    data = await form(request)
+    interview.add_round(app_id, data.get("name", ""), data.get("date", ""), data.get("notes", ""))
+    return go(f"/applications/{app_id}#interview")
+
+
+@app.post("/interview/{table}/{row_id}/delete")
+def delete_interview_row(table: str, row_id: int) -> Any:
+    mapping = {"links": "interview_links", "questions": "interview_questions", "rounds": "interview_rounds"}
+    if table not in mapping:
+        raise HTTPException(404)
+    app_id = interview.delete(mapping[table], row_id)
+    return go(f"/applications/{app_id}#interview" if app_id else "/tracker")
+
+
+# --------------------------------------------------------- guide & settings
+
+
+@app.get("/guide")
+def guide_page(request: Request) -> Any:
+    rows = db.query("SELECT * FROM guide ORDER BY CASE key WHEN 'resume' THEN 0 WHEN 'cover_letter' THEN 1 ELSE 2 END")
+    return page(request, "guide.html", nav="guide", rows=rows)
+
+
+@app.post("/guide")
+async def save_guide(request: Request) -> Any:
+    data = await form(request)
+    for key in db.DEFAULT_GUIDE:
+        if key in data:
+            db.execute("UPDATE guide SET content = ?, updated_at = ? WHERE key = ?", (data[key].strip(), db.now(), key))
+    return go("/guide", msg="Guide saved. New AI drafts will follow it.")
+
+
+SETTING_KEYS = [
+    "base_resume_path", "applications_dir", "claude_path", "model", "effort",
+    "lark_domain", "lark_app_id", "lark_space", "lark_wiki_url",
+]
+
+
+@app.get("/settings")
+def settings_page(request: Request) -> Any:
+    values = {k: db.get_setting(k) for k in SETTING_KEYS}
+    return page(
+        request,
+        "settings.html",
+        nav="settings",
+        values=values,
+        has_secret=bool(db.get_setting("lark_app_secret")),
+        template=documents.template_status(),
+        pdf_task=tasks.latest_for("pdf_test", 0),
+        ai_task=ai_check.last(),
+        word=resume_doc.word_available(),
+        extension_dir=EXTENSION_DIR,
+    )
+
+
+@app.post("/settings")
+async def save_settings(request: Request) -> Any:
+    data = await form(request)
+    for key in SETTING_KEYS:
+        if key in data:
+            db.set_setting(key, data[key].strip())
+    if data.get("lark_app_secret", "").strip():
+        db.set_setting("lark_app_secret", data["lark_app_secret"].strip())
+    return go("/settings", msg="Settings saved.")
+
+
+@app.post("/settings/template")
+def rebuild_template() -> Any:
+    try:
+        info = documents.build_template()
+    except Exception as exc:  # noqa: BLE001
+        return go("/settings#resume", err=str(exc))
+    return go("/settings#resume", msg=f"Template rebuilt. Found sections: {', '.join(info['sections'])}.")
+
+
+@app.post("/settings/ai-test")
+def ai_test() -> Any:
+    ai_check.queue()
+    return go("/settings#ai", msg="Testing the AI connection. This takes a few seconds.")
+
+
+@app.post("/settings/pdf-test")
+def pdf_test() -> Any:
+    tasks.enqueue("pdf_test", "Test PDF export with Word", "pdf_test", 0)
+    return go("/settings#resume", msg="Testing PDF export. If Word asks for file access, grant it to the applications folder.")
+
+
+@tasks.register("pdf_test")
+def _pdf_test(task: dict[str, Any]) -> None:
+    template = documents.ensure_template()
+    folder = Path(db.get_setting("applications_dir")).expanduser() / "_PDF export test"
+    docx = folder / "Template preview.docx"
+    resume_doc.render(
+        template,
+        {
+            "summary": "This is a **test page** made by Job Desk to check PDF export.",
+            "skills": [{"category": "Test", "items": "Word, PDF"}],
+            "projects": [{"name": "Test project", "role": "", "tech": "", "bullets": ["A **sample** bullet."]}],
+            "experience": [{"title": "Test role", "company": "Test company", "location": "", "dates": "2026", "bullets": ["A sample bullet."]}],
+        },
+        docx,
+    )
+    tasks.set_progress(task["id"], "Waiting for Word…")
+    resume_doc.to_pdf(docx, folder / "Template preview.pdf", timeout=240, force=True)
+    tasks.set_progress(task["id"], f"PDF made: {folder / 'Template preview.pdf'}")
+
+
+# --------------------------------------------------------------------- tasks
+
+
+@app.get("/tasks")
+def tasks_page(request: Request) -> Any:
+    rows = db.query("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")
+    total = db.one("SELECT COALESCE(SUM(cost_usd), 0) AS cost, COUNT(*) AS n FROM tasks") or {}
+    return page(request, "tasks.html", nav="tasks", rows=rows, total=total)
+
+
+@app.post("/tasks/{task_id}/retry")
+async def retry_task(request: Request, task_id: int) -> Any:
+    tasks.retry_now(task_id)
+    back = request.headers.get("referer") or "/tasks"
+    return RedirectResponse(back, status_code=303)
+
+
+@app.get("/api/tasks/{task_id}")
+def task_api(task_id: int) -> Any:
+    task = tasks.get(task_id)
+    if task is None:
+        raise HTTPException(404)
+    return JSONResponse(
+        {k: task[k] for k in ("id", "kind", "label", "status", "progress", "error", "retry_at", "created_at", "updated_at")}
+    )
+
+
+@app.get("/api/ping")
+def ping() -> Any:
+    """Lets the Chrome extension check that Job Desk is running."""
+    return JSONResponse({"app": "Job Desk", "ok": True})
+
+
+@app.post("/api/jobs")
+async def api_add_job(request: Request) -> Any:
+    """Add a job from the Chrome extension: {description, url, source?, force?}."""
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "Send the job as JSON."}, status_code=400)
+    description, url = str(data.get("description") or ""), str(data.get("url") or "")
+    try:
+        jobs.check_new(description, url)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    base = str(request.base_url).rstrip("/")
+    if not data.get("force"):
+        same = jobs.find_by_url(url)
+        if same:
+            existing = [
+                {"title": j["title"] or "(details not checked yet)", "company": j["company"], "stage": j["stage_label"],
+                 "page": f"{base}/jobs/{j['id']}"}
+                for j in same
+            ]
+            return JSONResponse({"error": "You already saved a job with this link.", "existing": existing}, status_code=409)
+    job_id = jobs.create(description, url, str(data.get("source") or ""))
+    return JSONResponse({"id": job_id, "page": f"{base}/jobs/{job_id}"}, status_code=201)
+
+
+@app.get("/api/tasks")
+def active_tasks_api() -> Any:
+    return JSONResponse([{"id": t["id"], "label": t["label"], "status": t["status"]} for t in tasks.active_all()])

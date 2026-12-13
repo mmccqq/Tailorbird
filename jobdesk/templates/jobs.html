@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import score_badge, deadline %}
+{% block title %}Jobs in progress{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Jobs in progress</h1><a class="btn primary" href="/jobs/new">＋ New job</a></div>
+<p class="muted">Jobs you're still deciding on. Once you add one to the tracker, it moves to the <a href="/tracker">Tracker</a>.</p>
+{% if jobs %}
+<table class="card">
+  <tr><th>Job</th><th>Stage</th><th>Match</th><th>Posted</th><th>Deadline</th><th>Added</th></tr>
+  {% for j in jobs %}
+    <tr class="{{ 'dim' if j.stage == 'skipped' }}">
+      <td><a href="/jobs/{{ j.id }}">{{ j.title or 'Reading posting…' }}</a><div class="muted small">{{ j.company }}</div></td>
+      <td><span class="stage stage-{{ j.stage }}">{{ j.stage_label }}</span></td>
+      <td>{{ score_badge(j.match_data.score if j.match_data else none) }}</td>
+      <td>{{ j.posting_date|fdate }}</td>
+      <td>{{ deadline(j) }}</td>
+      <td class="muted small">{{ j.created_at[:10]|fdate }}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% else %}<p class="muted">No jobs yet.</p>{% endif %}
+{% endblock %}

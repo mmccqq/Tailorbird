@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}New job{% endblock %}
+{% block content %}
+<h1>New job</h1>
+{% if lib.confirmed == 0 %}
+  <div class="callout warn">Your library has no confirmed entries yet, so the match analysis can't run. <a href="/library">Confirm entries in the Library</a> first (you can still add the job now).</div>
+{% endif %}
+<p class="muted small">Tip: with the <a href="/settings#extension">Job Desk Chrome extension</a>, you can add the job you're looking at with one click instead of pasting.</p>
+<form method="post" action="/jobs" class="card stack">
+  <label>Job description <span class="muted small">(required: paste the whole posting)</span>
+    <textarea name="description" rows="18" required placeholder="Paste the full job posting here">{{ form.description if form else '' }}</textarea></label>
+  <div class="cols">
+    <label>Job link <span class="muted small">(required: the address of the posting)</span>
+      <input name="url" type="url" required placeholder="https://…" value="{{ form.url if form else '' }}"></label>
+    <label>Where did you find it?
+      <select name="source">
+        <option value="">Guess from the link</option>
+        {% for s in sources %}<option {{ 'selected' if form and form.source == s }}>{{ s }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <div><button class="btn primary">Read the posting</button>
+    <span class="muted small">The AI extracts the company, title, dates and key terms from the text you pasted (it doesn't open the link). You check them next.</span></div>
+</form>
+{% endblock %}

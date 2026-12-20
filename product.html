@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Desk product overview</title>
-<meta name="claude:search" content="A product manager's overview of Job Desk, a local app that takes a job posting to a tailored resume, cover letter and interview prep. It shows the user journey as a metro-style line with decision points, the feature areas, swimlane diagrams of five workflows, screens, states, guardrails, measured step times and open gaps. Warm paper-coloured header with a teal line and claret decision markers.">
+<meta name="claude:search" content="A product manager's overview of Job Desk, a local app that takes a job posting to a tailored resume, cover letter and interview prep. It shows the user journey as a metro-style line with decision points, the feature areas, swimlane diagrams of five workflows, screens (including the two-layer library and the Guide's editable AI prompts), states, guardrails, measured step times and open gaps. Warm paper-coloured header with a teal line and claret decision markers.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#111318);--card:light-dark(#fff,#1a1d24);--ink:light-dark(#1d2330,#e6e8ec);--mut:light-dark(#5b6472,#9aa1ad);--line:light-dark(#e4e7ec,#2c313b);--acc:light-dark(#0d7680,#5cc2c9);--accs:light-dark(#e0f0f1,#132a2c);--gate:light-dark(#990f3d,#ff7a9c);--gates:light-dark(#fbe7ee,#33161f);--hero:light-dark(#ffe3dc,#1c1512);--hink:light-dark(#1a1817,#f5e8e3)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -99,11 +99,12 @@ td:first-child{font-weight:700}
 <header class="band"><div class="wrap">
 <h1>Job Desk product overview</h1>
 <p class="lede">Job Desk takes one job from “I found it” to “I applied with a resume and cover letter written for this job, and I’m ready for the interview”. The AI drafts and reviews; you stay in charge at four decision points: confirming your evidence, deciding to apply, approving the resume and approving the letter.</p>
-<p class="snap">For one user, on one Mac. Based on the current code (version 1.1, 20 Dec 2026) and the product description.</p>
+<p class="snap">For one user, on one Mac. Based on the current code (version 1.1 with the two-layer Library and editable AI prompts, 20 Dec 2026) and the product description.</p>
 <div class="figs">
-<div><b>10</b><span>feature areas</span></div>
-<div><b>12</b><span>screens</span></div>
+<div><b>11</b><span>feature areas</span></div>
+<div><b>14</b><span>screens</span></div>
 <div><b>14</b><span>AI assists</span></div>
+<div><b>18</b><span>AI prompts you can edit</span></div>
 <div><b>4</b><span>points where you decide</span></div>
 <div><b>~1¾ min</b><span>AI time per job, core steps</span></div>
 </div>
@@ -148,10 +149,11 @@ td:first-child{font-weight:700}
 </nav>
 
 <section class="band" id="features"><div class="wrap">
-<h2>Ten feature areas, built around one library</h2>
+<h2>Eleven feature areas, built around one library</h2>
 <p>Everything starts from the library: the only facts the AI may use about you. Each area below says what it does for you. <span class="c ai">AI</span> marks a feature the AI does; <span class="c you">You</span> marks a choice that stays with you.</p>
 <div class="grid">
 <div class="card"><h3>Personal library</h3><p>One place for all your evidence. The AI only uses what you confirmed.</p><ul>
+<li>Two layers: a list of all your entries and sources; click a row to open its detail page.</li>
 <li>Import your Word resume, Lark Wiki pages, pasted notes and project folders.</li>
 <li><span class="c ai">AI</span>Turns each source into entries: what you did, results, skills, STAR stories.</li>
 <li><span class="c ai">AI</span>Pulls out achievements with problem, action, result, source and ownership (you or the team).</li>
@@ -160,6 +162,7 @@ td:first-child{font-weight:700}
 <li>Paste part of a development conversation to give a project more context.</li>
 <li><span class="c ai">AI</span>Profile summary and “what’s missing overall”.</li>
 <li>Project links (repository, demo, docs), shown on the resume only if marked public.</li>
+<li>Each entry opens on its facts first, with Previous and Next to go through every entry; editing is one click away.</li>
 </ul></div>
 <div class="card"><h3>Add a job</h3><p>Get a posting in with one click, and its facts out without typing.</p><ul>
 <li>Chrome extension reads the page you are on, or the text you selected.</li>
@@ -221,11 +224,19 @@ td:first-child{font-weight:700}
 <li><span class="c ai">AI</span>Drafts answers from your best library example, STAR for behavioral questions.</li>
 <li>Track rounds, dates and notes after each round.</li>
 </ul></div>
-<div class="card"><h3>Setup, rules and AI activity</h3><p>Set it up once, write your rules once, see what the AI costs.</p><ul>
+<div class="card"><h3>Guide: rules and prompts</h3><p>See, and change, everything the AI is told.</p><ul>
+<li><span class="c you">You</span>Writing rules for resumes, cover letters and interview answers, in your own words.</li>
+<li>All 18 AI prompts in one table, grouped by step. Click a row to read the full prompt.</li>
+<li><span class="c you">You</span>Edit any prompt; the next AI call uses your version.</li>
+<li>Restore the default at any time, or compare your version with it.</li>
+<li>Shared parts, such as the truth rules, change every prompt that includes them.</li>
+<li>An edit that would cut your data out of a prompt, such as the job or your library, is refused, and your text is kept.</li>
+<li>An edited prompt is marked when an update brings a newer default.</li>
+</ul></div>
+<div class="card"><h3>Setup and AI activity</h3><p>Set it up once, and see what the AI costs.</p><ul>
 <li>Dashboard setup checklist: Claude Code, AI connection, base resume, confirmed library, template, Word, Lark.</li>
 <li>Settings: base resume, applications folder, model and effort, Lark Wiki, resume format.</li>
 <li>Test buttons for the AI connection and PDF export.</li>
-<li><span class="c you">You</span>Writing guide: your rules for resumes, cover letters and interview answers.</li>
 <li>AI activity: every AI task, how long it took, its estimated cost, and Retry.</li>
 </ul></div>
 </div>
@@ -238,7 +249,7 @@ td:first-child{font-weight:700}
 </div></section>
 
 <section class="band" id="screens"><div class="wrap">
-<h2>Twelve screens: eight in the menu, four detail pages</h2>
+<h2>Fourteen screens: eight in the menu, six detail pages</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Screen</th><th>What you do there</th><th>Main actions</th></tr></thead><tbody>
 <tr><td>Dashboard</td><td>See what needs attention: setup checklist, deadlines in the next 14 days, jobs in progress, recent AI activity.</td><td>Open a job or task</td></tr>
 <tr><td>New job</td><td>Paste a posting with its link and where you found it.</td><td>Read the posting</td></tr>
@@ -247,9 +258,11 @@ td:first-child{font-weight:700}
 <tr><td>Tracker</td><td>All applications with status, fit score and deadline.</td><td>Sort, open an application</td></tr>
 <tr><td>Application</td><td>The working page for one job: match, resume, cover letter, files, interview prep and status.</td><td>Generate, Review, Revise, Approve, Open in Word, Set status</td></tr>
 <tr><td>Version</td><td>One saved draft and its review report.</td><td>View PDF, Download Word, Compare, Restore</td></tr>
-<tr><td>Library</td><td>Your sources, entries, import proposals, profile and personal notes.</td><td>Sync all, Sync Lark Wiki, Add a project folder, Paste notes, Re-read, Confirm all</td></tr>
-<tr><td>Entry</td><td>Fix one entry and its achievements and project links.</td><td>Save, Confirm, Save achievement, Delete</td></tr>
-<tr><td>Guide</td><td>Your writing rules for resume, cover letter and interview answers.</td><td>Save guide, Preview suggested rules</td></tr>
+<tr><td>Library</td><td>The list: summary cards, alerts that need you, a table of entries and a table of sources. Click a row to open it.</td><td>Sync all sources, Add a source (project folder, Lark Wiki, pasted notes), open an entry or source</td></tr>
+<tr><td>Entry</td><td>One entry: its facts first, then achievements and stories; the edit form opens with Edit.</td><td>Confirm, Edit, Save achievement, Delete, Previous / Next</td></tr>
+<tr><td>Source</td><td>One source: its status, the files the AI read, changes from a re-read, and the entries it produced.</td><td>Confirm all, Re-read, Remove, Accept all / Merge selected / Keep saved version</td></tr>
+<tr><td>Profile</td><td>The AI’s profile summary of you, and your personal notes for cover letters.</td><td>Update from confirmed entries, Add note, Save, Remove</td></tr>
+<tr><td>Guide</td><td>Your writing rules and all 18 AI prompts, in two tables. Click a row to open or close it.</td><td>Save, Restore default, Show the default, Expand all</td></tr>
 <tr><td>Settings</td><td>Base resume, folders, resume format, AI model and effort, Lark Wiki, extension help.</td><td>Save, Test AI connection, Test PDF export</td></tr>
 <tr><td>AI activity</td><td>Every AI task with its status, time and estimated cost.</td><td>Retry</td></tr>
 </tbody></table></div>
@@ -269,7 +282,8 @@ td:first-child{font-weight:700}
 <section class="band" id="trust"><div class="wrap">
 <h2>How it keeps the AI honest and you in control</h2>
 <ul class="trust">
-<li><b>Only confirmed facts</b>The AI sees only the entries and achievements you confirmed, and every prompt forbids invented employers, dates, skills or numbers.</li>
+<li><b>Only confirmed facts</b>The AI sees only the entries and achievements you confirmed, and the writing and matching prompts forbid invented employers, dates, skills or numbers.</li>
+<li><b>Every instruction in the open</b>All 18 prompts the AI receives are on the Guide page in plain text. You can change any of them or go back to the default.</li>
 <li><b>Scores you can check</b>Each rating must quote its evidence. The app checks the quote and sets the rating to 0 if it can’t find it. The AI never writes the total.</li>
 <li><b>Your edits survive re-imports</b>A re-read only proposes changes. You accept, merge or keep your version.</li>
 <li><b>Better or nothing</b>A revision replaces your resume only if its score goes up and no claim fails; otherwise it is held for you to look at.</li>
@@ -310,13 +324,14 @@ td:first-child{font-weight:700}
 <tr><td>Second request silently dropped</td><td><span class="tag t3">Code</span></td><td>Asking for a review or revision while one is already queued for the same application returns the old task, but the page still says “queued”.</td></tr>
 <tr><td>One flagged claim can block every revision</td><td><span class="tag t3">Code</span></td><td>A revision is held if the claim check finds any problem, even one the earlier draft already had.</td></tr>
 <tr><td>Confirming achievements one by one</td><td><span class="tag t3">Code</span></td><td>“Confirm all” confirms entries but not achievements, and only confirmed achievements reach the AI. A new import helps nothing until you click through them.</td></tr>
-<tr><td>AI asks you about missing facts</td><td><span class="tag t2">Review</span></td><td>Partly built: the AI writes clarification questions into the gaps list, but there is no screen to answer them.</td></tr>
+<tr><td>AI asks you about missing facts</td><td><span class="tag t2">Review</span></td><td>Partly built: the AI writes clarification questions, and the entry page lists them under “Missing information”, but you still answer them by editing the entry by hand.</td></tr>
+<tr><td>Prompt edits have no history</td><td><span class="tag t3">Code</span></td><td>Only your latest edit of each prompt is kept, and drafts and reviews don’t record which prompt text produced them, so you can’t tell whether an edit made the results better.</td></tr>
 <tr><td>Measure the new review steps</td><td><span class="tag t3">Code</span></td><td>Review, claim check and revision add AI calls per application that haven’t been timed yet.</td></tr>
 <tr><td>Status from your mailbox</td><td><span class="tag t1">Planned</span></td><td>Statuses are set by hand today; reading application emails would keep the tracker current.</td></tr>
 <tr><td>Find interview experiences online</td><td><span class="tag t1">Planned</span></td><td>Links are added by hand today. Check first whether each site allows automated access.</td></tr>
 </tbody></table></div>
 </div></section>
 
-<footer class="band"><div class="wrap">Written from the Job Desk source code (version 1.1) and product_description.md. Step times come from your own runs in the local database. For the technical view, see architecture.html.</div></footer>
+<footer class="band"><div class="wrap">Written from the Job Desk source code (version 1.1, with the two-layer Library and editable AI prompts) and product_description.md. Step times come from your own runs in the local database. For the technical view, see architecture.html.</div></footer>
 </body>
 </html>

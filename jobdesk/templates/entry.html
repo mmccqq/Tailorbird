@@ -1,33 +1,90 @@
 {% extends "base.html" %}
-{% block title %}Edit entry{% endblock %}
+{% block title %}{{ entry.title or 'Entry' }}{% endblock %}
 {% block content %}
-<p><a href="/library#doc-{{ entry.source_doc_id }}">← Library</a></p>
-<h1>Edit entry #{{ entry.id }}</h1>
-<p class="muted">From {{ entry.source_title }}. Fix anything the AI got wrong; the AI uses exactly what's saved here.
-  Re-imports appear as proposed changes.</p>
-<form method="post" class="card form-grid">
-  <label>Type
-    <select name="type">{% for t in types %}<option {{ 'selected' if t == entry.type }}>{{ t }}</option>{% endfor %}</select></label>
-  <label>Title <input name="title" value="{{ entry.title }}"></label>
-  <label>Organization <input name="organization" value="{{ entry.organization }}"></label>
-  <label>Location <input name="location" value="{{ entry.location }}"></label>
-  <label>Dates <input name="dates" value="{{ entry.dates }}"></label>
-  <label class="wide">Summary <textarea name="summary" rows="2">{{ entry.summary }}</textarea></label>
-  <label class="wide">What I did <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
-  <label class="wide">Results (one per line) <textarea name="results" rows="4">{{ entry.results_list|join('\n') }}</textarea></label>
-  <label class="wide">Skills and tools (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
-  {% if entry.type == 'project' %}
-    {% for field in ['repository','demo','documentation'] %}<label>{{ field|capitalize }} URL <input type="url" name="{{ field }}" value="{{ entry.links_data.get(field,'') }}"></label>{% endfor %}
-    <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if entry.links_data.public }}> These links are public and approved for export</label>
+<div class="crumbs">
+  <span><a href="/library">Library</a> › <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a> › Entry #{{ entry.id }}</span>
+  <span class="pager">
+    {% if prev_id %}<a href="/library/entries/{{ prev_id }}">← Previous</a>{% endif %}
+    <span class="muted">{{ position[0] }} of {{ position[1] }}</span>
+    {% if next_id %}<a href="/library/entries/{{ next_id }}">Next →</a>{% endif %}
+  </span>
+</div>
+
+<div class="page-head">
+  <div>
+    <span class="tag">{{ entry.type }}</span>
+    <h1 class="inline">{{ entry.title or '(untitled)' }}</h1>
+    {% set facts = [entry.organization, entry.location, entry.dates]|select|list %}
+    {% if facts %}<div class="muted">{{ facts|join(' · ') }}</div>{% endif %}
+  </div>
+  <div class="actions">
+    <form method="post" action="/library/entries/{{ entry.id }}/confirm">
+      <input type="hidden" name="value" value="{{ '0' if entry.confirmed else '1' }}">
+      <button class="btn {{ '' if entry.confirmed else 'primary' }}">{{ 'Confirmed ✓' if entry.confirmed else 'Confirm' }}</button>
+    </form>
+    <a class="btn" href="#edit">Edit</a>
+  </div>
+</div>
+
+{% if pending %}
+  <div class="callout warn">A re-read of this source proposed changes to this entry. <a href="/library/docs/{{ entry.source_doc_id }}#imports">Review the changes →</a></div>
+{% endif %}
+{% if not entry.confirmed %}
+  <div class="callout warn">Not confirmed yet. The AI won't use this entry until you confirm it.</div>
+{% endif %}
+
+<section class="card detail">
+  {% set links = [] %}
+  {% for field in ['repository', 'demo', 'documentation'] if entry.links_data.get(field) %}{% set _ = links.append((field, entry.links_data[field])) %}{% endfor %}
+  {% if entry.summary %}<p class="lead">{{ entry.summary }}</p>{% endif %}
+  {% if entry.what_i_did %}<h3>What I did</h3><p class="pre">{{ entry.what_i_did }}</p>{% endif %}
+  {% if entry.results_list %}<h3>Results</h3><ul>{% for r in entry.results_list %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  {% if entry.skills_list %}<h3>Skills and tools</h3><ul class="chips">{% for s in entry.skills_list %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+  {% if links %}
+    <h3>Links</h3>
+    <ul>{% for field, url in links %}<li>{{ field|capitalize }}: <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></li>{% endfor %}</ul>
+    <p class="muted small">{{ 'Approved for export: one link can appear on a resume when that application turns on project links.' if entry.links_data.public else 'Not approved for export: these links never appear on a resume.' }}</p>
   {% endif %}
-  <label class="check wide"><input type="checkbox" name="confirmed" {{ 'checked' if entry.confirmed }}> This entry is correct (confirmed)</label>
-  <div class="wide actions"><button class="btn primary">Save</button></div>
-</form>
+  {% if entry.gaps_list %}
+    <h3>Missing information</h3>
+    <p class="muted small">Answer these in an achievement below or in Edit, so the AI has the facts.</p>
+    <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if not (entry.summary or entry.what_i_did or entry.results_list or entry.skills_list or links or entry.gaps_list) %}
+    <p class="muted">No details yet. Use Edit to add them.</p>
+  {% endif %}
+  <p class="muted small">From <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a>. The AI uses exactly what's saved here; re-reads appear as proposed changes.</p>
+</section>
+
 {% include "achievements.html" %}
+
 {% if entry.stories_list %}
   <section class="card"><h2>Stories</h2>
     {% for s in entry.stories_list %}<div class="story"><strong>{{ s.title }}</strong><p><em>Situation</em> {{ s.situation }}<br><em>Task</em> {{ s.task }}<br><em>Action</em> {{ s.action }}<br><em>Result</em> {{ s.result }}</p></div>{% endfor %}
   </section>
 {% endif %}
-<form method="post" action="/library/entries/{{ entry.id }}/delete" onsubmit="return confirm('Delete this entry?')"><button class="btn ghost">Delete entry</button></form>
+
+<details class="card" id="edit">
+  <summary>Edit entry</summary>
+  <p class="muted small">Fix anything the AI got wrong.</p>
+  <form method="post" action="/library/entries/{{ entry.id }}" class="form-grid">
+    <label>Type
+      <select name="type">{% for t in types %}<option {{ 'selected' if t == entry.type }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>Title <input name="title" value="{{ entry.title }}"></label>
+    <label>Organization <input name="organization" value="{{ entry.organization }}"></label>
+    <label>Location <input name="location" value="{{ entry.location }}"></label>
+    <label>Dates <input name="dates" value="{{ entry.dates }}"></label>
+    <label class="wide">Summary <textarea name="summary" rows="2">{{ entry.summary }}</textarea></label>
+    <label class="wide">What I did <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
+    <label class="wide">Results (one per line) <textarea name="results" rows="4">{{ entry.results_list|join('\n') }}</textarea></label>
+    <label class="wide">Skills and tools (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
+    {% if entry.type == 'project' %}
+      {% for field in ['repository','demo','documentation'] %}<label>{{ field|capitalize }} URL <input type="url" name="{{ field }}" value="{{ entry.links_data.get(field,'') }}"></label>{% endfor %}
+      <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if entry.links_data.public }}> These links are public and approved for export</label>
+    {% endif %}
+    <label class="check wide"><input type="checkbox" name="confirmed" {{ 'checked' if entry.confirmed }}> This entry is correct (confirmed)</label>
+    <div class="wide actions"><button class="btn primary">Save</button></div>
+  </form>
+  <form method="post" action="/library/entries/{{ entry.id }}/delete" onsubmit="return confirm('Delete this entry?')"><button class="btn ghost small">Delete entry</button></form>
+</details>
 {% endblock %}

@@ -46,7 +46,31 @@
     }, 4000);
   }
 
+  // List rows open their detail page. Links and buttons inside a row keep working.
+  function rows() {
+    document.querySelectorAll("tr[data-href]").forEach((tr) => {
+      tr.addEventListener("click", (event) => {
+        if (event.target.closest("a, button, input, select, textarea, label, form")) return;
+        if (String(window.getSelection() || "")) return; // the person is selecting text
+        if (event.metaKey || event.ctrlKey) window.open(tr.dataset.href, "_blank");
+        else location.href = tr.dataset.href;
+      });
+    });
+  }
+
+  // A link to #something inside a closed <details> opens it.
+  function openTarget() {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const box = target && target.closest("details");
+    if (box) box.open = true;
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    rows();
+    openTarget();
+    window.addEventListener("hashchange", openTarget);
+    document.querySelectorAll('a[href^="#"]').forEach((a) =>
+      a.addEventListener("click", () => setTimeout(openTarget, 0)));
     document.querySelectorAll("[data-task-id]").forEach(watch);
     elapsed();
     setInterval(elapsed, 1000);

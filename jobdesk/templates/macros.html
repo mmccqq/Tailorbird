@@ -67,3 +67,31 @@
     {% endif %}
   </div>
 {% endmacro %}
+
+{% macro entry_table(entries, pending=(), show_source=True) %}
+<table class="card list">
+  <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th>{% if show_source %}<th class="wide-only">Source</th>{% endif %}<th class="wide-only">Achievements</th><th>Status</th></tr>
+  {% for e in entries %}
+    {% set achieved = e.achievements_list|selectattr('confirmed')|list|length %}
+    <tr data-href="/library/entries/{{ e.id }}">
+      <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title or '(untitled)' }}</strong></a>{% if e.organization %}<span class="muted"> · {{ e.organization }}</span>{% endif %}
+        {% if e.summary %}<div class="muted small clamp">{{ e.summary }}</div>{% endif %}</td>
+      <td><span class="tag">{{ e.type }}</span></td>
+      <td class="small wide-only nowrap">{{ e.dates or '—' }}</td>
+      {% if show_source %}<td class="small wide-only source-cell"><a class="clamp" href="/library/docs/{{ e.source_doc_id }}" title="{{ e.source_title }}">{{ e.source_title }}</a></td>{% endif %}
+      <td class="small wide-only">{% if e.achievements_list %}{{ achieved }} of {{ e.achievements_list|length }} confirmed{% else %}<span class="muted">None</span>{% endif %}</td>
+      <td>{% if e.id in pending %}<span class="status lib-review">Import change</span>
+        {% elif e.confirmed %}<span class="status lib-ok">Confirmed</span>
+        {% else %}<span class="status lib-draft">Not confirmed</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% endmacro %}
+
+{% macro source_state(d) %}
+  {% if d.active_task %}<span class="status lib-busy">Reading…</span>
+  {% elif d.proposals %}<span class="status lib-review">{{ d.proposals|length }} change{{ '' if d.proposals|length == 1 else 's' }} to review</span>
+  {% elif d.status == 'error' %}<span class="status lib-failed">Read failed</span>
+  {% elif d.entry_count and d.confirmed_count < d.entry_count %}<span class="status lib-draft">{{ d.entry_count - d.confirmed_count }} not confirmed</span>
+  {% else %}<span class="status lib-ok">Ready</span>{% endif %}
+{% endmacro %}

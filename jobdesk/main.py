@@ -175,25 +175,48 @@ def setup_checks() -> list[dict[str, Any]]:
 # ------------------------------------------------------------------ library
 
 
+def _pending(docs: list[dict[str, Any]]) -> set[int]:
+    """Entries that a re-import wants to change."""
+    return {p["entry_id"] for d in docs for p in d["proposals"] if p["entry_id"]}
+
+
 @app.get("/library")
 def library_page(request: Request) -> Any:
     docs = library.list_docs()
-    entries = library.list_entries()
-    by_doc: dict[int, list[dict[str, Any]]] = {}
-    for e in entries:
-        by_doc.setdefault(e["source_doc_id"], []).append(e)
     return page(
         request,
         "library.html",
         nav="library",
         docs=docs,
-        by_doc=by_doc,
+        entries=library.list_entries(),
+        pending=_pending(docs),
         stats=library.stats(),
         profile=library.profile(),
         personal=library.personal_notes(),
         profile_task=tasks.latest_for("profile", 0),
         lark_ready=lark.is_configured(),
         lark_task=tasks.latest_for("lark", 0),
+    )
+
+
+@app.get("/library/docs/{doc_id}")
+def source_page(request: Request, doc_id: int) -> Any:
+    doc = library.doc_details(doc_id)
+    if doc is None:
+        raise HTTPException(404)
+    return page(request, "source.html", nav="library", d=doc, entries=library.list_entries(doc_id), pending=_pending([doc]))
+
+
+@app.get("/library/profile")
+def profile_page(request: Request) -> Any:
+    return page(
+        request,
+        "profile.html",
+        nav="library",
+        profile=library.profile(),
+        personal=library.personal_notes(),
+        profile_task=tasks.latest_for("profile", 0),
+        stats=library.stats(),
     )
 
 
@@ -251,13 +274,13 @@ def reprocess_doc(doc_id: int) -> Any:
         library.queue_processing(doc_id)
     else:
         library.queue_processing(doc_id)
-    return go("/library", msg=f"Re-reading {doc['title']}.")
+    return go(f"/library/docs/{doc_id}", msg=f"Re-reading {doc['title']}.")
 
 
 @app.post("/library/docs/{doc_id}/confirm")
 def confirm_doc(doc_id: int) -> Any:
     library.confirm_doc(doc_id)
-    return go(f"/library#doc-{doc_id}", msg="All entries from this source are confirmed.")
+    return go(f"/library/docs/{doc_id}", msg="All entries from this source are confirmed.")
 
 
 @app.post("/library/docs/{doc_id}/delete")
@@ -269,7 +292,7 @@ def delete_doc(doc_id: int) -> Any:
 @app.post("/library/profile")
 def refresh_profile() -> Any:
     library.queue_profile()
-    return go("/library", msg="Updating the profile summary.")
+    return go("/library/profile", msg="Updating the profile summary.")
 
 
 @app.get("/library/entries/{entry_id}")
@@ -277,7 +300,20 @@ def entry_page(request: Request, entry_id: int) -> Any:
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
-    return page(request, "entry.html", nav="library", entry=entry, types=library.ENTRY_TYPES, fields=library.ACHIEVEMENT_FIELDS)
+    order = [e["id"] for e in library.list_entries()]  # same order as the list page
+    at = order.index(entry_id)
+    return page(
+        request,
+        "entry.html",
+        nav="library",
+        entry=entry,
+        types=library.ENTRY_TYPES,
+        fields=library.ACHIEVEMENT_FIELDS,
+        prev_id=order[at - 1] if at > 0 else None,
+        next_id=order[at + 1] if at + 1 < len(order) else None,
+        position=(at + 1, len(order)),
+        pending=any(p["entry_id"] == entry_id for p in library.proposals(entry["source_doc_id"])),
+    )
 
 
 @app.post("/library/entries/{entry_id}")
@@ -299,16 +335,18 @@ async def save_entry(request: Request, entry_id: int) -> Any:
         },
     )
     library.set_confirmed(entry_id, data.get("confirmed") == "on")
-    entry = library.get_entry(entry_id)
-    return go(f"/library#doc-{entry['source_doc_id']}" if entry else "/library", msg="Entry saved.")
+    return go(f"/library/entries/{entry_id}", msg="Entry saved.")
 
 
 @app.post("/library/entries/{entry_id}/confirm")
 async def toggle_entry(request: Request, entry_id: int) -> Any:
     data = await form(request)
-    library.set_confirmed(entry_id, data.get("value") == "1")
-    entry = library.get_entry(entry_id)
-    return go(f"/library#entry-{entry_id}" if entry else "/library")
+    confirmed = data.get("value") == "1"
+    library.set_confirmed(entry_id, confirmed)
+    if library.get_entry(entry_id) is None:
+        return go("/library")
+    return go(f"/library/entries/{entry_id}",
+              msg="Entry confirmed. The AI can use it now." if confirmed else "Entry set back to not confirmed.")
 
 
 @app.post("/library/entries/{entry_id}/delete")
@@ -796,14 +834,16 @@ async def personal_note(request: Request):
     try:
         library.save_personal(await form(request))
     except ValueError as exc:
-        return go("/library#personal", err=str(exc))
-    return go("/library#personal", msg="Personal profile updated.")
+        return go("/library/profile#personal", err=str(exc))
+    return go("/library/profile#personal", msg="Personal profile updated.")
 
 
 @app.post("/library/proposals/{ident}")
 async def resolve_proposal(ident: int, request: Request):
+    doc_id = library.proposal_doc(ident)
     library.resolve(ident, await form(request))
-    return go("/library", msg="Import reviewed. Confirm any changed entries before use.")
+    return go(f"/library/docs/{doc_id}" if doc_id else "/library",
+              msg="Import reviewed. Confirm any changed entries before use.")
 
 
 @app.post("/library/entries/{entry_id}/evidence")
@@ -820,7 +860,7 @@ async def edit_evidence(entry_id: int, request: Request):
 async def save_excerpt(doc_id: int, request: Request):
     excerpt = (await form(request)).get("excerpt", "").strip()
     db.execute("UPDATE source_docs SET excerpt=? WHERE id=? AND kind='project'", (excerpt, doc_id))
-    return go(f"/library#doc-{doc_id}", msg="Excerpt saved. Re-read to include it in the next project import.")
+    return go(f"/library/docs/{doc_id}", msg="Excerpt saved. Re-read to include it in the next project import.")
 
 
 def _layout(data):

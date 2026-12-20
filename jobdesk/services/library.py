@@ -24,25 +24,29 @@ def content_hash(text: str) -> str:
 
 
 def list_docs() -> list[dict[str, Any]]:
-    docs = db.query("SELECT * FROM source_docs ORDER BY kind, title")
-    counts = {
-        r["source_doc_id"]: r
-        for r in db.query(
-            "SELECT source_doc_id, COUNT(*) AS n, SUM(confirmed) AS confirmed FROM library_entries GROUP BY source_doc_id"
-        )
-    }
-    for d in docs:
-        c = counts.get(d["id"], {})
-        d["entry_count"] = c.get("n", 0) or 0
-        d["confirmed_count"] = c.get("confirmed", 0) or 0
-        d["kind_label"] = KIND_LABELS.get(d["kind"], d["kind"])
-        d["files_read_list"] = db.loads(d["files_read"], [])
-        d["files_skipped_list"] = db.loads(d["files_skipped"], [])
-        d["active_task"] = (tasks.active_for("source_doc", d["id"]) or [None])[-1]
-        last = tasks.latest_for("source_doc", d["id"])
-        d["last_task"] = last
-        d["proposals"] = proposals(d["id"])
-    return docs
+    return [_doc_details(d) for d in db.query("SELECT * FROM source_docs ORDER BY kind, title")]
+
+
+def doc_details(doc_id: int) -> dict[str, Any] | None:
+    """One source with its counts, tasks and pending import proposals (for its own page)."""
+    doc = get_doc(doc_id)
+    return _doc_details(doc) if doc else None
+
+
+def _doc_details(d: dict[str, Any]) -> dict[str, Any]:
+    c = db.one(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(confirmed), 0) AS confirmed FROM library_entries WHERE source_doc_id = ?",
+        (d["id"],),
+    ) or {}
+    d["entry_count"] = c.get("n", 0) or 0
+    d["confirmed_count"] = c.get("confirmed", 0) or 0
+    d["kind_label"] = KIND_LABELS.get(d["kind"], d["kind"])
+    d["files_read_list"] = db.loads(d["files_read"], [])
+    d["files_skipped_list"] = db.loads(d["files_skipped"], [])
+    d["active_task"] = (tasks.active_for("source_doc", d["id"]) or [None])[-1]
+    d["last_task"] = tasks.latest_for("source_doc", d["id"])
+    d["proposals"] = proposals(d["id"])
+    return d
 
 
 def get_doc(doc_id: int) -> dict[str, Any] | None:
@@ -213,6 +217,11 @@ def proposals(doc_id):
         row["changes"] = [(key, old[key], new[key]) for key in new if old[key] != new[key]]
         row["missing"] = not new
     return rows
+
+
+def proposal_doc(proposal_id: int) -> int | None:
+    row = db.one("SELECT doc_id FROM import_proposals WHERE id=?", (proposal_id,))
+    return row["doc_id"] if row else None
 
 
 def resolve(proposal_id, data):

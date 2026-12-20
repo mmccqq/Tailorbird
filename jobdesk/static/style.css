@@ -244,3 +244,30 @@ ul.files { padding-left: 18px; }
 details > form { margin-top: 12px; }
 .actions select { width: auto; max-width: 100%; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Library: list layer and detail pages */
+h1.inline { display: inline; margin-left: 6px; vertical-align: middle; }
+.crumbs { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+.pager { display: flex; gap: 14px; align-items: center; }
+table.list tr[data-href] { cursor: pointer; }
+table.list tr[data-href]:hover td { background: var(--bg); }
+table.list td:first-child { min-width: 220px; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 62ch; margin-top: 2px; }
+.lib-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.lib-draft, .lib-review { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.lib-busy { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.lib-failed { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.status.lib-ok, .status.lib-draft, .status.lib-review, .status.lib-busy, .status.lib-failed { white-space: nowrap; }
+.detail h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+.detail .lead { font-size: 16px; margin-top: 0; }
+.detail ul.gaps { color: var(--warn); padding-left: 20px; }
+.nowrap { white-space: nowrap; }
+.source-cell { max-width: 150px; }
+#imports td:first-child { white-space: nowrap; }
+#add .cols { margin-bottom: 0; }
+#add h3 { margin-top: 0; }
+@media (max-width: 860px) {
+  .wide-only { display: none; }
+  table.list td:first-child { min-width: 0; }
+}

@@ -1,118 +1,88 @@
 {% extends "base.html" %}
-{% from "macros.html" import task_status %}
+{% from "macros.html" import task_status, entry_table, source_state %}
 {% block title %}Library{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Library</h1>
-  <form method="post" action="/library/sync"><button class="btn">Sync all sources</button></form>
+  <div class="actions">
+    <a class="btn" href="#add">＋ Add a source</a>
+    <form method="post" action="/library/sync"><button class="btn">Sync all sources</button></form>
+  </div>
 </div>
-<p class="muted">Everything the AI may use about you. Only <strong>confirmed</strong> entries are used for matching, resumes, cover letters and interview answers. {{ stats.confirmed }} of {{ stats.total }} entries are confirmed.</p>
+<p class="muted">Everything the AI may use about you. Only <strong>confirmed</strong> entries are used for matching, resumes, cover letters and interview answers. Click a row to open its details.</p>
 
-<section class="card">
-  <div class="page-head"><h2>Profile summary</h2>
-    <form method="post" action="/library/profile"><button class="btn small">Update from confirmed entries</button></form></div>
-  {{ task_status(profile_task) }}
-  {% if profile.summary %}<p>{{ profile.summary }}</p>{% else %}<p class="muted">Not written yet.</p>{% endif %}
-  {% if profile.gaps %}<h4>What's missing overall</h4><ul>{% for g in profile.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
-</section>
-
-{% include "personal.html" %}
-<div class="cols">
-  <section class="card">
-    <h2>Add a project folder</h2>
-    <form method="post" action="/library/projects" class="stack">
-      <input name="path" placeholder="/Users/you/Documents/projects/my-project" required>
-      <button class="btn">Add and read</button>
-    </form>
-    <p class="muted small">The AI reads only this folder, can't change anything, and never reads secrets (.env files, keys) or dependency folders.</p>
-  </section>
-  <section class="card">
-    <h2>Lark Wiki</h2>
-    {% if lark_ready %}
-      <form method="post" action="/library/lark-sync"><button class="btn">Sync Lark Wiki</button></form>
-      {{ task_status(lark_task) }}
-      <p class="muted small">Downloads every page and re-organizes only the pages that changed.</p>
-    {% else %}
-      <p class="muted">Not connected. Add your Lark app details in <a href="/settings#lark">Settings</a>.</p>
-    {% endif %}
-  </section>
-  <section class="card">
-    <h2>Paste notes</h2>
-    <form method="post" action="/library/manual" class="stack">
-      <input name="title" placeholder="Title, e.g. 'Course: Distributed Systems'">
-      <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea>
-      <button class="btn">Add</button>
-    </form>
-  </section>
+<div class="stats">
+  <a class="stat" href="#entries"><span class="num">{{ stats.confirmed }} / {{ stats.total }}</span><span>entries confirmed</span></a>
+  <a class="stat" href="#sources"><span class="num">{{ docs|length }}</span><span>source{{ '' if docs|length == 1 else 's' }}</span></a>
+  <a class="stat" href="/library/profile"><span class="num">{{ 'Ready' if profile.summary else 'Not yet' }}</span><span>profile summary</span></a>
+  <a class="stat" href="/library/profile#personal"><span class="num">{{ personal|length }}</span><span>personal note{{ '' if personal|length == 1 else 's' }}</span></a>
 </div>
 
+{# Things that need you: running reads, failed reads, import changes to review. #}
 {% for d in docs %}
-  <section class="card source" id="doc-{{ d.id }}">
-    <div class="page-head">
-      <div>
-        <span class="tag">{{ d.kind_label }}</span>
-        <h2 class="inline">{{ d.title }}</h2>
-        {% if d.url and d.url.startswith('http') %}<a class="small" href="{{ d.url }}" target="_blank" rel="noopener">open page ↗</a>{% endif %}
-        <div class="muted small">
-          {% if d.kind == 'project' %}{{ d.ref }} · {% endif %}
-          {{ d.entry_count }} entr{{ 'y' if d.entry_count == 1 else 'ies' }}, {{ d.confirmed_count }} confirmed
-          {% if d.last_read %} · last read {{ d.last_read[:16].replace('T', ' ') }}{% endif %}
-        </div>
-      </div>
-      <div class="actions">
-        {% if d.entry_count and d.confirmed_count < d.entry_count %}
-          <form method="post" action="/library/docs/{{ d.id }}/confirm"><button class="btn small primary">Confirm all</button></form>
-        {% endif %}
-        <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn small">Re-read</button></form>
-        {% if d.kind != 'resume' %}
-          <form method="post" action="/library/docs/{{ d.id }}/delete" onsubmit="return confirm('Remove this source and its entries from the library? Your files are not touched.')"><button class="btn small ghost">Remove</button></form>
-        {% endif %}
-      </div>
-    </div>
-    {{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}
-    {% if d.status == 'error' and not d.active_task %}<div class="callout bad">{{ d.error }}</div>{% endif %}
-    {% if d.kind == 'project' and (d.files_read_list or d.files_skipped_list) %}
-      <details class="small"><summary>Files: {{ d.files_read_list|length }} read by the AI, {{ d.files_skipped_list|length }} skipped</summary>
-        <div class="cols"><div><strong>Read</strong><ul>{% for f in d.files_read_list %}<li>{{ f }}</li>{% endfor %}</ul></div>
-        <div><strong>Skipped</strong><ul>{% for f in d.files_skipped_list %}<li>{{ f }}</li>{% endfor %}</ul></div></div>
-      </details>
-    {% endif %}
-
-    {% include "imports.html" %}
-    {% for e in by_doc.get(d.id, []) %}
-      <div class="entry {{ 'confirmed' if e.confirmed }}" id="entry-{{ e.id }}">
-        <div class="entry-head">
-          <div>
-            <span class="tag">{{ e.type }}</span>
-            <strong>{{ e.title or '(untitled)' }}</strong>{% if e.organization %} · {{ e.organization }}{% endif %}
-            {% if e.dates %}<span class="muted"> · {{ e.dates }}</span>{% endif %}
-            <span class="muted small">#{{ e.id }}</span>
-          </div>
-          <div class="actions">
-            <form method="post" action="/library/entries/{{ e.id }}/confirm">
-              <input type="hidden" name="value" value="{{ '0' if e.confirmed else '1' }}">
-              <button class="btn small {{ '' if e.confirmed else 'primary' }}">{{ 'Confirmed ✓' if e.confirmed else 'Confirm' }}</button>
-            </form>
-            <a class="btn small" href="/library/entries/{{ e.id }}">Edit · {{ e.achievements_list|length }} achievements</a>
-          </div>
-        </div>
-        {% if e.summary %}<p>{{ e.summary }}</p>{% endif %}
-        <details><summary class="small">Details</summary>
-          {% if e.what_i_did %}<p><strong>What I did:</strong> {{ e.what_i_did }}</p>{% endif %}
-          {% if e.results_list %}<strong>Results</strong><ul>{% for r in e.results_list %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
-          {% if e.skills_list %}<p><strong>Skills:</strong> {{ e.skills_list|join(', ') }}</p>{% endif %}
-          {% for s in e.stories_list %}
-            <div class="story"><strong>Story: {{ s.title }}</strong>
-              <p><em>Situation</em> {{ s.situation }} <em>Task</em> {{ s.task }} <em>Action</em> {{ s.action }} <em>Result</em> {{ s.result }}</p></div>
-          {% endfor %}
-        </details>
-        {% if e.gaps_list %}<div class="gaps small">Missing: {{ e.gaps_list|join(' · ') }}</div>{% endif %}
-      </div>
-    {% else %}
-      {% if not d.active_task %}<p class="muted">No entries yet.</p>{% endif %}
-    {% endfor %}
-  </section>
-{% else %}
-  <p class="muted">No sources yet. Set your base resume in <a href="/settings">Settings</a>, add a project folder, or connect Lark.</p>
+  {{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}
+  {% if d.proposals and not d.active_task %}
+    <div class="callout warn"><strong>{{ d.title }}</strong>: a re-read proposed {{ d.proposals|length }} change{{ '' if d.proposals|length == 1 else 's' }}. Your saved entries stay as they are until you choose.
+      <a href="/library/docs/{{ d.id }}#imports">Review the changes →</a></div>
+  {% endif %}
 {% endfor %}
+{% if profile_task and profile_task.status in ('queued', 'running', 'waiting', 'error') %}{{ task_status(profile_task) }}{% endif %}
+
+<h2 id="entries">Entries <span class="muted">· {{ entries|length }}</span></h2>
+{% if entries %}
+  {{ entry_table(entries, pending) }}
+{% else %}
+  <p class="muted">No entries yet. Add a source below, or set your base resume in <a href="/settings">Settings</a>.</p>
+{% endif %}
+
+<h2 id="sources">Sources <span class="muted">· {{ docs|length }}</span></h2>
+{% if docs %}
+<table class="card list">
+  <tr><th>Source</th><th>Kind</th><th>Entries</th><th class="wide-only">Last read</th><th>Status</th></tr>
+  {% for d in docs %}
+    <tr data-href="/library/docs/{{ d.id }}">
+      <td><a href="/library/docs/{{ d.id }}"><strong>{{ d.title }}</strong></a>
+        {% if d.kind == 'project' %}<div class="muted small clamp">{{ d.ref }}</div>{% endif %}</td>
+      <td><span class="tag">{{ d.kind_label }}</span></td>
+      <td class="small">{{ d.entry_count }}{% if d.entry_count %} · {{ d.confirmed_count }} confirmed{% endif %}</td>
+      <td class="small muted wide-only">{{ d.last_read[:16].replace('T', ' ') if d.last_read else '—' }}</td>
+      <td>{{ source_state(d) }}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% else %}
+  <p class="muted">No sources yet.</p>
+{% endif %}
+
+<details class="card" id="add" {{ 'open' if not docs }}>
+  <summary>＋ Add a source</summary>
+  <div class="cols">
+    <section>
+      <h3>Project folder</h3>
+      <form method="post" action="/library/projects" class="stack">
+        <input name="path" placeholder="/Users/you/Documents/projects/my-project" required>
+        <button class="btn">Add and read</button>
+      </form>
+      <p class="muted small">The AI reads only this folder, can't change anything, and never reads secrets (.env files, keys) or dependency folders.</p>
+    </section>
+    <section>
+      <h3>Lark Wiki</h3>
+      {% if lark_ready %}
+        <form method="post" action="/library/lark-sync"><button class="btn">Sync Lark Wiki</button></form>
+        {{ task_status(lark_task) }}
+        <p class="muted small">Downloads every page and re-organizes only the pages that changed.</p>
+      {% else %}
+        <p class="muted">Not connected. Add your Lark app details in <a href="/settings#lark">Settings</a>.</p>
+      {% endif %}
+    </section>
+    <section>
+      <h3>Paste notes</h3>
+      <form method="post" action="/library/manual" class="stack">
+        <input name="title" placeholder="Title, e.g. 'Course: Distributed Systems'">
+        <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea>
+        <button class="btn">Add</button>
+      </form>
+    </section>
+  </div>
+</details>
 {% endblock %}

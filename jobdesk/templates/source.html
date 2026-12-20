@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import task_status, entry_table, source_state %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library#sources">Sources</a></span></div>
+<div class="page-head">
+  <div>
+    <span class="tag">{{ d.kind_label }}</span>
+    <h1 class="inline">{{ d.title }}</h1>
+    <div class="muted small">
+      {% if d.kind == 'project' %}{{ d.ref }} · {% endif %}
+      {{ d.entry_count }} entr{{ 'y' if d.entry_count == 1 else 'ies' }}, {{ d.confirmed_count }} confirmed
+      {% if d.last_read %} · last read {{ d.last_read[:16].replace('T', ' ') }}{% endif %}
+      {% if d.url and d.url.startswith('http') %} · <a href="{{ d.url }}" target="_blank" rel="noopener">open page ↗</a>{% endif %}
+    </div>
+  </div>
+  <div class="actions">
+    {% if d.entry_count and d.confirmed_count < d.entry_count %}
+      <form method="post" action="/library/docs/{{ d.id }}/confirm"><button class="btn small primary">Confirm all</button></form>
+    {% endif %}
+    <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn small">Re-read</button></form>
+    {% if d.kind != 'resume' %}
+      <form method="post" action="/library/docs/{{ d.id }}/delete" onsubmit="return confirm('Remove this source and its entries from the library? Your files are not touched.')"><button class="btn small ghost">Remove</button></form>
+    {% endif %}
+  </div>
+</div>
+<p>{{ source_state(d) }}</p>
+
+{{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}
+{% if d.status == 'error' and not d.active_task %}<div class="callout bad">{{ d.error }}</div>{% endif %}
+{% if d.kind == 'project' and (d.files_read_list or d.files_skipped_list) %}
+  <details class="small"><summary>Files: {{ d.files_read_list|length }} read by the AI, {{ d.files_skipped_list|length }} skipped</summary>
+    <div class="cols"><div><strong>Read</strong><ul>{% for f in d.files_read_list %}<li>{{ f }}</li>{% endfor %}</ul></div>
+    <div><strong>Skipped</strong><ul>{% for f in d.files_skipped_list %}<li>{{ f }}</li>{% endfor %}</ul></div></div>
+  </details>
+{% endif %}
+
+<div id="imports">{% include "imports.html" %}</div>
+
+<h2>Entries from this source <span class="muted">· {{ entries|length }}</span></h2>
+{% if entries %}
+  {{ entry_table(entries, pending, show_source=False) }}
+{% elif not d.active_task %}
+  <p class="muted">No entries yet. Use Re-read to try again.</p>
+{% endif %}
+{% endblock %}

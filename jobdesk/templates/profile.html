@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import task_status %}
+{% block title %}Your profile{% endblock %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › Profile</span></div>
+<h1>Your profile</h1>
+<p class="muted">The overall picture of you that the AI keeps, plus notes in your own words for cover letters.</p>
+
+<section class="card" id="summary">
+  <div class="page-head"><h2>Profile summary</h2>
+    <form method="post" action="/library/profile"><button class="btn small">Update from confirmed entries</button></form></div>
+  {{ task_status(profile_task if profile_task and profile_task.status != 'done' else none) }}
+  <p class="muted small">Written from your {{ stats.confirmed }} confirmed entr{{ 'y' if stats.confirmed == 1 else 'ies' }}.</p>
+  {% if profile.summary %}<p>{{ profile.summary }}</p>{% else %}<p class="muted">Not written yet.</p>{% endif %}
+  {% if profile.gaps %}<h4>What's missing overall</h4><ul>{% for g in profile.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+{% include "personal.html" %}
+{% endblock %}

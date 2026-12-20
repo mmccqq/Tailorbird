@@ -129,7 +129,7 @@
       <label>What made you choose this approach, or why does this role matter to you?
         <textarea name="motivation" rows="3" placeholder="Approved for this letter only">{{ work.prefs.motivation }}</textarea></label>
       {% for n in work.notes %}<label class="check"><input type="checkbox" name="notes" value="{{ n.id }}" {{ 'checked' if n.id|string in work.prefs.get('notes',[]) }}>{{ n.topic }} · {{ 'Tone only' if n.sharing == 'context' else 'Approved for inclusion' }}</label>{% endfor %}
-      <a href="/library#personal">Manage personal notes</a>
+      <a href="/library/profile#personal">Manage personal notes</a>
       {% set company = work.prefs.get('company',{}) %}
       <label>Official source URL <input type="url" name="url" value="{{ company.url }}"></label>
       <label>Employer excerpt <textarea name="excerpt" rows="3">{{ company.excerpt }}</textarea></label>

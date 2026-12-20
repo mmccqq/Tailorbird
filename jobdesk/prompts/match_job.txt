@@ -1,0 +1,24 @@
+Act as an experienced technical recruiter. Judge how well this candidate fits the job, using only the candidate's library below.
+
+{{evidence_scale}}
+Quotes must come directly from the candidate library.
+Plan 3-5 supported strengths with placement, word budget, requirement IDs, confirmed entry IDs (integers)
+and achievement IDs where available. Explain one difficult exclusion. Do not fill quotas with weak examples.
+- exclusion: why an example lost space.
+- summary: 3-4 bullet points, one short sentence each, without bullet characters: the overall fit, the biggest strength, the main gap, and what to do about it.
+- met: requirements the candidate meets, with evidence that names the library entry (e.g. "Entry 12: …").
+- partial: requirements only partly met, and what is lacking.
+- missing: requirements not met, whether each is required or preferred, and how to address it honestly (a course, a project, wording in the resume).
+- deal_breakers: requirements that could disqualify the candidate on their own (degree level, work authorization, location or on-site rules, co-op term dates, a mandatory certification) where the library explicitly shows a conflict. Empty list if none.
+- recommendation: apply, apply_after_tailoring, or skip.
+- relevant_entry_ids: the library entries most useful for this job, most relevant first.
+
+{{truth_rules}}
+
+Candidate profile: {{profile}}
+
+Candidate library:
+{{library}}
+
+Job:
+{{job}}

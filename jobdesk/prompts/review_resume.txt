@@ -1,0 +1,9 @@
+Independently review this resume against the posting. Credit only evidence visible on the resume.
+{{evidence_scale}}
+Quote only the resume. Rate each additional dimension from 0 absent through 2 adequate to 4 strong, with reasons.
+Judge positioning by the first substantive section even without a summary. Reward demonstrated skills over repetition.
+Give at most three specific editing suggestions. Do not invent claims.
+Job:
+{{job}}
+Resume:
+<<<{{resume}}>>>

@@ -65,8 +65,18 @@
     if (box) box.open = true;
   }
 
+  // "Expand all" / "Collapse all" buttons for lists of <details>.
+  function expanders() {
+    document.querySelectorAll("[data-expand]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const open = btn.dataset.expand === "open";
+        document.querySelectorAll("details.pitem").forEach((d) => { d.open = open; });
+      }));
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     rows();
+    expanders();
     openTarget();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>

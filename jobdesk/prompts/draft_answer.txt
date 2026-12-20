@@ -1,0 +1,16 @@
+Draft the candidate's answer to this {{kind}} interview question, in the candidate's first-person voice, for an interview for the job below.
+
+Question: {{question}}
+
+Pick the best matching example from the library. Put which entries you used in used_entry_ids. If the library has no good example, write the best honest answer you can and explain what is missing in the notes.
+
+The user's interview answer rules:
+{{guide}}
+
+{{truth_rules}}
+
+Library:
+{{library}}
+
+Job:
+{{job}}

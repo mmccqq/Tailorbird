@@ -33,17 +33,21 @@ Open **http://127.0.0.1:8765**. The app only accepts connections from this Mac.
 
 ### Existing data and manual edits
 
-The next startup adds database columns and tables. Existing entries and custom writing rules are retained. **Guide** lets you preview suggested rules before saving them. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
+The next startup adds database columns and tables. Existing entries and custom writing rules are retained. **Guide** shows each rule set's default next to your saved copy, with **Restore default**. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
 
 Version history and reports live in the local SQLite database. Removing an application removes its database history, including archived versions. Working files on disk stay in place. Include the database in your backups.
 
 ### Sources and privacy
 
-- Review imported contributions in **Library → Edit → Achievements**. Both the entry and its individual achievements need confirmation for those achievements to reach the writer. Use course skills for topics studied and achievements for work completed.
+- Review imported contributions in **Library → (an entry) → Achievements**. Both the entry and its individual achievements need confirmation for those achievements to reach the writer. Use course skills for topics studied and achievements for work completed.
 - New readings of an existing source propose changes. Accept, merge selected fields or keep the saved entry. Check entries that disappear from the source. Changed entries need confirmation again.
 - Project discussion excerpts are optional. Redact sensitive details before pasting. Saving attaches the excerpt locally and the next project read sends it to Claude.
 - **Personal profile** is separate from the automatic summary. Private notes stay out of prompts. Selected drafting context goes to Claude with instructions to use it for tone only. Only select material you are comfortable sharing. Review the resulting text before sending.
 - Reviews use the full resume text, including fixed sections. The first comparison with an available original normally takes three AI calls. Later comparisons reuse the original score for that job and need two calls for the draft and factual verification. Changes to the original, posting, requirements, review prompt, rubric or model settings trigger a fresh baseline. A missing, duplicate or unexpected rating triggers one retry. Revisions and cover letter reviews use additional calls. Company URLs are saved as source references. The app does not fetch them.
+
+### Prompts
+
+Every AI prompt is a text file in `jobdesk/prompts/` (one per AI step, plus shared parts such as the truth rules). The **Guide** page lists them all: open one to read or edit it. An edited prompt is stored in the local database and used from the next AI call; **Restore default** deletes your copy. Placeholders such as `{{job}}` and `{{library}}` mark where the app inserts your data, so the Guide refuses to save a prompt that drops one or adds an unknown one. If an update changes a default you have edited, the prompt is marked **Newer default**.
 
 ### Interpreting scores
 

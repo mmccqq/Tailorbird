@@ -1,0 +1,13 @@
+This resume content renders to {{pages}} pages, but it must fit on one page. Shorten it.
+
+Job and priorities: {{job}}
+Plan: {{plan}}
+Remove redundant wording, generic summary statements and overlapping bullets first.
+Preserve sole evidence for required skills. Report any lost coverage in notes. Keep citations
+aligned with the exact revised bullet text, retaining only the original source IDs.
+Aim for about {{target_words}} words in total.
+- Keep every fact exactly as it is; don't add anything new.
+- Keep the same structure and the **bold** markers.
+
+Current content (JSON):
+{{content}}

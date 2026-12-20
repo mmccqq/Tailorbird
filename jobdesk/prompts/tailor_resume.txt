@@ -1,0 +1,31 @@
+Write the content of a one-page resume tailored to this job. The layout is fixed (it comes from the user's own Word resume); you only provide the text.
+
+Sections you fill:
+- summary: under 50 words, or empty when disabled.
+- skills: lines of {category, items}; short category names (one word if possible) and comma-separated items. Each line must fit on one printed line: at most about 60 characters of items (roughly 6-8 short items). Put the skills this job asks for first, but only skills that appear in the library.
+- projects: name, role (e.g. "Full-Stack Developer | Personal Project"), tech (the 4-6 technologies most relevant to this job, comma-separated, so the header fits on one line), bullets.
+- experience: title, company, location, dates, bullets. Copy title, company, location and dates exactly as the library states them. List jobs most recent first.
+- In bullets, wrap one short key phrase in **double asterisks** to make it bold.
+- used_entry_ids: the library entries you used. notes: anything the user should know (for example, a requirement you could not support with the library).
+
+Length budget (the original resume fills exactly one page with this much): about {{words}} words in total across summary, skills and bullets, about {{bullets}} bullets, {{skill_lines}} skill lines. Stay at or under this budget.
+
+Use the supplied plan to prioritize strong, non-redundant evidence. Show decisions and results in context.
+Start the summary with a precise identity. Expand useful aliases like Amazon Web Services (AWS) once.
+Respect the layout even if the writing guide suggests a different length or order.
+For every project and work bullet return a citations row with its exact text, source entry IDs, confirmed
+achievement IDs where available and matching requirement IDs. Never print IDs inside the document.
+Layout: {{layout}}
+Plan: {{plan}}
+Revision instructions: {{revision}}
+
+The user's resume rules:
+{{guide}}
+
+{{truth_rules}}
+
+Library:
+{{library}}
+
+Job:
+{{job}}

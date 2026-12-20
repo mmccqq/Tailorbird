@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import config, db, tasks
 from .ai import engine as ai_engine
+from .ai import prompts
 from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc, reviews, versions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -670,19 +671,60 @@ def delete_interview_row(table: str, row_id: int) -> Any:
 # --------------------------------------------------------- guide & settings
 
 
+RULE_USE = {"resume": "tailor_resume", "cover_letter": "cover_letter", "interview": "draft_answer"}
+
+
+def _guide_page(request: Request, draft: dict[str, str] | None = None, err: str = "") -> Any:
+    rules = db.query("SELECT * FROM guide ORDER BY CASE key WHEN 'resume' THEN 0 WHEN 'cover_letter' THEN 1 ELSE 2 END")
+    for r in rules:
+        r["default"] = db.DEFAULT_GUIDE[r["key"]][1]
+        r["used_by"] = prompts.PROMPTS[RULE_USE[r["key"]]].title
+    rows = prompts.overview()
+    for row in rows:
+        if draft and row["key"] == draft["key"]:
+            row["text"], row["open"] = draft["text"], True
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        groups.setdefault(row["group_label"], []).append(row)
+    ctx = {"err": err} if err else {}
+    return page(request, "guide.html", nav="guide", rules=rules, groups=groups, prompt_count=len(rows), **ctx)
+
+
 @app.get("/guide")
 def guide_page(request: Request) -> Any:
-    rows = db.query("SELECT * FROM guide ORDER BY CASE key WHEN 'resume' THEN 0 WHEN 'cover_letter' THEN 1 ELSE 2 END")
-    return page(request, "guide.html", nav="guide", rows=rows, defaults=db.DEFAULT_GUIDE)
+    return _guide_page(request)
 
 
-@app.post("/guide")
-async def save_guide(request: Request) -> Any:
+@app.post("/guide/rules/{key}")
+async def save_rules(request: Request, key: str) -> Any:
+    if key not in db.DEFAULT_GUIDE:
+        raise HTTPException(404)
     data = await form(request)
-    for key in db.DEFAULT_GUIDE:
-        if key in data:
-            db.execute("UPDATE guide SET content = ?, updated_at = ? WHERE key = ?", (data[key].strip(), db.now(), key))
-    return go("/guide", msg="Guide saved. New AI drafts will follow it.")
+    title = db.DEFAULT_GUIDE[key][0]
+    if data.get("action") == "restore":
+        content, msg = db.DEFAULT_GUIDE[key][1], f"{title} restored to the default."
+    else:
+        content, msg = data.get("content", "").replace("\r\n", "\n").strip(), f"{title} saved. New AI drafts will follow them."
+    db.execute("UPDATE guide SET content = ?, updated_at = ? WHERE key = ?", (content, db.now(), key))
+    return go(f"/guide#rules-{key}", msg=msg)
+
+
+@app.post("/guide/prompts/{key}")
+async def save_prompt(request: Request, key: str) -> Any:
+    if key not in prompts.PROMPTS:
+        raise HTTPException(404)
+    data = await form(request)
+    title = prompts.PROMPTS[key].title
+    if data.get("action") == "restore":
+        prompts.restore(key)
+        return go(f"/guide#prompt-{key}", msg=f'"{title}" restored to the default prompt.')
+    try:
+        prompts.save(key, data.get("content", ""))
+    except ValueError as exc:
+        # Show the page again with the text the user typed, so nothing is lost.
+        return _guide_page(request, draft={"key": key, "text": data.get("content", "")},
+                           err=f'"{title}" was not saved. {exc}')
+    return go(f"/guide#prompt-{key}", msg=f'"{title}" saved. The next AI call uses it.')
 
 
 SETTING_KEYS = [

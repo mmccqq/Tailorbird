@@ -6,7 +6,7 @@ from collections import Counter
 from statistics import mean
 
 from .. import tasks
-from ..ai import schemas
+from ..ai import prompts, schemas
 
 GROUPS = {"required": ("Required qualifications", 30), "preferred": ("Preferred qualifications", 10)}
 
@@ -104,9 +104,7 @@ def rated_call(task, prompt, schema, requirements, text, mode):
             problems.append(f"{field}: missing {missing}, duplicated {repeated}, unexpected {extra}.")
     if problems:
         tasks.set_progress(task["id"], "Repairing missing or duplicate ratings once…")
-        repair = (prompt + "\n\nCorrect these validation errors from your first response:\n"
-                  + "\n".join(problems) + f"\nRequired IDs by field: {expected}. "
-                  "Return the complete result with exactly one row per listed ID in its assigned field.")
+        repair = prompts.rating_repair(prompt, problems, expected)
         data = tasks.ai_call(task, repair, schema, call_kind=kind)
     return score(data, requirements, text, mode)
 

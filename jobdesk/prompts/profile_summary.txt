@@ -1,0 +1,8 @@
+Below is a job seeker's confirmed library of experience. Write:
+- summary: a 3-4 sentence profile of the person (background, strongest skills, what kinds of roles fit).
+- gaps: the most useful things missing from the library overall (for example missing results with numbers, missing STAR stories, unclear dates), at most 8.
+
+{{truth_rules}}
+
+Library:
+{{library}}

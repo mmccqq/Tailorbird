@@ -1,0 +1,5 @@
+{{prompt}}
+
+Correct these validation errors from your first response:
+{{problems}}
+Required IDs by field: {{expected}}. Return the complete result with exactly one row per listed ID in its assigned field.

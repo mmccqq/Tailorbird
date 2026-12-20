@@ -146,6 +146,15 @@ CREATE TABLE IF NOT EXISTS guide (
     updated_at TEXT NOT NULL
 );
 
+-- Prompts the user edited on the Guide page. Defaults live in jobdesk/prompts/*.txt;
+-- restoring a default deletes the row. default_hash notices when a newer default ships.
+CREATE TABLE IF NOT EXISTS prompts (
+    key TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    default_hash TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,

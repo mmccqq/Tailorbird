@@ -6,9 +6,8 @@ from typing import Any
 
 from .. import db, tasks
 from ..ai import engine as ai_engine
-from ..ai import schemas
+from ..ai import prompts, schemas
 
-TEST_PROMPT = "This is a connection test from Job Desk. Set reply to the single word OK."
 
 
 def queue() -> int:
@@ -34,7 +33,7 @@ def _ai_test(task: dict[str, Any]) -> None:
     effort = db.get_setting("effort") or "high"
     tasks.set_progress(task["id"], f"Signed in. Asking {model} a test question…")
     try:
-        result = ai_engine.get_engine().run(TEST_PROMPT, schemas.CONNECTION_TEST, task="ai_test", timeout=180)
+        result = ai_engine.get_engine().run(prompts.connection_test(), schemas.CONNECTION_TEST, task="ai_test", timeout=180)
     except ai_engine.UsageLimitError as exc:
         # A test should report the limit right away instead of waiting to retry.
         raise ai_engine.AIError(f"Claude Code is signed in, but your Claude plan's usage limit is reached. {exc}") from exc

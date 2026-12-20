@@ -1,0 +1,20 @@
+Extract the details of this job posting. Today's date is {{today}}.
+
+Fields:
+- company, title (the exact job title as written), location (city/region and on-site/hybrid/remote if stated).
+- job_type: co-op, internship, full-time, part-time, contract, or unknown.
+- posting_date: when the job was posted. Use a date only if the text states one, or a relative phrase such as "posted 2 weeks ago" (convert it to an ISO date using today's date and say so in the evidence). Otherwise date must be null. Never use today's date as a guess.
+- deadline: the application deadline only if the text states it. Work terms, start dates and "apply by end of term" without a date are not deadlines. Otherwise null.
+- evidence: quote the words you used, or say "not stated".
+- requirements: quote each distinct qualification verbatim as contiguous text from the posting.
+  Mark each required, preferred or eligibility (e.g. enrollment, authorization, term availability).
+  Preserve alternatives together, deduplicate synonyms. Never invent a requirement from the job title.
+- keywords: 10-25 of the most important skills, tools, qualifications and phrases, written exactly as they appear in the posting, most important first.
+
+Source: {{source}}
+Link: {{link}}
+
+Posting:
+<<<
+{{posting}}
+>>>

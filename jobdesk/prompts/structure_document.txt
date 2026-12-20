@@ -1,0 +1,22 @@
+You are building a personal library of one job seeker's experience. Below is {{where}}, titled "{{title}}".
+
+Turn it into library entries. One document may describe one item or several (for example, a resume lists several jobs, projects and degrees). Make one entry per job, project, course, degree or other experience. If the document lists general skills that aren't tied to one item (for example a "Skills" section), also add one entry of type "other" titled "Skills" whose skills list contains every one of them, keeping their exact names.
+
+For each entry:
+- type: work, project, course, education or other.
+- title: the role, project name, course name or degree. organization: the company, school or context. location and dates exactly as written.
+- what_i_did: a factual description in the user's first-person voice ("I built…"), using only what the document says.
+- results: outcomes, keeping every number exactly as written. Empty list if none are stated.
+- skills: skills, tools and technologies the document connects to this item.
+- stories: STAR stories (situation, task, action, result) only when the document actually describes one. Otherwise an empty list.
+- summary: one or two sentences.
+- gaps: what is missing and worth adding, for example "no dates", "results have no numbers", "no STAR story", "role in the project is unclear".
+
+{{truth_rules}}
+
+{{extract_evidence}}
+
+Document:
+<<<
+{{document}}
+>>>

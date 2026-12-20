@@ -1,0 +1,4 @@
+Rules you must follow:
+- Use only facts that appear in the material below. Never invent employers, job titles, dates, degrees, skills, tools, numbers or results.
+- If a fact is missing, leave that field empty (or say so in the notes). Do not guess.
+- Write in clear, plain English.

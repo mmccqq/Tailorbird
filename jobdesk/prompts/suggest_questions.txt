@@ -1,0 +1,7 @@
+List 8 interview questions this candidate is likely to be asked for the job below: a mix of behavioral questions and technical questions based on the posting's requirements, plus questions about gaps in the candidate's background. For each, give the kind and one sentence on why it is likely.
+
+Library:
+{{library}}
+
+Job:
+{{job}}

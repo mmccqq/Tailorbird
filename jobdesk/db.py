@@ -139,13 +139,6 @@ CREATE TABLE IF NOT EXISTS interview_rounds (
     created_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS guide (
-    key TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
 -- Prompts the user edited on the Guide page. Defaults live in jobdesk/prompts/*.txt;
 -- restoring a default deletes the row. default_hash notices when a newer default ships.
 CREATE TABLE IF NOT EXISTS prompts (
@@ -212,7 +205,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 """
 
-# Existing installations keep their rows, including saved writing guides.
+# Existing installations keep their rows; these columns are added when missing.
 ADDITIONS = {
     "library_entries": {"achievements": "[]", "links": "{}"},
     "source_docs": {"excerpt": ""},
@@ -220,36 +213,6 @@ ADDITIONS = {
     "versions": {"publication": "published"},
     "applications": {"preferences": "{}"},
     "tasks": {"options": "{}"},
-}
-
-DEFAULT_GUIDE = {
-    "resume": (
-        "Resume rules",
-        """- Keep the resume to one page.
-- Each bullet: an action verb, what I did, and the result. Use numbers when my library has them; never make numbers up.
-- Bold one short key phrase per bullet (the part a recruiter should see first).
-- Use the job posting's exact words for skills and tools, but only for things I have really done.
-- Order projects and experience by relevance to the job; within experience, keep the most recent job first.
-- When enabled, keep the summary under 50 words. Lead with my role and two relevant strengths.
-- Skills: 3-5 lines, each with a short category name and a comma-separated list.""",
-    ),
-    "cover_letter": (
-        "Cover letter rules",
-        """- 250-350 words, 3-4 paragraphs, fits on one page.
-- Open with a genuine connection or a concrete qualification for this role.
-- Tell one story. Explain the problem, a decision I made, why and what happened.
-- Add context beyond the approved resume and connect it to this team's work.
-- Close naturally with a specific contribution and a thank-you. Only mention verified availability.
-- Use plain, personal English. Skip generic praise, clichés and unsupported personal history.""",
-    ),
-    "interview": (
-        "Interview answer rules",
-        """- Behavioral questions: answer with STAR (Situation, Task, Action, Result), 150-250 words, first person.
-- Spend most of the answer on my own actions, and end with a measurable result when my library has one.
-- Technical questions: first a one-sentence direct answer, then how it works, then an example from my projects.
-- To explain a project: the problem, my role, the architecture in 2-3 parts, one hard decision and why, and the result.
-- If my library has no matching example, say so in the notes instead of inventing one.""",
-    ),
 }
 
 
@@ -291,11 +254,8 @@ def init_db() -> None:
             for name, default in columns.items():
                 if name not in present:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
-        for key, (title, content) in DEFAULT_GUIDE.items():
-            conn.execute(
-                "INSERT OR IGNORE INTO guide (key, title, content, updated_at) VALUES (?, ?, ?, ?)",
-                (key, title, content, now()),
-            )
+        # The separate writing rules were folded into the prompt files (see jobdesk/prompts).
+        conn.execute("DROP TABLE IF EXISTS guide")
         for key, value in config.default_settings().items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
 

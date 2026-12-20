@@ -73,11 +73,6 @@ def delete(table: str, row_id: int) -> int | None:
     return row["application_id"] if row else None
 
 
-def _guide() -> str:
-    row = db.one("SELECT content FROM guide WHERE key = 'interview'")
-    return row["content"] if row else ""
-
-
 @tasks.register("draft_answer")
 def _draft_answer(task: dict[str, Any]) -> None:
     q = db.one("SELECT * FROM interview_questions WHERE id = ?", (task["ref_id"],))
@@ -88,7 +83,7 @@ def _draft_answer(task: dict[str, Any]) -> None:
     entries = library.confirmed_entries()
     if not entries:
         raise ValueError("The library has no confirmed entries yet.")
-    data = tasks.ai_call(task, prompts.draft_answer(q["question"], q["kind"], job, entries, _guide()), schemas.ANSWER)
+    data = tasks.ai_call(task, prompts.draft_answer(q["question"], q["kind"], job, entries), schemas.ANSWER)
     notes = data.get("notes", "").strip()
     used = data.get("used_entry_ids", [])
     if used:

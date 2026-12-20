@@ -1,83 +1,87 @@
 {% extends "base.html" %}
 {% block title %}Guide{% endblock %}
+{% block main_class %}wide{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Guide</h1>
-  <div class="actions">
-    <button type="button" class="btn small" data-expand="open">Expand all</button>
-    <button type="button" class="btn small" data-expand="close">Collapse all</button>
-  </div>
-</div>
-<p class="muted">Everything the AI is told. Click a row to open or close it. Edit the text and save, or restore the default. Changes apply from the next AI call.</p>
+<h1>Guide</h1>
+<p class="muted">Everything the AI is told, and when. Left: the five workflows; every AI step lists the prompts it sends.
+  Click a prompt to open it on the right, where you can edit it or restore the default. Changes apply from the next AI call.</p>
 
-<h2>Your writing rules</h2>
-<p class="muted small">Your own rules for each document, in your own words. Each set goes into one prompt where it says <code>{% raw %}{{guide}}{% endraw %}</code>.
-  Reference: <a href="https://www.techinterviewhandbook.org/resume/" target="_blank" rel="noopener">Tech Interview Handbook</a>.</p>
-<div class="ptable">
-  <div class="prow phead"><span>Rules</span><span>Goes into</span><span>Size</span><span>Status</span></div>
-  {% for r in rules %}
-    {% set changed = r.content != r.default %}
-    <details class="pitem" id="rules-{{ r.key }}">
-      <summary class="prow"><strong>{{ r.title }}</strong>
-        <span class="muted small">{{ r.used_by }}</span>
-        <span class="muted small">{{ r.content.split()|length }} words</span>
-        <span>{% if changed %}<span class="status lib-busy">Differs from default</span>{% else %}<span class="status">Default</span>{% endif %}</span></summary>
-      <div class="pbody">
-        <form method="post" action="/guide/rules/{{ r.key }}" class="stack">
-          <textarea name="content" rows="{{ [[r.content.count('\n') + 2, 24]|min, 6]|max }}">{{ r.content }}</textarea>
-          <div class="actions">
-            <button class="btn small primary">Save</button>
-            {% if changed %}<button class="btn small ghost" name="action" value="restore" onclick="return confirm('Replace these rules with the default?')">Restore default</button>{% endif %}
-            <span class="muted small">Last changed {{ r.updated_at[:16].replace('T', ' ') }}</span>
-          </div>
-        </form>
-        {% if changed %}<details class="small"><summary>Show the default</summary><pre class="ptext">{{ r.default }}</pre></details>{% endif %}
+<div class="guide-layout">
+  {# ------------------------------------------------------------ workflows #}
+  <section class="guide-flows" aria-label="Workflows">
+    <div class="wf-tabs" role="tablist">
+      {% for f in flows %}
+        <button type="button" role="tab" id="tab-{{ f.id }}" aria-controls="flow-{{ f.id }}"
+                aria-selected="{{ 'true' if loop.first else 'false' }}" data-flow="{{ f.id }}">{{ f.tab }}</button>
+      {% endfor %}
+    </div>
+    {% for f in flows %}
+      <div class="wf-panel" role="tabpanel" id="flow-{{ f.id }}" aria-labelledby="tab-{{ f.id }}" data-flow="{{ f.id }}" {{ '' if loop.first else 'hidden' }}>
+        <h2>{{ f.title }}</h2>
+        <p>{{ f.caption }}</p>
+        <p class="muted small">{{ f.facts }}</p>
+        <div class="wf-scroll">{{ f.svg|safe }}</div>
       </div>
-    </details>
-  {% endfor %}
-</div>
-
-<h2>AI prompts <span class="muted">· {{ prompt_count }}</span></h2>
-<p class="muted small">The full instructions for each AI step. Words in double braces, such as <code>{% raw %}{{job}}{% endraw %}</code>, are placeholders:
-  the app replaces them with your data, so keep the ones listed under each prompt. Shared parts, such as <code>{% raw %}{{truth_rules}}{% endraw %}</code>,
-  can be added to or removed from any prompt.</p>
-<div class="ptable">
-  <div class="prow phead"><span>Prompt</span><span>Runs when</span><span>Size</span><span>Status</span></div>
-  {% for label, rows in groups.items() %}
-    <div class="pgroup">{{ label }}</div>
-    {% for p in rows %}
-      <details class="pitem" id="prompt-{{ p.key }}" {{ 'open' if p.open }}>
-        <summary class="prow"><strong>{{ p.title }}</strong>
-          <span class="muted small">{% if p.used_in is defined %}Used in {{ p.used_in|length }} prompt{{ '' if p.used_in|length == 1 else 's' }}{% if p.used_in %}: {{ p.used_in|join(', ') }}{% endif %}{% else %}{{ p.when }}{% endif %}</span>
-          <span class="muted small">{{ p.words }} words</span>
-          <span>{% if p.newer_default %}<span class="status lib-review">Newer default</span>
-            {% elif p.edited %}<span class="status lib-busy">Edited</span>
-            {% else %}<span class="status">Default</span>{% endif %}</span></summary>
-        <div class="pbody">
-          {% if p.variables %}
-            <div class="small"><strong>Placeholders the app fills in</strong> (keep these):
-              <ul class="vars">{% for name, help in p.variables %}<li><code>{{ '{{' ~ name ~ '}}' }}</code> {{ help }}</li>{% endfor %}</ul></div>
-          {% elif p.group == 'shared' %}
-            <p class="small muted">Plain text only: placeholders don't work inside a shared part.</p>
-          {% endif %}
-          {% if p.newer_default %}
-            <div class="callout warn small">An update brought a newer default after you edited this prompt. Compare it below, then keep yours or restore the default.</div>
-          {% endif %}
-          <form method="post" action="/guide/prompts/{{ p.key }}" class="stack">
-            <textarea name="content" class="mono" spellcheck="false" rows="{{ [[p.text.count('\n') + 2, 30]|min, 4]|max }}">{{ p.text }}</textarea>
-            <div class="actions">
-              <button class="btn small primary">Save</button>
-              {% if p.edited %}
-                <button class="btn small ghost" name="action" value="restore" onclick="return confirm('Replace your edited prompt with the default?')">Restore default</button>
-                <span class="muted small">Edited {{ p.updated_at[:16].replace('T', ' ') }}</span>
-              {% endif %}
-              <span class="muted small push">Default file: jobdesk/prompts/{{ p.key }}.txt</span>
-            </div>
-          </form>
-          {% if p.edited %}<details class="small"><summary>Show the default</summary><pre class="ptext">{{ p.default }}</pre></details>{% endif %}
-        </div>
-      </details>
     {% endfor %}
-  {% endfor %}
+    <p class="muted small wf-legend"><span class="chip-key">prompt</span> click to open it ·
+      <span class="chip-key cond">prompt</span> only when needed · claret boxes are your decisions · dashed boxes are optional</p>
+  </section>
+
+  {# --------------------------------------------------------------- prompts #}
+  <section class="guide-list" aria-label="AI prompts">
+    <div class="page-head">
+      <h2>AI prompts <span class="muted">· {{ prompt_count }}</span></h2>
+      <div class="actions">
+        <button type="button" class="btn small" data-expand="open">Expand all</button>
+        <button type="button" class="btn small" data-expand="close">Collapse all</button>
+      </div>
+    </div>
+    <p class="muted small">Words in double braces, such as <code>{% raw %}{{job}}{% endraw %}</code>, are placeholders: the app
+      replaces them with your data, so keep the ones listed under each prompt. Shared parts, such as
+      <code>{% raw %}{{truth_rules}}{% endraw %}</code>, can be added to or removed from any prompt.</p>
+    <div class="ptable">
+      <div class="prow phead"><span>Prompt</span><span>Runs when</span><span>Status</span></div>
+      {% for label, rows in groups.items() %}
+        <div class="pgroup">{{ label }}</div>
+        {% for p in rows %}
+          <details class="pitem" id="prompt-{{ p.key }}" data-flows="{{ p.used|map(attribute='flow')|join(' ') }}" {{ 'open' if p.open }}>
+            <summary class="prow"><strong>{{ p.title }}</strong>
+              <span class="muted small">{% if p.used_in is defined %}Used in {{ p.used_in|length }} prompt{{ '' if p.used_in|length == 1 else 's' }}{% if p.used_in %}: {{ p.used_in|join(', ') }}{% endif %}{% else %}{{ p.when }}{% endif %}</span>
+              <span>{% if p.newer_default %}<span class="status lib-review">Newer default</span>
+                {% elif p.edited %}<span class="status lib-busy">Edited</span>
+                {% else %}<span class="status">Default</span>{% endif %}</span></summary>
+            <div class="pbody">
+              {% if p.used %}
+                <div class="small used"><strong>Used in</strong>
+                  <ul>{% for u in p.used %}<li><a href="#flow-{{ u.flow }}" data-goto-flow="{{ u.flow }}" data-goto-node="{{ u.node }}">{{ u.flow_tab }} → {{ u.step }}</a>{% if u.note %} <span class="muted">— {{ u.note }}</span>{% endif %}</li>{% endfor %}</ul></div>
+              {% endif %}
+              {% if p.variables %}
+                <details class="small vars-box"><summary>Placeholders the app fills in ({{ p.variables|length }}) · keep these</summary>
+                  <ul class="vars">{% for name, help in p.variables %}<li><code>{{ '{{' ~ name ~ '}}' }}</code> {{ help }}</li>{% endfor %}</ul></details>
+              {% elif p.group == 'shared' %}
+                <p class="small muted">Plain text only: placeholders don't work inside a shared part.</p>
+              {% endif %}
+              {% if p.newer_default %}
+                <div class="callout warn small">An update brought a newer default after you edited this prompt. Compare it below, then keep yours or restore the default.</div>
+              {% endif %}
+              <form method="post" action="/guide/prompts/{{ p.key }}" class="stack">
+                <textarea name="content" class="mono" spellcheck="false" rows="{{ [[p.text.count('\n') + 2, 30]|min, 4]|max }}">{{ p.text }}</textarea>
+                <div class="actions">
+                  <button class="btn small primary">Save</button>
+                  <span class="muted small wc" aria-live="polite">{{ p.words }} words</span>
+                  {% if p.edited %}
+                    <button class="btn small ghost" name="action" value="restore" onclick="return confirm('Replace your edited prompt with the default?')">Restore default</button>
+                    <span class="muted small">Edited {{ p.updated_at[:16].replace('T', ' ') }}</span>
+                  {% endif %}
+                  <span class="muted small push">jobdesk/prompts/{{ p.key }}.txt</span>
+                </div>
+              </form>
+              {% if p.edited %}<details class="small"><summary>Show the default</summary><pre class="ptext">{{ p.default }}</pre></details>{% endif %}
+            </div>
+          </details>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </section>
 </div>
 {% endblock %}

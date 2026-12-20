@@ -16,7 +16,7 @@ from fastapi.responses import Response, FileResponse, JSONResponse, PlainTextRes
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, tasks
+from . import config, db, tasks, workflows
 from .ai import engine as ai_engine
 from .ai import prompts
 from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc, reviews, versions
@@ -671,14 +671,7 @@ def delete_interview_row(table: str, row_id: int) -> Any:
 # --------------------------------------------------------- guide & settings
 
 
-RULE_USE = {"resume": "tailor_resume", "cover_letter": "cover_letter", "interview": "draft_answer"}
-
-
 def _guide_page(request: Request, draft: dict[str, str] | None = None, err: str = "") -> Any:
-    rules = db.query("SELECT * FROM guide ORDER BY CASE key WHEN 'resume' THEN 0 WHEN 'cover_letter' THEN 1 ELSE 2 END")
-    for r in rules:
-        r["default"] = db.DEFAULT_GUIDE[r["key"]][1]
-        r["used_by"] = prompts.PROMPTS[RULE_USE[r["key"]]].title
     rows = prompts.overview()
     for row in rows:
         if draft and row["key"] == draft["key"]:
@@ -686,27 +679,17 @@ def _guide_page(request: Request, draft: dict[str, str] | None = None, err: str 
     groups: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         groups.setdefault(row["group_label"], []).append(row)
+    used = workflows.usage()
+    for row in rows:
+        row["used"] = used.get(row["key"], [])
     ctx = {"err": err} if err else {}
-    return page(request, "guide.html", nav="guide", rules=rules, groups=groups, prompt_count=len(rows), **ctx)
+    return page(request, "guide.html", nav="guide", groups=groups, prompt_count=len(rows),
+                flows=workflows.flows(), **ctx)
 
 
 @app.get("/guide")
 def guide_page(request: Request) -> Any:
     return _guide_page(request)
-
-
-@app.post("/guide/rules/{key}")
-async def save_rules(request: Request, key: str) -> Any:
-    if key not in db.DEFAULT_GUIDE:
-        raise HTTPException(404)
-    data = await form(request)
-    title = db.DEFAULT_GUIDE[key][0]
-    if data.get("action") == "restore":
-        content, msg = db.DEFAULT_GUIDE[key][1], f"{title} restored to the default."
-    else:
-        content, msg = data.get("content", "").replace("\r\n", "\n").strip(), f"{title} saved. New AI drafts will follow them."
-    db.execute("UPDATE guide SET content = ?, updated_at = ? WHERE key = ?", (content, db.now(), key))
-    return go(f"/guide#rules-{key}", msg=msg)
 
 
 @app.post("/guide/prompts/{key}")

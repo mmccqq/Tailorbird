@@ -214,10 +214,10 @@ def test_actual_pdf_text_and_mismatch(env):
     assert result["checks"]["Word content in PDF"] == "Review" and result["missing"]
 
 
-def test_migration_preserves_guide(env):
-    db.execute("UPDATE guide SET content='My own rules' WHERE key='resume'")
+def test_migration_removes_old_writing_rules_table(env):
+    db.execute("CREATE TABLE guide (key TEXT PRIMARY KEY, title TEXT, content TEXT, updated_at TEXT)")
     db.init_db()
-    assert db.one("SELECT content FROM guide WHERE key='resume'")["content"] == "My own rules"
+    assert not db.query("SELECT name FROM sqlite_master WHERE name='guide'")
 
 
 def test_version_protects_newer_user_edits(scenario):

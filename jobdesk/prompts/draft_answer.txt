@@ -5,7 +5,11 @@ Question: {{question}}
 Pick the best matching example from the library. Put which entries you used in used_entry_ids. If the library has no good example, write the best honest answer you can and explain what is missing in the notes.
 
 The user's interview answer rules:
-{{guide}}
+- Behavioral questions: answer with STAR (Situation, Task, Action, Result), 150-250 words, first person.
+- Spend most of the answer on my own actions, and end with a measurable result when my library has one.
+- Technical questions: first a one-sentence direct answer, then how it works, then an example from my projects.
+- To explain a project: the problem, my role, the architecture in 2-3 parts, one hard decision and why, and the result.
+- If my library has no matching example, say so in the notes instead of inventing one.
 
 {{truth_rules}}
 

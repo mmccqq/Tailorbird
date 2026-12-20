@@ -33,7 +33,7 @@ Open **http://127.0.0.1:8765**. The app only accepts connections from this Mac.
 
 ### Existing data and manual edits
 
-The next startup adds database columns and tables. Existing entries and custom writing rules are retained. **Guide** shows each rule set's default next to your saved copy, with **Restore default**. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
+The next startup adds database columns and tables. Existing entries are retained. The separate writing rules were removed: their default text now sits inside the resume, cover letter and interview answer prompts on the **Guide** page, where you can edit it. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
 
 Version history and reports live in the local SQLite database. Removing an application removes its database history, including archived versions. Working files on disk stay in place. Include the database in your backups.
 
@@ -47,7 +47,7 @@ Version history and reports live in the local SQLite database. Removing an appli
 
 ### Prompts
 
-Every AI prompt is a text file in `jobdesk/prompts/` (one per AI step, plus shared parts such as the truth rules). The **Guide** page lists them all: open one to read or edit it. An edited prompt is stored in the local database and used from the next AI call; **Restore default** deletes your copy. Placeholders such as `{{job}}` and `{{library}}` mark where the app inserts your data, so the Guide refuses to save a prompt that drops one or adds an unknown one. If an update changes a default you have edited, the prompt is marked **Newer default**.
+Every AI prompt is a text file in `jobdesk/prompts/` (one per AI step, plus shared parts such as the truth rules). Your writing rules for the resume, cover letter and interview answers are part of those three prompts. The **Guide** page shows the five workflows next to the list of prompts: each AI step names the prompts it sends, and clicking one opens it in the list to read or edit. An edited prompt is stored in the local database and used from the next AI call; **Restore default** deletes your copy. Placeholders such as `{{job}}` and `{{library}}` mark where the app inserts your data, so the Guide refuses to save a prompt that drops one or adds an unknown one. If an update changes a default you have edited, the prompt is marked **Newer default**.
 
 ### Interpreting scores
 

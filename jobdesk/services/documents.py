@@ -261,11 +261,6 @@ def _context(task: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], list
     return app, job, entries
 
 
-def _guide(key: str) -> str:
-    row = db.one("SELECT content FROM guide WHERE key = ?", (key,))
-    return row["content"] if row else ""
-
-
 @tasks.register("tailor_resume")
 def _tailor_resume(task: dict[str, Any]) -> None:
     app, job, entries = _context(task)
@@ -285,7 +280,7 @@ def write_resume(task, app, job, entries, expected, revision=None):
     if revision:
         job["revision"] = revision
     tasks.set_progress(task["id"], "Writing the tailored resume…")
-    data = tasks.ai_call(task, prompts.tailor_resume(job, entries, _guide("resume"), budget),
+    data = tasks.ai_call(task, prompts.tailor_resume(job, entries, budget),
                          schemas.RESUME, call_kind="tailor_resume")
     notes = data.get("notes", "")
     content = _prepare(data, entries, job)
@@ -332,7 +327,7 @@ def _cover_letter(task: dict[str, Any]) -> None:
         raise ValueError("The approved resume changed. Start a new letter.")
     name = (resume_doc.header_lines(ensure_template()) or [""])[0]
     context = letter_context(app)
-    data = tasks.ai_call(task, prompts.cover_letter(job, entries, _guide("cover_letter"), name, db.today(),
+    data = tasks.ai_call(task, prompts.cover_letter(job, entries, name, db.today(),
                                                    versions.word_text(resume["docx"]), context), schemas.COVER_LETTER)
     letter = {"greeting": data["greeting"].strip(), "paragraphs": [p.strip() for p in data["paragraphs"] if p.strip()],
               "closing": data["closing"].strip()}

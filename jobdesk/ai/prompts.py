@@ -35,17 +35,18 @@ class Prompt:
     variables: tuple[str, ...] = ()
 
 
+# Groups follow the five workflows on the Guide page (see jobdesk/workflows.py).
 GROUPS = {
-    "library": "Library",
-    "jobs": "Jobs and matching",
-    "resume": "Resume",
-    "letter": "Cover letter",
-    "interview": "Interview",
-    "settings": "Settings",
+    "setup": "Set up, once",
+    "library": "Build and keep the library",
+    "evaluate": "Evaluate a job",
+    "make": "Make the application",
+    "apply": "Apply and prepare",
     "shared": "Shared parts (included in other prompts)",
 }
 
 PROMPTS = {p.key: p for p in [
+    Prompt("connection_test", "Test the AI connection", "setup", "You click Test AI connection in Settings."),
     Prompt("structure_document", "Organize a source", "library",
            "You add or re-read your base resume, a Lark page or pasted notes. Turns the text into library entries.",
            ("where", "title", "document")),
@@ -54,37 +55,36 @@ PROMPTS = {p.key: p for p in [
            ("folder", "excerpt")),
     Prompt("profile_summary", "Write the profile summary", "library",
            "You click Update on the profile page.", ("library",)),
-    Prompt("extract_job", "Read a job posting", "jobs",
+    Prompt("extract_job", "Read a job posting", "evaluate",
            "You add a job or click Analyze again. Pulls out company, dates, requirements and key terms.",
            ("today", "source", "link", "posting")),
-    Prompt("match_job", "Match you to a job", "jobs",
+    Prompt("match_job", "Match you to a job", "evaluate",
            "Right after the posting is read. Rates your evidence for each requirement and plans the resume.",
            ("profile", "library", "job")),
-    Prompt("rating_repair", "Fix missing ratings (retry)", "jobs",
+    Prompt("rating_repair", "Fix missing ratings (retry)", "evaluate",
            "Only when a match or resume review returns missing or duplicate ratings. Sent once, after the original prompt.",
            ("prompt", "problems", "expected")),
-    Prompt("tailor_resume", "Write the resume", "resume",
+    Prompt("tailor_resume", "Write the resume", "make",
            "You generate a resume, and again for each revision.",
-           ("words", "bullets", "skill_lines", "layout", "plan", "revision", "guide", "library", "job")),
-    Prompt("shorten_resume", "Shorten the resume to one page", "resume",
+           ("words", "bullets", "skill_lines", "layout", "plan", "revision", "library", "job")),
+    Prompt("shorten_resume", "Shorten the resume to one page", "make",
            "The Word file runs over one page after writing.",
            ("pages", "job", "plan", "target_words", "content")),
-    Prompt("review_resume", "Review the resume", "resume",
+    Prompt("review_resume", "Review the resume", "make",
            "You review a resume. Independent of your library; also scores your original resume as the baseline.",
            ("job", "resume")),
-    Prompt("verify_resume", "Check resume claims", "resume",
+    Prompt("verify_resume", "Check resume claims", "make",
            "Part of every resume review. Checks each claim against your confirmed library.",
            ("library", "citations", "resume")),
-    Prompt("cover_letter", "Write the cover letter", "letter",
+    Prompt("cover_letter", "Write the cover letter", "make",
            "You generate a cover letter (after the resume is approved).",
-           ("name", "today", "guide", "job", "resume", "library", "context")),
-    Prompt("review_letter", "Review the cover letter", "letter",
+           ("name", "today", "job", "resume", "library", "context")),
+    Prompt("review_letter", "Review the cover letter", "make",
            "You review a cover letter.", ("job", "resume", "library", "context", "letter")),
-    Prompt("suggest_questions", "Suggest interview questions", "interview",
+    Prompt("suggest_questions", "Suggest interview questions", "apply",
            "You ask for likely interview questions.", ("library", "job")),
-    Prompt("draft_answer", "Draft an interview answer", "interview",
-           "You ask the AI to draft an answer to one question.", ("kind", "question", "guide", "library", "job")),
-    Prompt("connection_test", "Test the AI connection", "settings", "You click Test AI connection in Settings."),
+    Prompt("draft_answer", "Draft an interview answer", "apply",
+           "You ask the AI to draft an answer to one question.", ("kind", "question", "library", "job")),
     Prompt("truth_rules", "Truth rules", "shared", "Included wherever {{truth_rules}} appears."),
     Prompt("extract_evidence", "How to record achievements", "shared", "Included wherever {{extract_evidence}} appears."),
     Prompt("evidence_scale", "Evidence rating scale (0–4)", "shared", "Included wherever {{evidence_scale}} appears."),
@@ -113,7 +113,6 @@ VARIABLES = {
     "layout": "This application's layout choices (JSON).",
     "plan": "The resume plan from the match (JSON).",
     "revision": "What to change in a revision (JSON; empty for a first draft).",
-    "guide": "Your writing rules for this document (top of the Guide page).",
     "pages": "How many pages the resume fills now.",
     "target_words": "85% of the word budget.",
     "content": "The current resume content (JSON).",
@@ -317,14 +316,12 @@ def rating_repair(prompt: str, problems: list[str], expected: dict[str, list[str
     return render("rating_repair", prompt=prompt, problems="\n".join(problems), expected=expected)
 
 
-def tailor_resume(
-    job: dict[str, Any], entries: list[dict[str, Any]], guide: str, budget: dict[str, int]
-) -> str:
+def tailor_resume(job: dict[str, Any], entries: list[dict[str, Any]], budget: dict[str, int]) -> str:
     return render(
         "tailor_resume",
         words=budget["words"], bullets=budget["bullets"], skill_lines=budget["skill_lines"],
         layout=db.dumps(job.get("layout", {})), plan=db.dumps(job.get("plan", [])),
-        revision=db.dumps(job.get("revision", {})), guide=guide, library=format_entries(entries), job=_job_block(job),
+        revision=db.dumps(job.get("revision", {})), library=format_entries(entries), job=_job_block(job),
     )
 
 
@@ -333,8 +330,8 @@ def shorten_resume(content: dict[str, Any], pages: int, budget: dict[str, int], 
                   target_words=int(budget["words"] * 0.85), content=json.dumps(content, ensure_ascii=False, indent=1))
 
 
-def cover_letter(job, entries, guide, name, today, approved, context):
-    return render("cover_letter", name=name, today=today, guide=guide, job=_job_block(job), resume=approved,
+def cover_letter(job, entries, name, today, approved, context):
+    return render("cover_letter", name=name, today=today, job=_job_block(job), resume=approved,
                   library=format_entries(entries), context=db.dumps(context))
 
 
@@ -351,8 +348,8 @@ def review_letter(job, text, resume, context, entries):
                   context=db.dumps(context), letter=text)
 
 
-def draft_answer(question: str, kind: str, job: dict[str, Any], entries: list[dict[str, Any]], guide: str) -> str:
-    return render("draft_answer", kind=kind, question=question, guide=guide, library=format_entries(entries),
+def draft_answer(question: str, kind: str, job: dict[str, Any], entries: list[dict[str, Any]]) -> str:
+    return render("draft_answer", kind=kind, question=question, library=format_entries(entries),
                   job=_job_block(job))
 
 

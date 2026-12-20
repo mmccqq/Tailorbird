@@ -74,9 +74,80 @@
       }));
   }
 
+  // Guide: workflow tabs on the left, prompt list on the right, linked both ways.
+  function guide() {
+    const layout = document.querySelector(".guide-layout");
+    if (!layout) return;
+    const tabs = [...layout.querySelectorAll(".wf-tabs [role=tab]")];
+    const panels = [...layout.querySelectorAll(".wf-panel")];
+    const showFlow = (id) => {
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.flow === id)));
+      panels.forEach((p) => { p.hidden = p.dataset.flow !== id; });
+    };
+    const flash = (el) => { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); };
+    const mark = (chip) => {
+      layout.querySelectorAll(".pchip.on").forEach((c) => c.classList.remove("on"));
+      if (chip) chip.classList.add("on");
+    };
+    tabs.forEach((t) => t.addEventListener("click", () => showFlow(t.dataset.flow)));
+
+    // Clicking a prompt in a workflow opens it in the list and scrolls to it.
+    const locate = (key, chip) => {
+      const item = document.getElementById("prompt-" + key);
+      if (!item) return;
+      layout.querySelectorAll("details.pitem[open]").forEach((d) => {
+        const ta = d.querySelector("textarea");
+        if (d !== item && (!ta || ta.value === ta.defaultValue)) d.open = false; // keep unsaved edits open
+      });
+      item.open = true;
+      mark(chip);
+      item.scrollIntoView({ block: "start", behavior: "smooth" });
+      flash(item);
+      history.replaceState(null, "", "#prompt-" + key);
+    };
+    layout.querySelectorAll(".pchip").forEach((chip) => {
+      chip.addEventListener("click", () => locate(chip.dataset.prompt, chip));
+      chip.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); locate(chip.dataset.prompt, chip); }
+      });
+    });
+
+    // "Used in" links in the list switch to that workflow and point at the step.
+    layout.querySelectorAll("[data-goto-flow]").forEach((a) => a.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      showFlow(a.dataset.gotoFlow);
+      const panel = layout.querySelector(`.wf-panel[data-flow="${a.dataset.gotoFlow}"]`);
+      const node = panel.querySelector(`.node[data-node="${a.dataset.gotoNode}"]`);
+      const key = a.closest("details.pitem").id.slice(7);
+      mark(node && node.querySelector(`.pchip[data-prompt="${key}"]`));
+      if (node) { node.scrollIntoView({ block: "center", behavior: "smooth" }); flash(node); }
+    }));
+
+    // Word count next to Save, updated while typing.
+    layout.querySelectorAll("textarea.mono").forEach((ta) => {
+      const wc = ta.form.querySelector(".wc");
+      ta.addEventListener("input", () => {
+        const text = ta.value.trim();
+        wc.textContent = (text ? text.split(/\s+/).length : 0) + " words";
+      });
+    });
+
+    // Arriving at #prompt-x (after saving, or from a link) also shows where it is used.
+    const fromHash = () => {
+      const target = location.hash.startsWith("#prompt-") && document.getElementById(location.hash.slice(1));
+      if (!target || !target.dataset.flows) return;
+      const flow = target.dataset.flows.split(" ")[0];
+      showFlow(flow);
+      mark(layout.querySelector(`.wf-panel[data-flow="${flow}"] .pchip[data-prompt="${target.id.slice(7)}"]`));
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     rows();
     expanders();
+    guide();
     openTarget();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>

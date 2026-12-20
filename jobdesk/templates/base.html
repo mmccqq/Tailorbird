@@ -29,7 +29,7 @@
       {% endif %}
     </div>
   </aside>
-  <main>
+  <main class="{% block main_class %}{% endblock %}">
     {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
     {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
     {% block content %}{% endblock %}

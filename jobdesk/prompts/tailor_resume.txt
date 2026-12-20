@@ -12,7 +12,7 @@ Length budget (the original resume fills exactly one page with this much): about
 
 Use the supplied plan to prioritize strong, non-redundant evidence. Show decisions and results in context.
 Start the summary with a precise identity. Expand useful aliases like Amazon Web Services (AWS) once.
-Respect the layout even if the writing guide suggests a different length or order.
+Respect the layout even if the user's resume rules suggest a different length or order.
 For every project and work bullet return a citations row with its exact text, source entry IDs, confirmed
 achievement IDs where available and matching requirement IDs. Never print IDs inside the document.
 Layout: {{layout}}
@@ -20,7 +20,13 @@ Plan: {{plan}}
 Revision instructions: {{revision}}
 
 The user's resume rules:
-{{guide}}
+- Keep the resume to one page.
+- Each bullet: an action verb, what I did, and the result. Use numbers when my library has them; never make numbers up.
+- Bold one short key phrase per bullet (the part a recruiter should see first).
+- Use the job posting's exact words for skills and tools, but only for things I have really done.
+- Order projects and experience by relevance to the job; within experience, keep the most recent job first.
+- When enabled, keep the summary under 50 words. Lead with my role and two relevant strengths.
+- Skills: 3-5 lines, each with a short category name and a comma-separated list.
 
 {{truth_rules}}
 

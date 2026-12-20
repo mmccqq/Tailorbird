@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Desk product overview</title>
+<meta name="claude:search" content="A product manager's overview of Job Desk, a local app that takes a job posting to a tailored resume, cover letter and interview prep. It shows the user journey as a metro-style line with decision points, the feature areas, swimlane diagrams of five workflows, screens, states, guardrails, measured step times and open gaps. Warm paper-coloured header with a teal line and claret decision markers.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#111318);--card:light-dark(#fff,#1a1d24);--ink:light-dark(#1d2330,#e6e8ec);--mut:light-dark(#5b6472,#9aa1ad);--line:light-dark(#e4e7ec,#2c313b);--acc:light-dark(#0d7680,#5cc2c9);--accs:light-dark(#e0f0f1,#132a2c);--gate:light-dark(#990f3d,#ff7a9c);--gates:light-dark(#fbe7ee,#33161f);--hero:light-dark(#ffe3dc,#1c1512);--hink:light-dark(#1a1817,#f5e8e3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 12px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 8px}
+h3{font-size:18px;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+.m{color:var(--mut);font-size:14px}
+header.band{background:var(--hero);color:var(--hink);padding-bottom:28px}
+.lede{font-size:18px;max-width:74ch}
+.snap{font-size:14px;opacity:.8;margin:0 0 18px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 32px;margin:16px 0 10px}
+.figs div{display:flex;flex-direction:column}
+.figs b{font-size:34px;line-height:1.05}
+.figs span{font-size:14px;opacity:.85}
+figure{margin:0}
+figcaption{font-size:14.5px;margin-top:6px;max-width:82ch}
+.metro{width:100%;min-width:900px;height:auto;display:block}
+.metro text{fill:currentColor;font-size:12.5px}
+.metro .nm{font-size:15px;font-weight:700}
+.metro .br{font-size:12.5px;font-weight:600;fill:var(--acc)}
+.metro .ln{stroke:var(--acc);stroke-width:9;stroke-linecap:round;fill:none}
+.metro .loop{stroke:var(--acc);stroke-width:3;fill:none;stroke-dasharray:6 5}
+.metro .st{fill:var(--hero);stroke:var(--acc);stroke-width:5}
+.metro .gt{fill:var(--gate);stroke:var(--hero);stroke-width:3}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);background:var(--card);border-bottom:1px solid var(--line)}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--accs);color:var(--acc);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+section.band:nth-of-type(even){background:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+section.band:nth-of-type(even) .card{background:var(--bg)}
+.card p{font-size:15px;color:var(--mut)}
+.card ul{margin:0;padding-left:18px;font-size:15px}
+.card li{margin-bottom:5px}
+.c{display:inline-block;font-size:12.5px;font-weight:700;border-radius:99px;padding:1px 9px;margin-right:6px;vertical-align:1px;white-space:nowrap}
+.you{color:var(--gate);background:var(--gates)}
+.ai{color:var(--acc);background:var(--accs)}
+.app{color:var(--mut);background:light-dark(#eceef2,#262a33)}
+.states{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 18px}
+.states span{padding:8px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.states .on{background:var(--acc);color:light-dark(#fff,#0f1b1c);border-color:var(--acc)}
+.states .end{border-style:dashed}
+.states i{font-style:normal;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--mut);font-weight:600}
+td:first-child{font-weight:700}
+.bar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 112px;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.bt{height:16px;background:var(--accs);border-radius:3px}
+.bt i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.bn{text-align:end;font-variant-numeric:tabular-nums}
+.bn small{color:var(--mut);font-size:13px;display:block}
+.big{font-size:40px;font-weight:800;line-height:1;color:var(--acc)}
+.trust{list-style:none;padding:0;margin:16px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px}
+.trust li{padding:10px 0 10px 16px;border-left:3px solid var(--acc);font-size:15.5px}
+.trust b{display:block}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:4px;white-space:nowrap}
+.t1{color:var(--gate);background:var(--gates)}.t2{color:var(--acc);background:var(--accs)}.t3{color:var(--mut);background:light-dark(#eceef2,#262a33)}
+/*wf*/.wfgrid{display:grid;gap:24px;margin-top:20px}
+.wfgrid figure{display:grid;gap:14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:20px}
+@media(min-width:1100px){.wfgrid figure{grid-template-columns:minmax(0,1fr) minmax(0,730px);align-items:start;gap:32px}}
+.wfgrid h3{margin:0 0 8px;font-size:20px}
+.wfgrid figcaption p{font-size:16px;margin:0 0 10px}
+.wfgrid .facts{font-size:14px;color:var(--mut)}
+.wf{width:100%;max-width:730px;min-width:560px;height:auto;display:block}
+.wf text{fill:var(--ink)}
+.wf .lane{stroke:none}
+.wf .lane.you{fill:var(--gates);opacity:.55}.wf .lane.ai{fill:var(--accs);opacity:.75}.wf .lane.app{fill:light-dark(#eceef2,#262a33);opacity:.75}
+.wf .lh{font-size:14px;font-weight:700}.wf .lh.you{fill:var(--gate)}.wf .lh.ai{fill:var(--acc)}.wf .lh.app{fill:var(--mut)}
+.wf .nd{fill:var(--card);stroke-width:1.6}.wf .nd.you{stroke:var(--gate)}.wf .nd.ai{stroke:var(--acc)}.wf .nd.app{stroke:var(--mut)}
+.wf .nd.gate{fill:var(--gates);stroke-width:2.6}
+.wf .nd.opt{stroke-dasharray:5 4}
+.wf .nt{font-size:13px}.wf .nt.gate{font-weight:700;fill:var(--gate)}.wf .nt.end{font-weight:600}
+.wf path{fill:none;stroke:var(--mut);stroke-width:1.5}
+.wf path.dash{stroke-dasharray:6 5}
+.wf .ah{fill:var(--mut);stroke:none}
+.wf .el{font-size:12px;fill:var(--mut);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+/*/wf*/footer{font-size:14px;color:var(--mut)}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 100px}.bt{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Job Desk product overview</h1>
+<p class="lede">Job Desk takes one job from “I found it” to “I applied with a resume and cover letter written for this job, and I’m ready for the interview”. The AI drafts and reviews; you stay in charge at four decision points: confirming your evidence, deciding to apply, approving the resume and approving the letter.</p>
+<p class="snap">For one user, on one Mac. Based on the current code (version 1.1, 20 Dec 2026) and the product description.</p>
+<div class="figs">
+<div><b>10</b><span>feature areas</span></div>
+<div><b>12</b><span>screens</span></div>
+<div><b>14</b><span>AI assists</span></div>
+<div><b>4</b><span>points where you decide</span></div>
+<div><b>~1¾ min</b><span>AI time per job, core steps</span></div>
+</div>
+<figure>
+<div class="scroll">
+<svg class="metro" viewBox="0 0 1100 230" role="img" aria-label="One application's journey: Library, Add job, Match, Decide, Resume, Review, Approve resume, Letter, Approve letter, Apply, Interview. You decide at Library, Decide and both Approve steps. Skip leaves at Decide; Revise loops from Review back to Resume.">
+<path class="ln" d="M50 112H1050"/>
+<path class="loop" d="M350 100V62H392"/><text class="br" x="398" y="66">Skip</text>
+<path class="loop" d="M552 100C552 30 448 30 448 100"/><text class="br" x="500" y="26" text-anchor="middle">Revise · kept only if better</text>
+<rect class="gt" x="38" y="100" width="24" height="24" transform="rotate(45 50 112)"/>
+<circle class="st" cx="150" cy="112" r="12"/>
+<circle class="st" cx="250" cy="112" r="12"/>
+<rect class="gt" x="338" y="100" width="24" height="24" transform="rotate(45 350 112)"/>
+<circle class="st" cx="450" cy="112" r="12"/>
+<circle class="st" cx="550" cy="112" r="12"/>
+<rect class="gt" x="638" y="100" width="24" height="24" transform="rotate(45 650 112)"/>
+<circle class="st" cx="750" cy="112" r="12"/>
+<rect class="gt" x="838" y="100" width="24" height="24" transform="rotate(45 850 112)"/>
+<circle class="st" cx="950" cy="112" r="12"/>
+<circle class="st" cx="1050" cy="112" r="12"/>
+<g text-anchor="middle">
+<text class="nm" x="50" y="160">Library</text><text x="50" y="180">you confirm</text><text x="50" y="197">your evidence</text>
+<text class="nm" x="150" y="160">Add job</text><text x="150" y="180">AI reads</text><text x="150" y="197">the posting</text>
+<text class="nm" x="250" y="160">Match</text><text x="250" y="180">AI rates,</text><text x="250" y="197">app scores</text>
+<text class="nm" x="350" y="160">Decide</text><text x="350" y="180">track it</text><text x="350" y="197">or skip</text>
+<text class="nm" x="450" y="160">Resume</text><text x="450" y="180">AI writes,</text><text x="450" y="197">Word → PDF</text>
+<text class="nm" x="550" y="160">Review</text><text x="550" y="180">AI reviews,</text><text x="550" y="197">app scores</text>
+<text class="nm" x="650" y="160">Approve</text><text x="650" y="180">you pick</text><text x="650" y="197">the resume</text>
+<text class="nm" x="750" y="160">Letter</text><text x="750" y="180">AI writes</text><text x="750" y="197">from resume</text>
+<text class="nm" x="850" y="160">Approve</text><text x="850" y="180">you approve</text><text x="850" y="197">the letter</text>
+<text class="nm" x="950" y="160">Apply</text><text x="950" y="180">status and</text><text x="950" y="197">Sent folder</text>
+<text class="nm" x="1050" y="160">Interview</text><text x="1050" y="180">questions,</text><text x="1050" y="197">answers</text>
+</g>
+</svg>
+</div>
+<figcaption>The line is one job. Diamonds are where you decide; circles are steps the AI and the app do for you. A skipped job leaves the line at Decide. A revision loops back from Review and replaces your resume only if its score goes up and no claim fails.</figcaption>
+</figure>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#features">Features</a><a href="#workflows">Workflows</a><a href="#screens">Screens</a><a href="#states">States</a><a href="#trust">Trust</a><a href="#time">Time</a><a href="#gaps">Gaps</a>
+</nav>
+
+<section class="band" id="features"><div class="wrap">
+<h2>Ten feature areas, built around one library</h2>
+<p>Everything starts from the library: the only facts the AI may use about you. Each area below says what it does for you. <span class="c ai">AI</span> marks a feature the AI does; <span class="c you">You</span> marks a choice that stays with you.</p>
+<div class="grid">
+<div class="card"><h3>Personal library</h3><p>One place for all your evidence. The AI only uses what you confirmed.</p><ul>
+<li>Import your Word resume, Lark Wiki pages, pasted notes and project folders.</li>
+<li><span class="c ai">AI</span>Turns each source into entries: what you did, results, skills, STAR stories.</li>
+<li><span class="c ai">AI</span>Pulls out achievements with problem, action, result, source and ownership (you or the team).</li>
+<li><span class="c you">You</span>Confirm entries, and each achievement on its own.</li>
+<li>Re-importing a source shows proposed changes; nothing you edited is overwritten.</li>
+<li>Paste part of a development conversation to give a project more context.</li>
+<li><span class="c ai">AI</span>Profile summary and “what’s missing overall”.</li>
+<li>Project links (repository, demo, docs), shown on the resume only if marked public.</li>
+</ul></div>
+<div class="card"><h3>Add a job</h3><p>Get a posting in with one click, and its facts out without typing.</p><ul>
+<li>Chrome extension reads the page you are on, or the text you selected.</li>
+<li>Or paste the description; the job link is always required.</li>
+<li><span class="c ai">AI</span>Finds company, title, location, job type, posting date, deadline and keywords.</li>
+<li><span class="c ai">AI</span>Quotes each requirement from the posting and marks it required, preferred or eligibility.</li>
+<li>Dates are never guessed: no date in the posting means an empty field.</li>
+<li><span class="c you">You</span>Check and edit the details and requirement quotes.</li>
+</ul></div>
+<div class="card"><h3>Match analysis</h3><p>Should I apply? A score you can check, not a black box.</p><ul>
+<li><span class="c ai">AI</span>Rates every requirement 0–4, quoting your library as evidence.</li>
+<li>The app checks each quote and computes the candidate fit score (0–100).</li>
+<li>Met, partly met and missing requirements; deal breakers.</li>
+<li>Recommendation: apply, apply after tailoring, or skip.</li>
+<li><span class="c ai">AI</span>A resume plan: your 3–5 strongest points and where to put them.</li>
+<li><span class="c you">You</span>Go ahead (adds it to the tracker) or skip.</li>
+</ul></div>
+<div class="card"><h3>Tailored resume</h3><p>A one-page resume in your own Word layout, written for this job.</p><ul>
+<li><span class="c ai">AI</span>Writes the text, following the resume plan and your writing rules.</li>
+<li>Keeps your Word fonts and layout; Word makes the PDF.</li>
+<li><span class="c ai">AI</span>Shortens it, up to twice, if it runs over one page.</li>
+<li>Shows the evidence behind each bullet and where job keywords appear.</li>
+<li>Warns about anything not found in your library.</li>
+<li><span class="c you">You</span>Layout options: first section, project limit, summary on or off, project links, relevant coursework.</li>
+<li><span class="c you">You</span>Edit in the app, or open the file in Word.</li>
+</ul></div>
+<div class="card"><h3>Review and revise</h3><p>Is this resume actually good for this job, and better than my original?</p><ul>
+<li><span class="c ai">AI</span>Independent review of the exported PDF text, seeing only the posting and the resume.</li>
+<li>Resume fit score next to your original resume’s score for the same job.</li>
+<li>Evidence per requirement, with labels: omitted, strengthen the example, check the claim.</li>
+<li><span class="c ai">AI</span>Claim check against your confirmed library.</li>
+<li>File checks: selectable text, one page, reading order, simple layout, font size.</li>
+<li><span class="c you">You</span>Choose suggested edits; the AI writes one revision, kept only if it scores higher with no failed claim.</li>
+</ul></div>
+<div class="card"><h3>Version history</h3><p>Never lose a draft, and know exactly what you sent.</p><ul>
+<li>Every draft is saved with its Word file and PDF.</li>
+<li>Edits you make in Word are saved as a new version the next time you review, approve or regenerate.</li>
+<li>Compare any two versions, view the PDF, download the Word file.</li>
+<li>Restore any version as a new draft; rebuild a PDF from the Word file.</li>
+<li><span class="c you">You</span>Approve the version you want to use.</li>
+</ul></div>
+<div class="card"><h3>Cover letter</h3><p>A letter that adds to the resume instead of repeating it.</p><ul>
+<li>Only available after you approve the resume.</li>
+<li><span class="c you">You</span>Optional: a one-off motivation, personal notes you allow, an employer page and excerpt.</li>
+<li><span class="c ai">AI</span>Writes from the approved resume and your letter rules.</li>
+<li><span class="c ai">AI</span>Reviews it: seven quality scores, the strongest and most generic sentence, fact checks.</li>
+<li><span class="c you">You</span>Approve it after a review against the current resume.</li>
+</ul></div>
+<div class="card"><h3>Tracker</h3><p>Every application, its status and its files in one list.</p><ul>
+<li>Eight statuses, from Saved to Offer, with the date of every change.</li>
+<li>Fit score and deadline for each application; sort the list.</li>
+<li>Each application gets its own folder.</li>
+<li>Marking it Applied copies the exact resume and letter you sent into a Sent folder.</li>
+<li>Dashboard shows deadlines in the next 14 days.</li>
+</ul></div>
+<div class="card"><h3>Interview prep</h3><p>Answers in your voice, from your real experience.</p><ul>
+<li>Save interview experience links and notes.</li>
+<li><span class="c ai">AI</span>Suggests likely questions for this job.</li>
+<li><span class="c ai">AI</span>Drafts answers from your best library example, STAR for behavioral questions.</li>
+<li>Track rounds, dates and notes after each round.</li>
+</ul></div>
+<div class="card"><h3>Setup, rules and AI activity</h3><p>Set it up once, write your rules once, see what the AI costs.</p><ul>
+<li>Dashboard setup checklist: Claude Code, AI connection, base resume, confirmed library, template, Word, Lark.</li>
+<li>Settings: base resume, applications folder, model and effort, Lark Wiki, resume format.</li>
+<li>Test buttons for the AI connection and PDF export.</li>
+<li><span class="c you">You</span>Writing guide: your rules for resumes, cover letters and interview answers.</li>
+<li>AI activity: every AI task, how long it took, its estimated cost, and Retry.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band" id="workflows"><div class="wrap">
+<h2>Five workflows, drawn as swimlanes</h2>
+<p>Each lane shows who does the step. Claret boxes are decisions only you make, dashed boxes are optional, and dashed arrows are loops.</p>
+<div class="wfgrid"><figure id="wf-setup"><figcaption><h3>Set up, once</h3><p>Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template.</p><p class="facts">3 steps for you · 1 for the AI · 3 for the app · 0 decisions</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 548" role="img" aria-label="Set up, once: Choose base resume and applications folder; Copy your resume into a template (original kept); Click Test AI connection and Test PDF export; Answer a tiny test prompt; Make a test PDF with Word; Connect Lark Wiki, add the Chrome extension; Setup checklist turns green."><defs><marker id="ah-wf-setup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="532" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="532" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="532" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Job Desk (app)</text><path d="M125 112V130H605V146" marker-end="url(#ah-wf-setup)"/><text class="el" x="365" y="124" text-anchor="middle">save settings</text><path d="M605 196V214H125V230" marker-end="url(#ah-wf-setup)"/><path d="M125 280V298H365V314" marker-end="url(#ah-wf-setup)"/><text class="el" x="373" y="310" text-anchor="start">AI test</text><path d="M125 280V298H605V314" marker-end="url(#ah-wf-setup)"/><text class="el" x="613" y="310" text-anchor="start">PDF test</text><path d="M365 364V382H125V398" marker-end="url(#ah-wf-setup)"/><path d="M605 364V382H125V398" marker-end="url(#ah-wf-setup)"/><path d="M125 448V466H605V482" marker-end="url(#ah-wf-setup)"/><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Choose base resume</text><text class="nt step" x="125" y="102" text-anchor="middle">and applications folder</text><rect class="nd app step" x="510" y="148" width="190" height="48" rx="8"/><text class="nt step" x="605" y="169" text-anchor="middle">Copy your resume into</text><text class="nt step" x="605" y="186" text-anchor="middle">a template (original kept)</text><rect class="nd you step" x="30" y="232" width="190" height="48" rx="8"/><text class="nt step" x="125" y="253" text-anchor="middle">Click Test AI connection</text><text class="nt step" x="125" y="270" text-anchor="middle">and Test PDF export</text><rect class="nd ai step" x="270" y="316" width="190" height="48" rx="8"/><text class="nt step" x="365" y="337" text-anchor="middle">Answer a tiny</text><text class="nt step" x="365" y="354" text-anchor="middle">test prompt</text><rect class="nd app step" x="510" y="316" width="190" height="48" rx="8"/><text class="nt step" x="605" y="337" text-anchor="middle">Make a test PDF</text><text class="nt step" x="605" y="354" text-anchor="middle">with Word</text><rect class="nd you opt" x="30" y="400" width="190" height="48" rx="8"/><text class="nt opt" x="125" y="421" text-anchor="middle">Connect Lark Wiki,</text><text class="nt opt" x="125" y="438" text-anchor="middle">add the Chrome extension</text><rect class="nd app end" x="510" y="484" width="190" height="48" rx="24"/><text class="nt end" x="605" y="505" text-anchor="middle">Setup checklist</text><text class="nt end" x="605" y="522" text-anchor="middle">turns green</text></svg></div></figure><figure id="wf-library"><figcaption><h3>Build and keep the library</h3><p>The AI drafts, you confirm. A later re-read only proposes changes, and anything you accept must be confirmed again.</p><p class="facts">4 steps for you · 2 for the AI · 2 for the app · 2 decisions</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 716" role="img" aria-label="Build and keep the library: Add sources: resume, wiki, folders, notes; Organize each source into entries and achievements; Fix and confirm entries and each achievement; Add personal notes: private, context, include; Later: sync finds sources that changed; Re-read the changed source; Propose changes; never overwrite yours; Accept, merge or keep yours?."><defs><marker id="ah-wf-library" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="700" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="700" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="700" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Job Desk (app)</text><path d="M125 112V130H365V146" marker-end="url(#ah-wf-library)"/><text class="el" x="245" y="124" text-anchor="middle">import</text><path d="M365 196V214H125V230" marker-end="url(#ah-wf-library)"/><text class="el" x="245" y="208" text-anchor="middle">drafts</text><path d="M125 280V314" marker-end="url(#ah-wf-library)"/><path d="M125 364V382H605V398" marker-end="url(#ah-wf-library)"/><text class="el" x="365" y="376" text-anchor="middle">days later</text><path d="M605 448V466H365V482" marker-end="url(#ah-wf-library)"/><text class="el" x="485" y="460" text-anchor="middle">changed</text><path d="M365 532V550H605V566" marker-end="url(#ah-wf-library)"/><path d="M605 616V634H125V650" marker-end="url(#ah-wf-library)"/><text class="el" x="365" y="628" text-anchor="middle">proposals</text><path class="dash" d="M30 676H16V256H28" marker-end="url(#ah-wf-library)"/><text class="el" x="29" y="466" text-anchor="middle" transform="rotate(-90 29 466)">confirm again</text><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Add sources: resume,</text><text class="nt step" x="125" y="102" text-anchor="middle">wiki, folders, notes</text><rect class="nd ai step" x="270" y="148" width="190" height="48" rx="8"/><text class="nt step" x="365" y="169" text-anchor="middle">Organize each source into</text><text class="nt step" x="365" y="186" text-anchor="middle">entries and achievements</text><rect class="nd you gate" x="30" y="232" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="253" text-anchor="middle">Fix and confirm entries</text><text class="nt gate" x="125" y="270" text-anchor="middle">and each achievement</text><rect class="nd you step" x="30" y="316" width="190" height="48" rx="8"/><text class="nt step" x="125" y="337" text-anchor="middle">Add personal notes:</text><text class="nt step" x="125" y="354" text-anchor="middle">private, context, include</text><rect class="nd app step" x="510" y="400" width="190" height="48" rx="8"/><text class="nt step" x="605" y="421" text-anchor="middle">Later: sync finds</text><text class="nt step" x="605" y="438" text-anchor="middle">sources that changed</text><rect class="nd ai step" x="270" y="484" width="190" height="48" rx="8"/><text class="nt step" x="365" y="505" text-anchor="middle">Re-read the</text><text class="nt step" x="365" y="522" text-anchor="middle">changed source</text><rect class="nd app step" x="510" y="568" width="190" height="48" rx="8"/><text class="nt step" x="605" y="589" text-anchor="middle">Propose changes;</text><text class="nt step" x="605" y="606" text-anchor="middle">never overwrite yours</text><rect class="nd you gate" x="30" y="652" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="673" text-anchor="middle">Accept, merge</text><text class="nt gate" x="125" y="690" text-anchor="middle">or keep yours?</text></svg></div></figure><figure id="wf-evaluate"><figcaption><h3>Evaluate a job</h3><p>Two short AI calls turn a posting into a score you can check: every rating carries a quote, and the app does the maths.</p><p class="facts">4 steps for you · 2 for the AI · 2 for the app · 1 decision</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 632" role="img" aria-label="Evaluate a job: Paste the posting or click the extension; Read company, dates, keywords, requirements; Check the details and requirement quotes; Rate each requirement 0–4 with a quote; Check every quote, compute the fit score; Go ahead or skip?; Skipped; Add to the tracker, create its folder."><defs><marker id="ah-wf-evaluate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="616" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="616" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="616" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Job Desk (app)</text><path d="M125 112V130H365V146" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="124" text-anchor="middle">link required</text><path d="M365 196V214H125V230" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="208" text-anchor="middle">details</text><path d="M125 280V298H365V314" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="292" text-anchor="middle">analyze</text><path d="M365 364V382H605V398" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="485" y="376" text-anchor="middle">ratings + plan</text><path d="M605 448V466H125V482" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="365" y="460" text-anchor="middle">score + advice</text><path d="M125 532V566" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="117" y="554" text-anchor="end">skip</text><path d="M125 532V550H605V566" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="365" y="544" text-anchor="middle">go ahead</text><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Paste the posting or</text><text class="nt step" x="125" y="102" text-anchor="middle">click the extension</text><rect class="nd ai step" x="270" y="148" width="190" height="48" rx="8"/><text class="nt step" x="365" y="169" text-anchor="middle">Read company, dates,</text><text class="nt step" x="365" y="186" text-anchor="middle">keywords, requirements</text><rect class="nd you step" x="30" y="232" width="190" height="48" rx="8"/><text class="nt step" x="125" y="253" text-anchor="middle">Check the details and</text><text class="nt step" x="125" y="270" text-anchor="middle">requirement quotes</text><rect class="nd ai step" x="270" y="316" width="190" height="48" rx="8"/><text class="nt step" x="365" y="337" text-anchor="middle">Rate each requirement</text><text class="nt step" x="365" y="354" text-anchor="middle">0–4 with a quote</text><rect class="nd app step" x="510" y="400" width="190" height="48" rx="8"/><text class="nt step" x="605" y="421" text-anchor="middle">Check every quote,</text><text class="nt step" x="605" y="438" text-anchor="middle">compute the fit score</text><rect class="nd you gate" x="30" y="484" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="505" text-anchor="middle">Go ahead</text><text class="nt gate" x="125" y="522" text-anchor="middle">or skip?</text><rect class="nd you end" x="30" y="568" width="190" height="48" rx="24"/><text class="nt end" x="125" y="597" text-anchor="middle">Skipped</text><rect class="nd app end" x="510" y="568" width="190" height="48" rx="24"/><text class="nt end" x="605" y="589" text-anchor="middle">Add to the tracker,</text><text class="nt end" x="605" y="606" text-anchor="middle">create its folder</text></svg></div></figure><figure id="wf-make"><figcaption><h3>Make the application</h3><p>Two gates shape this flow: a revision is kept only if it scores higher with no failed claim, and the letter is written only from an approved resume.</p><p class="facts">6 steps for you · 5 for the AI · 2 for the app · 2 decisions</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 1136" role="img" aria-label="Make the application: Pick layout options and relevant courses; Write the resume from the match plan; Word makes the PDF; count the pages; Edit in the app or in Word; Review the PDF, score your original, check claims; Choose suggested edits; Write one revision; Keep it only if the score rises and no claim fails; Approve the resume; Motivation, notes, employer page; Write the letter from the approved resume; Review the letter against resume and library; Approve the letter."><defs><marker id="ah-wf-make" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="1120" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="1120" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="1120" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Job Desk (app)</text><path d="M125 112V130H365V146" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="124" text-anchor="middle">generate</text><path d="M365 196V214H605V230" marker-end="url(#ah-wf-make)"/><text class="el" x="485" y="208" text-anchor="middle">resume text</text><path class="dash" d="M700 256H714V172H462" marker-end="url(#ah-wf-make)"/><text class="el" x="587" y="165" text-anchor="middle">over 1 page: shorten</text><path d="M605 280V298H125V314" marker-end="url(#ah-wf-make)"/><text class="el" x="365" y="292" text-anchor="middle">one page</text><path d="M125 364V382H365V398" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="376" text-anchor="middle">review</text><path d="M365 448V466H125V482" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="460" text-anchor="middle">score + suggestions</text><path d="M125 532V550H365V566" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="544" text-anchor="middle">chosen edits</text><path d="M365 616V634H605V650" marker-end="url(#ah-wf-make)"/><text class="el" x="485" y="628" text-anchor="middle">candidate</text><path class="dash" d="M700 676H714V508H222" marker-end="url(#ah-wf-make)"/><text class="el" x="467" y="501" text-anchor="middle">held: choose again</text><path class="dash" d="M125 532V734" marker-end="url(#ah-wf-make)"/><text class="el" x="133" y="698" text-anchor="start">no edits</text><path d="M605 700V718H125V734" marker-end="url(#ah-wf-make)"/><text class="el" x="365" y="712" text-anchor="middle">kept</text><path d="M125 784V818" marker-end="url(#ah-wf-make)"/><text class="el" x="133" y="806" text-anchor="start">approved</text><path d="M125 868V886H365V902" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="880" text-anchor="middle">write letter</text><path d="M365 952V986" marker-end="url(#ah-wf-make)"/><path d="M365 1036V1054H125V1070" marker-end="url(#ah-wf-make)"/><text class="el" x="245" y="1048" text-anchor="middle">scores + fixes</text><rect class="nd you opt" x="30" y="64" width="190" height="48" rx="8"/><text class="nt opt" x="125" y="85" text-anchor="middle">Pick layout options</text><text class="nt opt" x="125" y="102" text-anchor="middle">and relevant courses</text><rect class="nd ai step" x="270" y="148" width="190" height="48" rx="8"/><text class="nt step" x="365" y="169" text-anchor="middle">Write the resume</text><text class="nt step" x="365" y="186" text-anchor="middle">from the match plan</text><rect class="nd app step" x="510" y="232" width="190" height="48" rx="8"/><text class="nt step" x="605" y="253" text-anchor="middle">Word makes the PDF;</text><text class="nt step" x="605" y="270" text-anchor="middle">count the pages</text><rect class="nd you opt" x="30" y="316" width="190" height="48" rx="8"/><text class="nt opt" x="125" y="337" text-anchor="middle">Edit in the app</text><text class="nt opt" x="125" y="354" text-anchor="middle">or in Word</text><rect class="nd ai step" x="270" y="400" width="190" height="48" rx="8"/><text class="nt step" x="365" y="421" text-anchor="middle">Review the PDF, score</text><text class="nt step" x="365" y="438" text-anchor="middle">your original, check claims</text><rect class="nd you step" x="30" y="484" width="190" height="48" rx="8"/><text class="nt step" x="125" y="505" text-anchor="middle">Choose</text><text class="nt step" x="125" y="522" text-anchor="middle">suggested edits</text><rect class="nd ai step" x="270" y="568" width="190" height="48" rx="8"/><text class="nt step" x="365" y="589" text-anchor="middle">Write</text><text class="nt step" x="365" y="606" text-anchor="middle">one revision</text><rect class="nd app step" x="510" y="652" width="190" height="48" rx="8"/><text class="nt step" x="605" y="673" text-anchor="middle">Keep it only if the score</text><text class="nt step" x="605" y="690" text-anchor="middle">rises and no claim fails</text><rect class="nd you gate" x="30" y="736" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="757" text-anchor="middle">Approve</text><text class="nt gate" x="125" y="774" text-anchor="middle">the resume</text><rect class="nd you opt" x="30" y="820" width="190" height="48" rx="8"/><text class="nt opt" x="125" y="841" text-anchor="middle">Motivation, notes,</text><text class="nt opt" x="125" y="858" text-anchor="middle">employer page</text><rect class="nd ai step" x="270" y="904" width="190" height="48" rx="8"/><text class="nt step" x="365" y="925" text-anchor="middle">Write the letter from</text><text class="nt step" x="365" y="942" text-anchor="middle">the approved resume</text><rect class="nd ai step" x="270" y="988" width="190" height="48" rx="8"/><text class="nt step" x="365" y="1009" text-anchor="middle">Review the letter against</text><text class="nt step" x="365" y="1026" text-anchor="middle">resume and library</text><rect class="nd you gate" x="30" y="1072" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="1093" text-anchor="middle">Approve</text><text class="nt gate" x="125" y="1110" text-anchor="middle">the letter</text></svg></div></figure><figure id="wf-apply"><figcaption><h3>Apply and prepare</h3><p>After you apply, the app freezes the exact files you sent; the AI helps between rounds until the final status.</p><p class="facts">4 steps for you · 2 for the AI · 1 for the app · 0 decisions</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 632" role="img" aria-label="Apply and prepare: Apply on the employer’s site; set status Applied; Record the date; copy the exact files to Sent; Save interview links and rounds; Suggest likely questions; Draft answers from your best examples; Edit answers; update the status each round; Offer, Rejected, No response or Withdrawn."><defs><marker id="ah-wf-apply" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="616" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="616" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="616" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Job Desk (app)</text><path d="M125 112V130H605V146" marker-end="url(#ah-wf-apply)"/><text class="el" x="365" y="124" text-anchor="middle">Applied</text><path d="M605 196V214H125V230" marker-end="url(#ah-wf-apply)"/><path d="M125 280V298H365V314" marker-end="url(#ah-wf-apply)"/><text class="el" x="245" y="292" text-anchor="middle">suggest</text><path d="M365 364V398" marker-end="url(#ah-wf-apply)"/><path d="M365 448V466H125V482" marker-end="url(#ah-wf-apply)"/><text class="el" x="245" y="460" text-anchor="middle">drafts</text><path d="M125 532V566" marker-end="url(#ah-wf-apply)"/><text class="el" x="133" y="554" text-anchor="start">final status</text><path class="dash" d="M30 508H16V256H28" marker-end="url(#ah-wf-apply)"/><text class="el" x="29" y="382" text-anchor="middle" transform="rotate(-90 29 382)">next round</text><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Apply on the employer’s</text><text class="nt step" x="125" y="102" text-anchor="middle">site; set status Applied</text><rect class="nd app step" x="510" y="148" width="190" height="48" rx="8"/><text class="nt step" x="605" y="169" text-anchor="middle">Record the date; copy the</text><text class="nt step" x="605" y="186" text-anchor="middle">exact files to Sent</text><rect class="nd you step" x="30" y="232" width="190" height="48" rx="8"/><text class="nt step" x="125" y="253" text-anchor="middle">Save interview links</text><text class="nt step" x="125" y="270" text-anchor="middle">and rounds</text><rect class="nd ai step" x="270" y="316" width="190" height="48" rx="8"/><text class="nt step" x="365" y="337" text-anchor="middle">Suggest likely</text><text class="nt step" x="365" y="354" text-anchor="middle">questions</text><rect class="nd ai step" x="270" y="400" width="190" height="48" rx="8"/><text class="nt step" x="365" y="421" text-anchor="middle">Draft answers from</text><text class="nt step" x="365" y="438" text-anchor="middle">your best examples</text><rect class="nd you step" x="30" y="484" width="190" height="48" rx="8"/><text class="nt step" x="125" y="505" text-anchor="middle">Edit answers; update</text><text class="nt step" x="125" y="522" text-anchor="middle">the status each round</text><rect class="nd you end" x="30" y="568" width="190" height="48" rx="24"/><text class="nt end" x="125" y="589" text-anchor="middle">Offer, Rejected,</text><text class="nt end" x="125" y="606" text-anchor="middle">No response or Withdrawn</text></svg></div></figure></div>
+</div></section>
+
+<section class="band" id="screens"><div class="wrap">
+<h2>Twelve screens: eight in the menu, four detail pages</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Screen</th><th>What you do there</th><th>Main actions</th></tr></thead><tbody>
+<tr><td>Dashboard</td><td>See what needs attention: setup checklist, deadlines in the next 14 days, jobs in progress, recent AI activity.</td><td>Open a job or task</td></tr>
+<tr><td>New job</td><td>Paste a posting with its link and where you found it.</td><td>Read the posting</td></tr>
+<tr><td>Jobs in progress</td><td>Jobs you are still deciding on, with their fit score and stage.</td><td>Open a job</td></tr>
+<tr><td>Job</td><td>Check the extracted details and requirements; read the match analysis.</td><td>Save and analyze, Analyze again, Go ahead, Skip, Edit, Delete</td></tr>
+<tr><td>Tracker</td><td>All applications with status, fit score and deadline.</td><td>Sort, open an application</td></tr>
+<tr><td>Application</td><td>The working page for one job: match, resume, cover letter, files, interview prep and status.</td><td>Generate, Review, Revise, Approve, Open in Word, Set status</td></tr>
+<tr><td>Version</td><td>One saved draft and its review report.</td><td>View PDF, Download Word, Compare, Restore</td></tr>
+<tr><td>Library</td><td>Your sources, entries, import proposals, profile and personal notes.</td><td>Sync all, Sync Lark Wiki, Add a project folder, Paste notes, Re-read, Confirm all</td></tr>
+<tr><td>Entry</td><td>Fix one entry and its achievements and project links.</td><td>Save, Confirm, Save achievement, Delete</td></tr>
+<tr><td>Guide</td><td>Your writing rules for resume, cover letter and interview answers.</td><td>Save guide, Preview suggested rules</td></tr>
+<tr><td>Settings</td><td>Base resume, folders, resume format, AI model and effort, Lark Wiki, extension help.</td><td>Save, Test AI connection, Test PDF export</td></tr>
+<tr><td>AI activity</td><td>Every AI task with its status, time and estimated cost.</td><td>Retry</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="states"><div class="wrap">
+<h2>Where every job and application stands</h2>
+<h3>Job stages</h3>
+<div class="states"><span>Reading the posting</span><i>→</i><span>Check the details</span><i>→</i><span>Analyzing the match</span><i>→</i><span>Match ready</span><i>→</i><span class="on">In tracker</span><i>or</i><span class="end">Skipped</span><i>·</i><span class="end">Needs attention</span></div>
+<h3>Application status</h3>
+<div class="states"><span>Saved</span><i>→</i><span>Applied</span><i>→</i><span>Online assessment</span><i>→</i><span>Interview</span><i>→</i><span class="on">Offer</span><i>or</i><span class="end">Rejected</span><span class="end">No response</span><span class="end">Withdrawn</span></div>
+<h3>Resume and letter versions</h3>
+<div class="states"><span>AI draft</span><span>Manual edit</span><span>External edit (Word)</span><span>Revision</span><span class="end">Held revision</span><span>Restored</span><i>→</i><span class="on">Approved</span></div>
+<p class="m">Status changes are set by hand for now. An approval is cleared when the file changes, and a letter stays unapproved until the resume it was written from is approved.</p>
+</div></section>
+
+<section class="band" id="trust"><div class="wrap">
+<h2>How it keeps the AI honest and you in control</h2>
+<ul class="trust">
+<li><b>Only confirmed facts</b>The AI sees only the entries and achievements you confirmed, and every prompt forbids invented employers, dates, skills or numbers.</li>
+<li><b>Scores you can check</b>Each rating must quote its evidence. The app checks the quote and sets the rating to 0 if it can’t find it. The AI never writes the total.</li>
+<li><b>Your edits survive re-imports</b>A re-read only proposes changes. You accept, merge or keep your version.</li>
+<li><b>Better or nothing</b>A revision replaces your resume only if its score goes up and no claim fails; otherwise it is held for you to look at.</li>
+<li><b>Gates before letters</b>The cover letter is written only from an approved resume, and is approved only after a review against it.</li>
+<li><b>Nothing is lost</b>Every draft is kept with its Word file and PDF, and any version can be restored.</li>
+<li><b>Private stays private</b>Personal notes are private (never sent), context (guides tone only) or include (may appear in a letter).</li>
+<li><b>Only on your Mac</b>The app answers only this computer and refuses form posts from other websites.</li>
+<li><b>Read-only project access</b>The AI may only read inside a folder you chose; secrets and dependency folders are skipped.</li>
+<li><b>What leaves the Mac</b>Library text, postings and project files the AI reads are sent to Anthropic through Claude Code, using your Claude plan.</li>
+</ul>
+</div></section>
+
+<section class="band" id="time"><div class="wrap">
+<h2>The core path takes about 1¾ minutes of AI time</h2>
+<p>Reading the posting, the match, the resume and the letter add up to about 106 seconds and $0.47 in Claude Code’s API-equivalent estimate. On your Claude plan this counts toward usage limits, not a bill.</p>
+<div>
+<div class="bar"><span>Read a project folder</span><span class="bt"><i style="width:100%"></i></span><span class="bn">72 s · $0.46<small>1 run</small></span></div>
+<div class="bar"><span>Organize a document</span><span class="bt"><i style="width:65%"></i></span><span class="bn">47 s · $0.16<small>3 runs</small></span></div>
+<div class="bar"><span>Tailor the resume</span><span class="bt"><i style="width:53%"></i></span><span class="bn">38 s · $0.15<small>3 runs</small></span></div>
+<div class="bar"><span>Write the cover letter</span><span class="bt"><i style="width:46%"></i></span><span class="bn">33 s · $0.13<small>1 run</small></span></div>
+<div class="bar"><span>Match analysis</span><span class="bt"><i style="width:42%"></i></span><span class="bn">30 s · $0.13<small>8 runs</small></span></div>
+<div class="bar"><span>Suggest questions</span><span class="bt"><i style="width:35%"></i></span><span class="bn">25 s · $0.11<small>1 run</small></span></div>
+<div class="bar"><span>Profile summary</span><span class="bt"><i style="width:33%"></i></span><span class="bn">24 s · $0.10<small>1 run</small></span></div>
+<div class="bar"><span>Draft an answer</span><span class="bt"><i style="width:29%"></i></span><span class="bn">21 s · $0.10<small>1 run</small></span></div>
+<div class="bar"><span>Read a job posting</span><span class="bt"><i style="width:7%"></i></span><span class="bn">5 s · $0.05<small>5 runs</small></span></div>
+<div class="bar"><span>AI connection test</span><span class="bt"><i style="width:3%"></i></span><span class="bn">2 s · $0.02<small>1 run</small></span></div>
+</div>
+<p class="m" style="margin-top:12px">Averages of your own completed runs, 23 Nov to 14 Dec 2026, on the version before 1.1. Most steps have only one to three runs. The new steps (resume review, claim check, letter review and revision) have no runs yet; a full review adds two or three AI calls.</p>
+</div></section>
+
+<section class="band" id="gaps"><div class="wrap">
+<h2>Open gaps and next steps</h2>
+<p><span class="tag t1">Planned</span> is from the product description’s “Later” list. <span class="tag t2">Review</span> is from the design review in review.md. <span class="tag t3">Code</span> was found while reading the current code.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Gap</th><th>Source</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td>Learn from outcomes</td><td><span class="tag t2">Review</span></td><td>The tracker knows which applications got interviews, but nothing compares that with fit or resume scores. It is the only real test of whether the scores mean anything.</td></tr>
+<tr><td>Prove the new flow on real postings</td><td><span class="tag t2">Review</span></td><td>Run 10–15 real postings through the original resume, the old flow and the new one, and compare them blind.</td></tr>
+<tr><td>Eligibility conflicts don’t lower the score</td><td><span class="tag t3">Code</span></td><td>A work authorization or term-date conflict is reported, but the fit score ignores it, so a high score can hide a blocker.</td></tr>
+<tr><td>Second request silently dropped</td><td><span class="tag t3">Code</span></td><td>Asking for a review or revision while one is already queued for the same application returns the old task, but the page still says “queued”.</td></tr>
+<tr><td>One flagged claim can block every revision</td><td><span class="tag t3">Code</span></td><td>A revision is held if the claim check finds any problem, even one the earlier draft already had.</td></tr>
+<tr><td>Confirming achievements one by one</td><td><span class="tag t3">Code</span></td><td>“Confirm all” confirms entries but not achievements, and only confirmed achievements reach the AI. A new import helps nothing until you click through them.</td></tr>
+<tr><td>AI asks you about missing facts</td><td><span class="tag t2">Review</span></td><td>Partly built: the AI writes clarification questions into the gaps list, but there is no screen to answer them.</td></tr>
+<tr><td>Measure the new review steps</td><td><span class="tag t3">Code</span></td><td>Review, claim check and revision add AI calls per application that haven’t been timed yet.</td></tr>
+<tr><td>Status from your mailbox</td><td><span class="tag t1">Planned</span></td><td>Statuses are set by hand today; reading application emails would keep the tracker current.</td></tr>
+<tr><td>Find interview experiences online</td><td><span class="tag t1">Planned</span></td><td>Links are added by hand today. Check first whether each site allows automated access.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<footer class="band"><div class="wrap">Written from the Job Desk source code (version 1.1) and product_description.md. Step times come from your own runs in the local database. For the technical view, see architecture.html.</div></footer>
+</body>
+</html>

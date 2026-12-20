@@ -162,10 +162,16 @@ def test_full_flow(env, client):
     saved = db.loads(db.one("SELECT content FROM documents WHERE application_id = ? AND kind = 'resume'", (app_id,))["content"], {})
     assert saved["summary"] == "Edited summary." and saved["experience"][0]["bullets"] == ["Shipped APIs.", "Mentored interns."]
 
+    # The letter must use the approved edited version.
+    assert "Approve the current resume" in client.post(f"{app_url}/cover/generate").text
+    assert tasks.latest_for("application", app_id, "cover_letter") is None
+    version = db.one("SELECT MAX(id) AS id FROM versions WHERE application_id=?", (app_id,))
+    client.post(f"{app_url}/workflow/approve", data={"version": version["id"]})
     # Cover letter.
     client.post(f"{app_url}/cover/generate")
     tasks.run_pending_sync()
     assert (folder / "Cover Letter.docx").is_file()
+    assert "Edited summary." in next(p for t, p, _ in fake.calls if t == "cover_letter")
     assert "I want this co-op." in client.get(app_url).text
 
     # Interview: suggested questions, AI draft, manual question.

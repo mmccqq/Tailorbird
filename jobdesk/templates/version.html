@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set kind = version.kind %}
+{% set prefix = '/applications/' ~ version.application_id %}
+<a href="{{ prefix }}">← Application</a>
+<h1>{{ kind|replace('_',' ')|capitalize }} #{{ version.id }}</h1>
+<p>{{ version.label }} · {{ version.created_at|replace('T',' ') }} {{ '· Approved' if version.approved_at }}</p>
+{% if version.publication != 'published' %}<p class="callout warn">This revision was saved for comparison only. Restoring it will create a new working draft.</p>{% endif %}
+<section class="card">
+  <div class="actions">
+    <a class="btn" href="?file=docx">Download Word</a>
+    {% if version.pdf %}<a class="btn" href="?file=pdf">View PDF</a>{% endif %}
+    <form method="post" action="{{ prefix }}/workflow/restore">
+      <input type="hidden" name="version" value="{{ version.id }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <button class="btn">Restore as new draft</button>
+    </form>
+  </div>
+  <form class="actions" method="get">
+    <label>Compare with <select name="compare"><option value="0">No comparison</option>
+      {% for v in history if v.id != version.id %}<option value="{{ v.id }}" {{ 'selected' if compare == v.id }}>#{{ v.id }} · {{ v.label }}</option>{% endfor %}</select></label>
+    <button class="btn small">Show changes</button>
+  </form>
+  <div class="document-diff">{% for line in diff if not line.startswith('? ') %}<div class="{{ 'added' if compare and line.startswith('+ ') else 'removed' if line.startswith('- ') }}">{{ line if compare else line[2:] }}</div>{% endfor %}</div>
+  {% for c in content.citations %}<p>{{ c.bullet }} · Entries {{ c.entries|join(', ') }} · {{ c.achievements|join(', ') }} · {{ c.requirements|join(', ') }}</p>{% endfor %}
+  {% include 'report.html' %}
+</section>
+{% endblock %}

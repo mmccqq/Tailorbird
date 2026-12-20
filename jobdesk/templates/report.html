@@ -1,0 +1,57 @@
+{% if report %}
+<div class="review-panel">
+  <div class="review-scores">
+    {% if report.baseline %}
+      <div>Original Word file<strong>{{ report.baseline.score if report.baseline.score is not none else '—' }}</strong></div>
+    {% endif %}
+    <div>{{ 'Resume fit' if kind == 'resume' else 'Letter quality' }}<strong>{{ report.score if report.score is not none else '—' }}</strong></div>
+    {% if report.baseline and report.score is not none and report.baseline.score is not none %}
+      <div>Change<strong>{{ '%+d'|format(report.score - report.baseline.score) }}</strong></div>
+    {% endif %}
+    <div>{{ 'Provisional · Word text' if report.inspection.provisional else 'Reviewed PDF' }}<small>{{ report.reviewed|replace('T',' ') }} · {{ report.model }}</small></div>
+  </div>
+  {% if report.score is none %}<p>Insufficient posting requirements to score. Check the job analysis.</p>{% endif %}
+  {% if report.inspection.provisional %}<p class="callout warn">PDF unavailable or unreadable. The review uses Word text. Check the file before submitting.</p>{% endif %}
+  {% set issues = report.verification.issues if report.verification else report.issues %}
+  {% for issue in issues %}
+    <div class="callout warn"><strong>{{ issue.claim }}</strong> · {{ issue.problem }}<p>{{ issue.correction }}</p><small>Source · {{ issue.source }}</small></div>
+  {% else %}<p class="small">The source check flagged no discrepancies. Verify names, dates and measurements yourself.</p>{% endfor %}
+  {% for r in report.eligibility %}<p><span class="tag">{{ r.status }}</span> {{ r.text }} · {{ r.reason }}</p>{% endfor %}
+  {% if report.ratings %}
+  <details open><summary>Evidence by requirement</summary>
+    <div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Library</th><th>Original</th><th>Draft</th><th>What the reader sees</th></tr></thead><tbody>
+      {% for r in report.ratings %}
+        {% set old = (report.baseline.ratings or [])|selectattr('id','equalto',r.id)|first %}
+        <tr><td>{{ r.text }}<br><span class="tag">{{ r.importance }}</span></td>
+        <td>{{ r.candidate.rating ~ '/4' if r.candidate else '—' }}
+          {% if r.candidate and r.candidate.quote %}<details><summary>Source</summary>{{ r.candidate.quote }}</details>{% endif %}</td>
+        <td>{{ old.rating ~ '/4' if old else '—' }}</td>
+        <td><strong>{{ r.rating }}/4</strong></td><td>{% if r.gap %}<strong>{{ r.gap }}</strong><br>{% endif %}{{ r.reason }}{% if r.quote %}<br><em>{{ r.quote }}</em>{% endif %}
+        {% if old and old.quote %}<details><summary>Original evidence</summary>{{ old.quote }}</details>{% endif %}</td></tr>
+      {% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endif %}
+  <details><summary>Scoring breakdown</summary>
+    {% for name,row in report.breakdown.items() %}
+    <div class="rating"><span>{{ name }} · weight {{ row.weight }}</span><progress value="{{ row.rating }}" max="4"></progress>
+    <b>{{ row.rating|round(1) }}/4</b></div><p class="small muted">{{ row.reason }}</p>
+    {% endfor %}
+    <small>Scores use applicable weights only. They do not predict interview odds.</small>
+  </details>
+  <details><summary>File readability and text preview</summary>
+    {% for check,result in report.inspection.checks.items() %}
+    <p><span class="tag">{{ result }}</span> {{ check }}</p>{% endfor %}
+    {% for line in report.inspection.missing %}<p class="small">Missing or changed · {{ line }}</p>{% endfor %}
+    {% if report.inspection.terms %}<h4>Keyword placement in Word</h4>
+      {% for term,sections in report.inspection.terms.items() %}<div>{{ term }} · {{ sections|join(', ') or 'Absent' }}</div>{% endfor %}
+    {% endif %}
+    <pre class="jd">{{ report.inspection.preview or report.inspection.text }}</pre>
+  </details>
+  {% if kind == 'cover_letter' %}
+  <p><strong>Strongest sentence</strong> · {{ report.strongest }}</p>
+  <p><strong>Most generic</strong> · {{ report.generic }}</p>
+  <p><strong>Suggested rewrite</strong> · {{ report.revision }}</p>
+  {% endif %}
+</div>
+{% endif %}

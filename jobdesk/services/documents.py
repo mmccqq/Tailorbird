@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import re
+import tempfile
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from .. import config, db, tasks
 from ..ai import prompts, schemas
-from . import applications, jobs, library, resume_doc
+from . import applications, jobs, library, resume_doc, scoring, versions
 
 FILE_NAMES = {"resume": "Resume", "cover_letter": "Cover Letter"}
 
@@ -56,34 +57,22 @@ def get(app_id: int, kind: str) -> dict[str, Any] | None:
     return doc
 
 
-def _save(app_id: int, kind: str, content: dict[str, Any], notes: str, warnings: list[str], export: dict[str, Any]) -> None:
-    stamp = db.now()
-    db.execute(
-        "INSERT INTO documents (application_id, kind, content, notes, warnings, docx_path, pdf_path, page_count, pdf_error, "
-        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT(application_id, kind) DO UPDATE SET content = excluded.content, notes = excluded.notes, "
-        "warnings = excluded.warnings, docx_path = excluded.docx_path, pdf_path = excluded.pdf_path, "
-        "page_count = excluded.page_count, pdf_error = excluded.pdf_error, updated_at = excluded.updated_at",
-        (
-            app_id,
-            kind,
-            db.dumps(content),
-            notes,
-            db.dumps(warnings),
-            export["docx"],
-            export.get("pdf") or "",
-            export.get("pages"),
-            export.get("pdf_error", ""),
-            stamp,
-            stamp,
-        ),
-    )
+def _save(app_id, kind, content, notes, warnings, result, label, resume_id=None, expected=None):
+    return versions.publish(applications.get(app_id), kind, content, notes, warnings,
+                            result["docx"], result["pdf"], result["pdf_error"], label, resume_id, expected)
 
 
-def export(app: dict[str, Any], kind: str, content: dict[str, Any]) -> dict[str, Any]:
+def export(app, kind, content):
+    # Word sees a temporary subfolder within the previously granted applications folder.
+    folder = applications.folder_for(app)
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".render-") as tmp:
+        return _render(Path(tmp), kind, content)
+
+
+def _render(folder: Path, kind: str, content: dict[str, Any]) -> dict[str, Any]:
     """Write the .docx into the application's folder and convert it to PDF with Word."""
     template = ensure_template()
-    folder = applications.folder_for(app)
     docx = folder / f"{FILE_NAMES[kind]}.docx"
     pdf = folder / f"{FILE_NAMES[kind]}.pdf"
     if kind == "resume":
@@ -91,11 +80,11 @@ def export(app: dict[str, Any], kind: str, content: dict[str, Any]) -> dict[str,
     else:
         name = (resume_doc.header_lines(template) or [""])[0]
         resume_doc.render_cover_letter(template, content, name, date.today().strftime("%B %-d, %Y"), docx)
-    result: dict[str, Any] = {"docx": str(docx), "pdf": None, "pages": None, "pdf_error": ""}
+    result: dict[str, Any] = {"docx": docx.read_bytes(), "pdf": None, "pages": None, "pdf_error": ""}
     try:
         resume_doc.to_pdf(docx, pdf)
-        result["pdf"] = str(pdf)
         result["pages"] = resume_doc.page_count(pdf)
+        result["pdf"] = pdf.read_bytes()
     except Exception as exc:  # noqa: BLE001 - the .docx is still usable
         result["pdf_error"] = str(exc)
     return result
@@ -175,12 +164,57 @@ def keyword_report(app: dict[str, Any], content: dict[str, Any]) -> dict[str, li
     return resume_doc.keyword_report(app["keywords_list"], resume_text(content))
 
 
+def preferences(app):
+    return db.loads(app.get("preferences"), {})
+
+
+def layout(app, entries):
+    prefs = preferences(app)
+    fmt = db.loads(db.get_setting("resume_layout"), {}) | prefs.get("layout", {})
+    selected = prefs.get("courses", [])
+    fmt["courses"] = [e["title"] for e in entries if str(e["id"]) in selected and e["type"] == "course"]
+    return fmt
+
+
+def letter_context(app):
+    prefs = preferences(app)
+    return {"motivation": prefs.get("motivation", ""), "company": prefs.get("company", {}),
+            "notes": library.selected_notes(prefs.get("notes", []))}
+
+
+def _prepare(data, entries, job):
+    content = _clean_resume(data)
+    fmt = job["layout"]
+    content["layout"] = fmt
+    if fmt.get("summary") == "off":
+        content["summary"] = ""
+    if fmt.get("limit"):
+        content["projects"] = content["projects"][:fmt["limit"]]
+    for project in content["projects"]:
+        for entry in entries:
+            if entry["type"] == "project" and entry["title"].casefold() == project["name"].casefold():
+                links = entry["links_data"]
+                if links.get("public") and fmt.get("links") == "on":
+                    project["link"] = links.get("repository") or links.get("demo") or links.get("documentation")
+                break
+    bullets = {resume_doc.plain(b) for section in ("projects", "experience") for row in content[section]
+               for b in row["bullets"]}
+    content["citations"] = [scoring.valid_sources(c, entries, job["requirements_list"])
+                            for c in data.get("citations", []) if resume_doc.plain(c["bullet"]) in bullets]
+    content["used_entry_ids"] = [e["id"] for e in entries if e["id"] in data.get("used_entry_ids", [])]
+    content["evidence_hash"] = library.content_hash(prompts.format_entries(entries))
+    return content
+
+
 def queue_resume(app_id: int) -> int:
-    return tasks.enqueue("tailor_resume", "Tailor resume", "application", app_id)
+    return tasks.enqueue("tailor_resume", "Tailor resume", "application", app_id,
+                         options={"expected": versions.capture(app_id, "resume") or 0})
 
 
 def queue_cover_letter(app_id: int) -> int:
-    return tasks.enqueue("cover_letter", "Write cover letter", "application", app_id)
+    resume = versions.approved_resume(app_id)
+    return tasks.enqueue("cover_letter", "Write cover letter", "application", app_id,
+                         options={"resume": resume["id"], "expected": versions.capture(app_id, "cover_letter") or 0})
 
 
 def save_resume_edits(app_id: int, content: dict[str, Any]) -> None:
@@ -188,21 +222,29 @@ def save_resume_edits(app_id: int, content: dict[str, Any]) -> None:
     if app is None:
         raise ValueError("Application not found")
     previous = get(app_id, "resume")
-    content = _clean_resume(content)
-    warnings = fact_warnings(content, library.confirmed_entries())
+    expected = versions.capture(app_id, "resume")
+    old = previous["content_data"] if previous else {}
+    entries = library.confirmed_entries()
+    job = jobs.get(app["job_id"])
+    job["layout"] = layout(app, entries)
+    content = _prepare({**old, **content}, entries, job)
+    warnings = fact_warnings(content, entries)
     result = export(app, "resume", content)
     if result["pages"] and result["pages"] > 1:
         warnings.append(f"The resume is {result['pages']} pages. Shorten it to fit one page.")
-    _save(app_id, "resume", content, previous["notes"] if previous else "", warnings, result)
+    _save(app_id, "resume", content, previous["notes"] if previous else "", warnings, result, "Manual edit", expected=expected)
 
 
 def save_cover_edits(app_id: int, letter: dict[str, Any]) -> None:
     app = applications.get(app_id)
     if app is None:
         raise ValueError("Application not found")
+    expected = versions.capture(app_id, "cover_letter")
     result = export(app, "cover_letter", letter)
     warnings = [f"The cover letter is {result['pages']} pages."] if result["pages"] and result["pages"] > 1 else []
-    _save(app_id, "cover_letter", letter, "", warnings, result)
+    current = versions.current(app_id, "cover_letter")
+    _save(app_id, "cover_letter", letter, "", warnings, result, "Manual edit",
+          current and current["resume_id"], expected)
 
 
 # ----------------------------------------------------------------- tasks
@@ -227,41 +269,88 @@ def _guide(key: str) -> str:
 @tasks.register("tailor_resume")
 def _tailor_resume(task: dict[str, Any]) -> None:
     app, job, entries = _context(task)
+    write_resume(task, app, job, entries, db.loads(task.get("options"), {}).get("expected"))
+
+
+def write_resume(task, app, job, entries, expected, revision=None):
     ensure_template()
     budget = db.loads(db.get_setting("resume_budget"), None) or {"words": 420, "bullets": 12, "skill_lines": 4}
+    job["layout"] = layout(app, entries)
+    match = job["match_data"] or {}
+    if (match.get("evidence_hash") == library.content_hash(prompts.format_entries(entries))
+            and match.get("posting_hash") == library.content_hash(prompts._job_block(job))):
+        job["plan"] = [scoring.valid_sources(p, entries, job["requirements_list"]) for p in match.get("plan", [])]
+    else:
+        job["plan"] = []
+    if revision:
+        job["revision"] = revision
     tasks.set_progress(task["id"], "Writing the tailored resume…")
-    data = tasks.ai_call(task, prompts.tailor_resume(job, entries, _guide("resume"), budget), schemas.RESUME)
+    data = tasks.ai_call(task, prompts.tailor_resume(job, entries, _guide("resume"), budget),
+                         schemas.RESUME, call_kind="tailor_resume")
     notes = data.get("notes", "")
-    content = _clean_resume(data)
+    content = _prepare(data, entries, job)
     tasks.set_progress(task["id"], "Exporting to Word and PDF…")
     result = export(app, "resume", content)
-    attempts = 0
-    while result["pages"] and result["pages"] > 1 and attempts < 2:
-        attempts += 1
-        tasks.set_progress(task["id"], f"Resume is {result['pages']} pages; shortening (try {attempts})…")
-        content = _clean_resume(
-            tasks.ai_call(task, prompts.shorten_resume(content, result["pages"], budget), schemas.RESUME)
-        )
+    for attempt in (1, 2):
+        if not result["pages"] or result["pages"] <= 1:
+            break
+        tasks.set_progress(task["id"], f"Shortening the resume (try {attempt})…")
+        data = tasks.ai_call(task, prompts.shorten_resume(content, result["pages"], budget, job),
+                             schemas.RESUME, call_kind="tailor_resume")
+        notes += "\n" + data.get("notes", "")
+        prior = {r for cite in content["citations"] for r in cite["requirements"]}
+        content = _prepare(data, entries, job)
+        remaining = {r for cite in content["citations"] for r in cite["requirements"]}
+        for req in job["requirements_list"]:
+            if req["id"] in prior - remaining and req["importance"] != "preferred":
+                notes += "\nCheck coverage after shortening: " + req["text"]
         result = export(app, "resume", content)
     warnings = fact_warnings(content, entries)
+    if content["summary"] and len(content["summary"].split()) >= 50:
+        warnings.append("The summary is 50 words or longer. Consider tightening it.")
     if result["pages"] and result["pages"] > 1:
         warnings.append(f"The resume is still {result['pages']} pages. Remove a bullet or two below and save.")
-    _save(app["id"], "resume", content, notes, warnings, result)
+    cited = {resume_doc.plain(c["bullet"]) for c in content["citations"] if c["entries"]}
+    if any(resume_doc.plain(b) not in cited for key in ("projects", "experience")
+           for item in content[key] for b in item["bullets"]):
+        warnings.append("Some bullets lack a confirmed source. Check their evidence before approving.")
+    if content["evidence_hash"] != library.content_hash(prompts.format_entries(library.confirmed_entries())):
+        raise ValueError("Confirmed evidence changed during writing. Generate again with current sources.")
+    if revision:
+        if result["pdf_error"]:
+            warnings.append("PDF export failed. " + result["pdf_error"])
+        return versions.stage_revision(task, content, notes, warnings, result)
+    return _save(app["id"], "resume", content, notes, warnings, result, "AI draft", expected=expected)
 
 
 @tasks.register("cover_letter")
 def _cover_letter(task: dict[str, Any]) -> None:
     app, job, entries = _context(task)
-    template = ensure_template()
-    name = (resume_doc.header_lines(template) or [""])[0]
-    data = tasks.ai_call(
-        task, prompts.cover_letter(job, entries, _guide("cover_letter"), name, db.today()), schemas.COVER_LETTER
-    )
-    letter = {
-        "greeting": data.get("greeting", "").strip(),
-        "paragraphs": [p.strip() for p in data.get("paragraphs", []) if p.strip()],
-        "closing": data.get("closing", "").strip(),
-    }
+    options = db.loads(task.get("options"), {})
+    resume = versions.approved_resume(app["id"])
+    if options.get("resume") != resume["id"]:
+        raise ValueError("The approved resume changed. Start a new letter.")
+    name = (resume_doc.header_lines(ensure_template()) or [""])[0]
+    context = letter_context(app)
+    data = tasks.ai_call(task, prompts.cover_letter(job, entries, _guide("cover_letter"), name, db.today(),
+                                                   versions.word_text(resume["docx"]), context), schemas.COVER_LETTER)
+    letter = {"greeting": data["greeting"].strip(), "paragraphs": [p.strip() for p in data["paragraphs"] if p.strip()],
+              "closing": data["closing"].strip()}
     result = export(app, "cover_letter", letter)
     warnings = [f"The cover letter is {result['pages']} pages."] if result["pages"] and result["pages"] > 1 else []
-    _save(app["id"], "cover_letter", letter, "", warnings, result)
+    if versions.approved_resume(app["id"])["id"] != resume["id"] or context != letter_context(applications.get(app["id"])):
+        raise ValueError("The approved resume or writing context changed during drafting. Generate again.")
+    _save(app["id"], "cover_letter", letter, "", warnings, result, "AI draft", resume["id"], options["expected"])
+
+def rebuild_pdf(app, kind, ident):
+    """Convert the selected Word bytes without regenerating from structured draft fields."""
+    row = versions.fetch(app["id"], ident, kind)
+    with tempfile.TemporaryDirectory(dir=applications.folder_for(app), prefix=".render-") as folder:
+        docx = Path(folder) / (FILE_NAMES[kind] + ".docx")
+        docx.write_bytes(row["docx"])
+        pdf = docx.with_suffix(".pdf")
+        resume_doc.to_pdf(docx, pdf, force=True)
+        resume_doc.page_count(pdf)
+        return versions.publish(app, kind, db.loads(row["content"], {}), row["notes"],
+                                db.loads(row["warnings"], []), row["docx"], pdf.read_bytes(), "",
+                                "PDF from Word", row["resume_id"], expected=ident)

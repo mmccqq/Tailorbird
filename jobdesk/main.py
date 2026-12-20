@@ -12,13 +12,13 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import Response, FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import config, db, tasks
 from .ai import engine as ai_engine
-from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc
+from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc, reviews, versions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -88,7 +88,8 @@ async def form(request: Request) -> dict[str, str]:
 
 
 def lines(text: str) -> list[str]:
-    return [ln.strip().lstrip("-•* ").strip() for ln in text.splitlines() if ln.strip()]
+    return [ln.strip().removeprefix("- ").removeprefix("• ").removeprefix("* ").strip()
+            for ln in text.splitlines() if ln.strip()]
 
 
 def fmt_date(value: str | None) -> str:
@@ -189,6 +190,7 @@ def library_page(request: Request) -> Any:
         by_doc=by_doc,
         stats=library.stats(),
         profile=library.profile(),
+        personal=library.personal_notes(),
         profile_task=tasks.latest_for("profile", 0),
         lark_ready=lark.is_configured(),
         lark_task=tasks.latest_for("lark", 0),
@@ -275,12 +277,19 @@ def entry_page(request: Request, entry_id: int) -> Any:
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
-    return page(request, "entry.html", nav="library", entry=entry, types=library.ENTRY_TYPES)
+    return page(request, "entry.html", nav="library", entry=entry, types=library.ENTRY_TYPES, fields=library.ACHIEVEMENT_FIELDS)
 
 
 @app.post("/library/entries/{entry_id}")
 async def save_entry(request: Request, entry_id: int) -> Any:
     data = await form(request)
+    links = {k: data.get(k, "").strip() for k in ("repository", "demo", "documentation")}
+    if any(value and (not value.startswith(("https://", "http://")) or not jobs.clean_url(value))
+           for value in links.values()):
+        return go(f"/library/entries/{entry_id}", err="Use full http(s) URLs for project links.")
+    if "repository" in data:
+        db.execute("UPDATE library_entries SET links=? WHERE id=?",
+                   (db.dumps({**links, "public": data.get("public") == "on"}), entry_id))
     library.update_entry(
         entry_id,
         {
@@ -354,6 +363,7 @@ def job_view(request: Request, job_id: int, editing: bool = False, problems: lis
         duplicates=jobs.find_duplicates(job) if job["stage"] in ("review", "analyzed", "analyzing") else [],
         sources=jobs.SOURCES,
         job_types=jobs.JOB_TYPES,
+        requirement_fields=jobs.requirement_fields(job, submitted),
         application_id=app_row["id"] if app_row else None,
         relevant=relevant,
         editing=editing,
@@ -436,6 +446,7 @@ def application_page(request: Request, app_id: int) -> Any:
         nav="tracker",
         app=app_row,
         resume=resume,
+        work=reviews.workspace(app_row, resume, cover),
         cover=cover,
         keywords=documents.keyword_report(app_row, resume["content_data"]) if resume else None,
         resume_task=tasks.latest_for("application", app_id, "tailor_resume"),
@@ -470,7 +481,10 @@ def delete_application(app_id: int) -> Any:
 
 @app.post("/applications/{app_id}/resume/generate")
 def generate_resume(app_id: int) -> Any:
-    documents.queue_resume(app_id)
+    try:
+        documents.queue_resume(app_id)
+    except ValueError as exc:
+        return go(f"/applications/{app_id}#resume", err=str(exc))
     return go(f"/applications/{app_id}#resume", msg="Tailoring the resume. This can take a few minutes.")
 
 
@@ -505,7 +519,10 @@ async def save_resume(request: Request, app_id: int) -> Any:
 
 @app.post("/applications/{app_id}/cover/generate")
 def generate_cover(app_id: int) -> Any:
-    documents.queue_cover_letter(app_id)
+    try:
+        documents.queue_cover_letter(app_id)
+    except ValueError as exc:
+        return go(f"/applications/{app_id}#cover", err=str(exc))
     return go(f"/applications/{app_id}#cover", msg="Writing the cover letter.")
 
 
@@ -618,7 +635,7 @@ def delete_interview_row(table: str, row_id: int) -> Any:
 @app.get("/guide")
 def guide_page(request: Request) -> Any:
     rows = db.query("SELECT * FROM guide ORDER BY CASE key WHEN 'resume' THEN 0 WHEN 'cover_letter' THEN 1 ELSE 2 END")
-    return page(request, "guide.html", nav="guide", rows=rows)
+    return page(request, "guide.html", nav="guide", rows=rows, defaults=db.DEFAULT_GUIDE)
 
 
 @app.post("/guide")
@@ -644,6 +661,7 @@ def settings_page(request: Request) -> Any:
         "settings.html",
         nav="settings",
         values=values,
+        layout=db.loads(db.get_setting("resume_layout"), {}),
         has_secret=bool(db.get_setting("lark_app_secret")),
         template=documents.template_status(),
         pdf_task=tasks.latest_for("pdf_test", 0),
@@ -659,6 +677,8 @@ async def save_settings(request: Request) -> Any:
     for key in SETTING_KEYS:
         if key in data:
             db.set_setting(key, data[key].strip())
+    if "first" in data:
+        db.set_setting("resume_layout", db.dumps(_layout(data)))
     if data.get("lark_app_secret", "").strip():
         db.set_setting("lark_app_secret", data["lark_app_secret"].strip())
     return go("/settings", msg="Settings saved.")
@@ -769,3 +789,141 @@ async def api_add_job(request: Request) -> Any:
 @app.get("/api/tasks")
 def active_tasks_api() -> Any:
     return JSONResponse([{"id": t["id"], "label": t["label"], "status": t["status"]} for t in tasks.active_all()])
+
+
+@app.post("/library/personal")
+async def personal_note(request: Request):
+    try:
+        library.save_personal(await form(request))
+    except ValueError as exc:
+        return go("/library#personal", err=str(exc))
+    return go("/library#personal", msg="Personal profile updated.")
+
+
+@app.post("/library/proposals/{ident}")
+async def resolve_proposal(ident: int, request: Request):
+    library.resolve(ident, await form(request))
+    return go("/library", msg="Import reviewed. Confirm any changed entries before use.")
+
+
+@app.post("/library/entries/{entry_id}/evidence")
+async def edit_evidence(entry_id: int, request: Request):
+    url = f"/library/entries/{entry_id}#evidence"
+    try:
+        library.save_evidence(entry_id, await form(request))
+    except ValueError as exc:
+        return go(url, err=str(exc))
+    return go(url, msg="Achievement updated.")
+
+
+@app.post("/library/docs/{doc_id}/excerpt")
+async def save_excerpt(doc_id: int, request: Request):
+    excerpt = (await form(request)).get("excerpt", "").strip()
+    db.execute("UPDATE source_docs SET excerpt=? WHERE id=? AND kind='project'", (excerpt, doc_id))
+    return go(f"/library#doc-{doc_id}", msg="Excerpt saved. Re-read to include it in the next project import.")
+
+
+def _layout(data):
+    return {"first": data.get("first") if data.get("first") in ("experience", "education") else "original",
+            "limit": min(12, int(data.get("limit") or 0)) if str(data.get("limit")).isdigit() else 0,
+            "summary": "off" if data.get("summary") == "off" else "on",
+            "links": "on" if data.get("links") == "on" else "off"}
+
+
+@app.post("/applications/{app_id}/preferences")
+async def preferences(app_id: int, request: Request):
+    raw = await request.form()
+    row = applications.get(app_id)
+    if not row:
+        raise HTTPException(404)
+    prefs = documents.preferences(row)
+    section = raw.get("section")
+    if section == "resume":
+        prefs["layout"] = {} if raw.get("inherit") else _layout(raw)
+        prefs["courses"] = raw.getlist("courses")
+    else:
+        section = "cover"
+        url = str(raw.get("url", "")).strip()
+        excerpt = str(raw.get("excerpt", "")).strip()
+        if bool(url) != bool(excerpt) or (url and not jobs.clean_url(url)):
+            return go(f"/applications/{app_id}#cover", err="Provide both an employer URL and its excerpt, or leave both empty.")
+        company = {"url": jobs.clean_url(url), "excerpt": excerpt}
+        if excerpt:
+            old = prefs.get("company", {})
+            company["retrieved"] = (old.get("retrieved") if all(old.get(k) == v for k, v in company.items())
+                                    else db.today())
+        prefs.update(company=company, notes=raw.getlist("notes"), motivation=str(raw.get("motivation", "")).strip())
+    db.execute("UPDATE applications SET preferences=? WHERE id=?", (db.dumps(prefs), app_id))
+    return go(f"/applications/{app_id}#{section}", msg="Saved for the next draft.")
+
+
+@app.get("/applications/{app_id}/versions/{ident}")
+def version_page(request: Request, app_id: int, ident: int, compare: int = 0, file: str = ""):
+    try:
+        row, diff, report = reviews.comparison(app_id, ident, compare)
+    except ValueError as exc:
+        raise HTTPException(404) from exc
+    if file in ("pdf", "docx") and row[file]:
+        return Response(row[file], media_type="application/pdf" if file == "pdf" else "application/octet-stream",
+                        headers={"Content-Disposition": f'inline; filename="Version-{ident}.{file}"'})
+    return page(request, "version.html", nav="tracker", version=row, diff=diff, compare=compare, report=report,
+                history=versions.history(app_id, row["kind"]), content=db.loads(row["content"], {}))
+
+
+@app.post("/applications/{app_id}/workflow/{action}")
+async def workflow(app_id: int, action: str, request: Request):
+    row = applications.get(app_id)
+    if not row:
+        raise HTTPException(404)
+    raw = await request.form()
+    kind = "cover_letter" if raw.get("kind") == "cover_letter" else "resume"
+    url = f"/applications/{app_id}#" + ("cover" if kind == "cover_letter" else "resume")
+    try:
+        ident = int(raw.get("version") or 0)
+        if action == "capture":
+            versions.capture(app_id, kind)
+            return go(url, msg="Working files saved to version history.")
+        if action == "restore":
+            versions.restore(row, ident)
+            return go(url, msg="Restored a copy. Prior drafts remain in version history.")
+        if not ident or versions.capture(app_id, kind) != ident:
+            raise ValueError("The working file changed. Review the latest version first.")
+        if action == "pdf":
+            try:
+                documents.rebuild_pdf(row, kind, ident)
+            except Exception as exc:
+                return go(url, err=f"Could not regenerate the PDF: {exc}")
+            return go(url, msg="PDF rebuilt from the saved Word file.")
+        if action == "approve":
+            if kind == "cover_letter":
+                resume = versions.approved_resume(app_id)
+                report = reviews.latest(ident)
+                if report.get("resume_id") != resume["id"] or reviews.workspace(
+                        row, documents.get(app_id, "resume"), documents.get(app_id, kind))[kind]["stale"]:
+                    raise ValueError("Review the letter against the current approved resume and sources first.")
+                db.execute("UPDATE versions SET resume_id=? WHERE id=? AND application_id=?", (resume["id"], ident, app_id))
+            versions.approve(app_id, kind, ident)
+            return go(url, msg="Version approved.")
+        options = {"version": ident}
+        if action == "review":
+            if kind == "cover_letter":
+                versions.approved_resume(app_id)
+                task_kind, label = "review_letter", "Review cover letter"
+            else:
+                task_kind, label = "review_resume", "Compare resume with original"
+        elif action == "revise" and kind == "resume":
+            report = reviews.latest(ident)
+            if raw.get("review_id") and str(report.get("review_id")) != raw["review_id"]:
+                raise ValueError("The suggestions changed. Select edits from the latest review.")
+            choices = reviews.suggestions(report)
+            chosen = [v for n, v in enumerate(choices) if str(n) in raw.getlist("changes")]
+            if not chosen:
+                raise ValueError("Select at least one suggested edit.")
+            options.update(chosen=chosen, review_id=report["review_id"])
+            task_kind, label = "revise_resume", "Revise and review resume"
+        else:
+            raise HTTPException(404)
+        tasks.enqueue(task_kind, label, "application", app_id, options=options)
+        return go(url, msg=label + " queued.")
+    except ValueError as exc:
+        return go(url, err=str(exc))

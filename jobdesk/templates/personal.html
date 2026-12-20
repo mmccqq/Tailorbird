@@ -1,0 +1,15 @@
+<details class="card" id="personal" open>
+  <summary><strong>Personal profile</strong> · {{ personal|length }} notes</summary>
+  <p class="muted small">For letters only. Private notes stay local. Select other notes separately on each application. Context guides tone. Only approved details may appear in the letter.</p>
+  {% for note in personal + [{}] %}
+  <form class="form-grid profile-note" method="post" action="/library/personal">
+    <input type="hidden" name="id" value="{{ note.id }}">
+    <label>{{ 'Topic' if note else 'New note' }} <input name="topic" placeholder="Career interests, values, writing style…" value="{{ note.topic }}" required></label>
+    <label>Sharing <select name="sharing">{% for key, label in [('private','Private'),('context','Drafting context'),('include','Approved for inclusion')] %}
+      <option value="{{ key }}" {{ 'selected' if note.sharing == key }}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="wide">In my own words <textarea name="body" rows="2" placeholder="Which challenge changed how you work?" required>{{ note.body }}</textarea></label>
+    <div class="actions wide"><button class="btn small">{{ 'Save' if note else 'Add note' }}</button>
+      {% if note %}<button class="btn ghost small" name="action" value="remove" formnovalidate>Remove</button>{% endif %}</div>
+  </form>
+  {% endfor %}
+</details>

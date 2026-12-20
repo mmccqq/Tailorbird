@@ -1,0 +1,7 @@
+<label>First section
+  <select name="first">{% for key,label in [('original','Keep Word order'),('education','Education'),('experience','Experience')] %}
+  <option value="{{ key }}" {{ 'selected' if layout.first == key }}>{{ label }}</option>{% endfor %}</select>
+</label>
+<label>Project limit <input type="number" name="limit" min="0" max="12" value="{{ layout.limit or 0 }}"><span class="muted small">0 lets the writer decide.</span></label>
+<label>Summary <select name="summary"><option value="on">Include when available</option><option value="off" {{ 'selected' if layout.summary == 'off' }}>Omit</option></select></label>
+<label>Project links <select name="links"><option value="off">Omit</option><option value="on" {{ 'selected' if layout.links == 'on' }}>Include approved public links</option></select></label>

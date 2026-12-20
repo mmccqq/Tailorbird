@@ -218,3 +218,29 @@ ul.files { padding-left: 18px; }
   main { padding: 18px 16px 40px; }
   .grid3, .form-grid, .keywords, .cols3, .cols4 { grid-template-columns: 1fr; }
 }
+
+/* Review and version controls */
+.step-label {
+  color: var(--accent); font-size: 12px; font-weight: 650; letter-spacing: .06em;
+  margin: 18px 0 8px; text-transform: uppercase;
+}
+.step-label:first-child { margin-top: 0; }
+.profile-note { padding: 12px 0; border-top: 1px solid var(--line); }
+.table-wrap { max-width: 100%; overflow-x: auto; }
+.table-wrap td { min-width: 84px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.review-panel { margin-top: 14px; }
+.review-scores { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; padding: 18px;
+  border-radius: var(--radius); background: var(--accent-soft); }
+.review-scores div { display: grid; font-size: 13px; }
+.review-scores strong { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.review-scores div:last-child { margin-left: auto; }
+.review-scores small { color: var(--muted); }
+.rating { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.rating progress { margin-left: auto; accent-color: var(--accent); }
+.document-diff { margin: 1rem 0; overflow-wrap: anywhere; }
+.document-diff div { white-space: pre-wrap; padding: 4px 8px; }
+.document-diff .added { background: var(--ok-soft); }
+.document-diff .removed { background: var(--bad-soft); }
+details > form { margin-top: 12px; }
+.actions select { width: auto; max-width: 100%; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }

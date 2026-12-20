@@ -32,6 +32,13 @@
     You can continue if it's a different job.</div>
 {% endif %}
 
+{% if job.unmatched %}
+  <div class="callout warn"><strong>Check skipped requirements</strong>
+    <p>These AI quotations could not be verified and are excluded from scoring. Review the original posting for missing qualifications.</p>
+    <ul>{% for r in job.unmatched %}<li>{{ r.importance }} · {{ r.text }}</li>{% endfor %}</ul>
+    {% if job.stage != 'review' and not editing %}<a href="/jobs/{{ job.id }}?edit=1">Correct requirements</a>{% endif %}
+  </div>
+{% endif %}
 {% if job.stage == 'review' or editing %}
   {% if problems %}<div class="callout bad"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
   <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid">
@@ -51,6 +58,13 @@
     <label>Where did you find it?
       <select name="source">{% for s in sources %}<option {{ 'selected' if s == job.source }}>{{ s }}</option>{% endfor %}</select></label>
     <label>Job link <span class="req-mark">required</span> <input name="url" type="url" required placeholder="https://…" value="{{ job.url }}"></label>
+    <details class="wide" {{ 'open' if job.unmatched or problems }}><summary>Posting requirements</summary>
+      <p class="muted small">Copy one passage per line from the job description below. Keep alternatives such as “Python or Java” together.</p>
+      {% for kind, value in requirement_fields.items() %}
+        <label>{{ kind|capitalize }}<textarea name="requirements_{{ kind }}" rows="3">{{ value }}</textarea></label>
+      {% endfor %}
+      {% if job.unmatched %}<label class="check"><input type="checkbox" name="dismiss_unmatched"> I reviewed the skipped quotations. Clear the warning.</label>{% endif %}
+    </details>
     {% if job.keywords_list %}
       <div class="wide"><span class="muted small">Key terms found in the posting</span>
         <ul class="chips">{% for k in job.keywords_list %}<li>{{ k }}</li>{% endfor %}</ul></div>

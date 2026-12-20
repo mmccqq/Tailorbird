@@ -41,6 +41,7 @@ def list_docs() -> list[dict[str, Any]]:
         d["active_task"] = (tasks.active_for("source_doc", d["id"]) or [None])[-1]
         last = tasks.latest_for("source_doc", d["id"])
         d["last_task"] = last
+        d["proposals"] = proposals(d["id"])
     return docs
 
 
@@ -90,6 +91,8 @@ def _doc_failed(task: dict[str, Any], message: str) -> None:
 
 
 def _decorate(entry: dict[str, Any]) -> dict[str, Any]:
+    entry["links_data"] = db.loads(entry.get("links"), {})
+    entry["achievements_list"] = db.loads(entry.get("achievements"), [])
     entry["results_list"] = db.loads(entry["results"], [])
     entry["skills_list"] = db.loads(entry["skills"], [])
     entry["stories_list"] = db.loads(entry["stories"], [])
@@ -125,32 +128,166 @@ def get_entry(entry_id: int) -> dict[str, Any] | None:
     return _decorate(rows[0]) if rows else None
 
 
+ENTRY_FIELDS = ("type", "title", "organization", "location", "dates", "what_i_did",
+                "results", "skills", "stories", "summary", "gaps", "achievements")
+LIST_FIELDS = {"results", "skills", "stories", "gaps", "achievements"}
+ACHIEVEMENT_FIELDS = tuple(schemas.ACHIEVEMENT["properties"])
+
+
+def _values(item: dict) -> dict:
+    values = {}
+    for key in ENTRY_FIELDS:
+        value = item.get(key, [] if key in LIST_FIELDS else "")
+        if key in LIST_FIELDS and isinstance(value, str):
+            value = db.loads(value, [])
+        values[key] = value
+    return values
+
+
+def _achievement(item: dict) -> dict:
+    return {**{key: str(item.get(key, "")) for key in ACHIEVEMENT_FIELDS},
+            "id": uuid.uuid4().hex[:12], "confirmed": False}
+
+
+def _store_entry(conn, doc_id, item, entry_id=None):
+    values = _values(item)
+    args = [db.dumps(value) if key in LIST_FIELDS else value for key, value in values.items()]
+    if entry_id:
+        changes = ", ".join(f"{k}=?" for k in ENTRY_FIELDS)
+        conn.execute(f"UPDATE library_entries SET {changes}, confirmed=0, updated_at=? WHERE id=? AND source_doc_id=?",
+                     (*args, db.now(), entry_id, doc_id))
+    else:
+        fields = ", ".join(ENTRY_FIELDS)
+        marks = ", ".join("?" for _ in ENTRY_FIELDS)
+        conn.execute(f"INSERT INTO library_entries(source_doc_id, {fields}, created_at, updated_at) "
+                     f"VALUES (?, {marks}, ?, ?)", (doc_id, *args, db.now(), db.now()))
+
+
 def replace_entries(doc_id: int, entries: list[dict[str, Any]]) -> None:
-    stamp = db.now()
+    """Import once. Later reads propose changes without rewriting human decisions."""
     with db.tx() as conn:
-        conn.execute("DELETE FROM library_entries WHERE source_doc_id = ?", (doc_id,))
-        for e in entries:
-            conn.execute(
-                "INSERT INTO library_entries (source_doc_id, type, title, organization, location, dates, what_i_did, "
-                "results, skills, stories, summary, gaps, confirmed, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
-                (
-                    doc_id,
-                    e.get("type") if e.get("type") in ENTRY_TYPES else "other",
-                    e.get("title", ""),
-                    e.get("organization", ""),
-                    e.get("location", ""),
-                    e.get("dates", ""),
-                    e.get("what_i_did", ""),
-                    db.dumps(e.get("results", [])),
-                    db.dumps(e.get("skills", [])),
-                    db.dumps(e.get("stories", [])),
-                    e.get("summary", ""),
-                    db.dumps(e.get("gaps", [])),
-                    stamp,
-                    stamp,
-                ),
-            )
+        conn.execute("DELETE FROM import_proposals WHERE doc_id=?", (doc_id,))
+        old = [dict(r) for r in conn.execute("SELECT * FROM library_entries WHERE source_doc_id=?", (doc_id,))]
+        available = old.copy()
+        for item in entries:
+            incoming = _values(item)
+            incoming["achievements"] = [_achievement(a) for a in incoming["achievements"]]
+            if not old:
+                _store_entry(conn, doc_id, incoming)
+                continue
+            matches = [e for e in available if all(e[k].casefold() == incoming[k].casefold()
+                                                   for k in ("title", "type", "organization"))]
+            if len(old) == len(entries) == 1:
+                matches = old
+            target = matches[0] if len(matches) == 1 else None
+            if target:
+                available.remove(target)
+                previous = _values(target)
+                # Reuse IDs on exact re-reads. Keep manually added achievements on merges.
+                for idx, a in enumerate(incoming["achievements"]):
+                    same = next((x for x in previous["achievements"]
+                                 if all(x.get(k) == a[k] for k in ACHIEVEMENT_FIELDS)), None)
+                    if same:
+                        incoming["achievements"][idx] = same
+                        continue
+                    # A revised result for the same sourced contribution retains its identity.
+                    related = [x for x in previous["achievements"] if a["action"] and a["source"]
+                               and x["source"] == a["source"] and x["action"] == a["action"]]
+                    if len(related) == 1:
+                        a["id"] = related[0]["id"]
+                if previous == incoming:
+                    continue
+            conn.execute("INSERT INTO import_proposals(doc_id, entry_id, proposed) VALUES (?,?,?)",
+                         (doc_id, target["id"] if target else None, db.dumps(incoming)))
+        for missing in available:
+            conn.execute("INSERT INTO import_proposals(doc_id, entry_id, proposed) VALUES (?,?,?)",
+                         (doc_id, missing["id"], "{}"))
+
+
+def proposals(doc_id):
+    rows = db.query("SELECT * FROM import_proposals WHERE doc_id=?", (doc_id,))
+    for row in rows:
+        old = _values(get_entry(row["entry_id"]) or {})
+        new = db.loads(row["proposed"], {})
+        row["title"] = old["title"] or new.get("title")
+        row["changes"] = [(key, old[key], new[key]) for key in new if old[key] != new[key]]
+        row["missing"] = not new
+    return rows
+
+
+def resolve(proposal_id, data):
+    with db.tx() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM import_proposals WHERE id=?", (proposal_id,)).fetchone()
+        if not row:
+            return
+        incoming = db.loads(row["proposed"], {})
+        action = data.get("action")
+        if incoming and action in ("accept", "merge"):
+            if action == "merge" and not any(key in data for key in ENTRY_FIELDS):
+                return
+            if row["entry_id"]:
+                current = _values(dict(conn.execute("SELECT * FROM library_entries WHERE id=?",
+                                                    (row["entry_id"],)).fetchone()))
+                for key in ENTRY_FIELDS:
+                    if action == "merge" and key not in data:
+                        continue
+                    if key == "achievements":
+                        by_id = {a["id"]: a for a in current[key]}
+                        for a in incoming[key]:
+                            saved = by_id.get(a["id"])
+                            if saved and all(saved[k] == a[k] for k in ACHIEVEMENT_FIELDS):
+                                continue
+                            by_id[a["id"]] = {**a, "confirmed": False}
+                        current[key] = list(by_id.values())
+                    else:
+                        current[key] = incoming[key]
+                incoming = current
+            _store_entry(conn, row["doc_id"], incoming, row["entry_id"])
+        conn.execute("DELETE FROM import_proposals WHERE id=?", (proposal_id,))
+
+
+def save_evidence(entry_id, data):
+    entry = get_entry(entry_id)
+    if not entry:
+        return
+    records = entry["achievements_list"]
+    ident = data.get("id", "")
+    if ident:
+        records = [a for a in records if a["id"] != ident]
+        if len(records) == len(entry["achievements_list"]):
+            raise ValueError("This achievement has changed. Refresh the entry.")
+    if data.get("action") != "remove":
+        item = _achievement(data)
+        if not item["action"].strip() or not item["source"].strip():
+            raise ValueError("Include the contribution and its source.")
+        item.update(id=ident or item["id"], confirmed=data.get("confirmed") == "on")
+        records.append(item)
+    db.execute("UPDATE library_entries SET achievements=?, updated_at=? WHERE id=?",
+               (db.dumps(records), db.now(), entry_id))
+
+
+def personal_notes():
+    return db.query("SELECT * FROM personal_notes ORDER BY id")
+
+
+def selected_notes(ids):
+    return [{"sharing": n["sharing"], "topic": n["topic"], "body": n["body"]}
+            for n in personal_notes() if str(n["id"]) in ids and n["sharing"] != "private"]
+
+
+def save_personal(data):
+    ident = data.get("id")
+    if data.get("action") == "remove":
+        db.execute("DELETE FROM personal_notes WHERE id=?", (ident,))
+        return
+    values = (data.get("topic", "").strip(), data.get("body", "").strip(), data.get("sharing", "private"))
+    if not values[0] or not values[1] or values[2] not in ("private", "context", "include"):
+        raise ValueError("Enter a topic, a note and a sharing choice.")
+    if ident:
+        db.execute("UPDATE personal_notes SET topic=?,body=?,sharing=? WHERE id=?", (*values, ident))
+    else:
+        db.execute("INSERT INTO personal_notes(topic,body,sharing) VALUES (?,?,?)", values)
 
 
 def update_entry(entry_id: int, fields: dict[str, Any]) -> None:
@@ -240,8 +377,8 @@ def _structure_doc(task: dict[str, Any]) -> None:
     data = tasks.ai_call(task, prompts.structure_document(doc["kind"], doc["title"], doc["raw_text"]), schemas.STRUCTURE_DOC)
     replace_entries(doc["id"], data.get("entries", []))
     db.execute(
-        "UPDATE source_docs SET status = 'ready', error = '', processed_hash = content_hash, updated_at = ? WHERE id = ?",
-        (db.now(), doc["id"]),
+        "UPDATE source_docs SET status = 'ready', error = '', processed_hash = ?, updated_at = ? WHERE id = ?",
+        (doc["content_hash"], db.now(), doc["id"]),
     )
 
 

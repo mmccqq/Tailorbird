@@ -16,6 +16,7 @@
   {% if profile.gaps %}<h4>What's missing overall</h4><ul>{% for g in profile.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
 </section>
 
+{% include "personal.html" %}
 <div class="cols">
   <section class="card">
     <h2>Add a project folder</h2>
@@ -77,6 +78,7 @@
       </details>
     {% endif %}
 
+    {% include "imports.html" %}
     {% for e in by_doc.get(d.id, []) %}
       <div class="entry {{ 'confirmed' if e.confirmed }}" id="entry-{{ e.id }}">
         <div class="entry-head">
@@ -91,7 +93,7 @@
               <input type="hidden" name="value" value="{{ '0' if e.confirmed else '1' }}">
               <button class="btn small {{ '' if e.confirmed else 'primary' }}">{{ 'Confirmed ✓' if e.confirmed else 'Confirm' }}</button>
             </form>
-            <a class="btn small" href="/library/entries/{{ e.id }}">Edit</a>
+            <a class="btn small" href="/library/entries/{{ e.id }}">Edit · {{ e.achievements_list|length }} achievements</a>
           </div>
         </div>
         {% if e.summary %}<p>{{ e.summary }}</p>{% endif %}

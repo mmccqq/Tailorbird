@@ -42,7 +42,7 @@ def register(kind: str, on_failure: FailureHook | None = None) -> Callable[[Hand
     return wrap
 
 
-def enqueue(kind: str, label: str, ref_type: str = "", ref_id: int | None = None) -> int:
+def enqueue(kind: str, label: str, ref_type: str = "", ref_id: int | None = None, *, options: dict | None = None) -> int:
     existing = db.one(
         "SELECT id FROM tasks WHERE kind = ? AND ref_type = ? AND ref_id IS ? "
         "AND status IN ('queued', 'running', 'waiting') ORDER BY id DESC LIMIT 1",
@@ -52,9 +52,9 @@ def enqueue(kind: str, label: str, ref_type: str = "", ref_id: int | None = None
         return existing["id"]
     stamp = db.now()
     task_id = db.execute(
-        "INSERT INTO tasks (kind, label, ref_type, ref_id, status, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, 'queued', ?, ?)",
-        (kind, label, ref_type, ref_id, stamp, stamp),
+        "INSERT INTO tasks (kind, label, ref_type, ref_id, status, created_at, updated_at, options) "
+        "VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
+        (kind, label, ref_type, ref_id, stamp, stamp, db.dumps(options or {})),
     )
     _wake.set()
     return task_id
@@ -91,7 +91,7 @@ def set_progress(task_id: int, text: str) -> None:
 
 def ai_call(task: dict[str, Any], prompt: str, schema: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
     """Run one AI call for a task and add its time and estimated cost to the task."""
-    result = ai_engine.get_engine().run(prompt, schema, task=task["kind"], **kwargs)
+    result = ai_engine.get_engine().run(prompt, schema, task=kwargs.pop("call_kind", task["kind"]), **kwargs)
     db.execute(
         "UPDATE tasks SET cost_usd = cost_usd + ?, duration_s = duration_s + ?, updated_at = ? WHERE id = ?",
         (result.cost_usd, result.duration_s, db.now(), task["id"]),

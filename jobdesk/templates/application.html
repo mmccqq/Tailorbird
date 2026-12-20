@@ -9,17 +9,18 @@
     <div class="muted">{{ app.company }}{% if app.location %} · {{ app.location }}{% endif %}{% if app.job_type and app.job_type != 'unknown' %} · {{ app.job_type }}{% endif %} · <a href="/jobs/{{ app.job_id }}">job details</a></div>
   </div>
   <form method="post" action="/applications/{{ app.id }}/status" class="status-form">
-    <select name="status" onchange="this.form.submit()">
+    <select name="status" onchange="if (this.value !== 'Applied' || !this.dataset.warn || confirm(this.dataset.warn)) this.form.submit(); else this.form.reset()" {% if (resume and not work.resume.approved) or (cover and (not work.cover_letter.approved or work.cover_letter.stale)) %}data-warn="At least one current file is unapproved or needs another review. Copy these working files to Sent and mark Applied?"{% endif %}>
       {% for s in STATUSES %}<option {{ 'selected' if s == app.status }}>{{ s }}</option>{% endfor %}
     </select>
   </form>
 </div>
 
+{% if work.unmatched %}<div class="callout warn">Some requirements were skipped during extraction. Scores may be incomplete. <a href="/jobs/{{ app.job_id }}?edit=1">Check quotations</a></div>{% endif %}
 <div class="card facts">
   <div><span class="muted small">Posted</span><div>{{ app.posting_date|fdate or '—' }}</div></div>
   <div><span class="muted small">Deadline</span><div>{{ deadline(app) }}</div></div>
   <div><span class="muted small">Applied</span><div>{{ app.applied_date|fdate or '—' }}</div></div>
-  <div><span class="muted small">Match</span><div>{{ score_badge(app.match_data.score if app.match_data else none) }} {{ app.match_data.recommendation_label if app.match_data else '' }}</div></div>
+  <div><span class="muted small">Candidate fit</span><div>{{ score_badge(app.match_data.score if app.match_data else none) }} {{ app.match_data.recommendation_label if app.match_data else '' }}</div></div>
   <div><span class="muted small">Source</span><div>{{ app.source }}{% if app.url %} · <a href="{{ app.url }}" target="_blank" rel="noopener">link ↗</a>{% endif %}</div></div>
 </div>
 
@@ -29,9 +30,24 @@
 
 <!-- ------------------------------------------------------------------ resume -->
 <section class="card" id="resume">
+  <div class="step-label">01 · Select and draft</div>
   <div class="page-head"><h2>Tailored resume</h2>
     <form method="post" action="/applications/{{ app.id }}/resume/generate">
       <button class="btn {{ '' if resume else 'primary' }}">{{ 'Regenerate with AI' if resume else 'Generate with AI' }}</button></form></div>
+  {% if work.outdated_plan %}<div class="callout warn">No current evidence plan. <a href="/jobs/{{ app.job_id }}">Analyze again</a> to use the latest confirmed entries.</div>
+  {% elif app.match_data.plan %}<details><summary>Content plan</summary>
+    {% for p in app.match_data.plan %}<p><strong>{{ p.section }}</strong> · {{ p.strength }} · {{ p.words }} words
+    {% for ident in p.entries %}<a href="/library/entries/{{ ident }}">#{{ ident }}</a> {% endfor %}</p>{% endfor %}
+    <p class="muted">{{ app.match_data.exclusion }}</p></details>{% endif %}
+  <details><summary>Resume format and coursework</summary>
+    <form method="post" class="form-grid" action="/applications/{{ app.id }}/preferences">
+      <input type="hidden" name="section" value="resume">
+      {% with layout=work.layout %}{% include 'layout.html' %}{% endwith %}
+      {% for course in work.courses %}<label class="check"><input name="courses" value="{{ course.id }}" type="checkbox" {{ 'checked' if course.id|string in work.prefs.get('courses',[]) }}>{{ course.title }}</label>{% endfor %}
+      <div class="wide actions"><button class="btn small">Save for this job</button><button class="btn small" name="inherit" value="yes">Use settings defaults</button></div>
+    </form>
+    <p class="muted small">Save these choices before generating or exporting. Open the resulting PDF to check layout.</p>
+  </details>
   {{ task_status(resume_task) if resume_task and (resume_task.status != 'done' or not resume) }}
   {% if resume %}
     {% set c = resume.content_data %}
@@ -49,7 +65,13 @@
     {% if resume.pdf_error %}<div class="callout warn"><strong>PDF export didn't work:</strong> {{ resume.pdf_error }}<br><span class="small">The .docx is ready. Fix the issue (see Settings → Test PDF export), then press "Save and export" again.</span></div>{% endif %}
     {% if resume.warnings_list %}<div class="callout warn"><strong>Check before sending</strong><ul>{% for w in resume.warnings_list %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
     {% if resume.notes %}<div class="callout"><strong>AI notes:</strong> {{ resume.notes }}</div>{% endif %}
-    {% if keywords %}
+    {% if c.citations %}<details><summary>Evidence behind each bullet</summary>
+      {% for cite in c.citations %}<p>{{ cite.bullet }}<br>
+        {% for ident in cite.entries %}<a href="/library/entries/{{ ident }}">Entry #{{ ident }}</a> {% endfor %}
+        {{ cite.achievements|join(', ') }} · {{ cite.requirements|join(', ') }}</p>{% endfor %}
+    </details>{% endif %}
+    {% if c.external %}<p class="callout warn">This Word file was edited outside Job Desk. The text editor contains the last in-app draft. Rebuild the PDF from Word to keep external edits.</p>{% endif %}
+    {% if keywords and not c.external %}
       <div class="keywords">
         <div><h4>Job keywords in the resume ({{ keywords.found|length }})</h4><ul class="chips good">{% for k in keywords.found %}<li>{{ k }}</li>{% endfor %}</ul></div>
         <div><h4>Missing ({{ keywords.missing|length }})</h4><ul class="chips bad">{% for k in keywords.missing %}<li>{{ k }}</li>{% endfor %}</ul>
@@ -87,6 +109,8 @@
       <div><button class="btn primary">Save and export (Word + PDF)</button></div>
     </form>
     </details>
+    <div class="step-label">02 · Review and approve</div>
+    {% with kind='resume' %}{% include 'workflow.html' %}{% endwith %}
   {% elif not resume_task %}
     <p class="muted">The AI picks your most relevant experience for this job and writes it into your own Word resume layout, then exports Word and PDF files to this application's folder.</p>
   {% endif %}
@@ -94,9 +118,25 @@
 
 <!-- ------------------------------------------------------------ cover letter -->
 <section class="card" id="cover">
+  <div class="step-label">03 · Explain one contribution</div>
   <div class="page-head"><h2>Cover letter</h2>
     <form method="post" action="/applications/{{ app.id }}/cover/generate">
-      <button class="btn {{ '' if cover else 'primary' }}">{{ 'Regenerate with AI' if cover else 'Generate with AI' }}</button></form></div>
+      <button class="btn {{ '' if cover else 'primary' }}" {{ 'disabled' if not work.resume.approved }}>{{ 'Regenerate with AI' if cover else 'Generate with AI' }}</button></form></div>
+  {% if not work.resume.approved %}<p class="muted">Approve the current resume above to generate a letter.</p>{% endif %}
+  <details><summary>Personal motivation and company material · optional</summary>
+    <form method="post" class="stack" action="/applications/{{ app.id }}/preferences">
+      <input type="hidden" name="section" value="cover">
+      <label>What made you choose this approach, or why does this role matter to you?
+        <textarea name="motivation" rows="3" placeholder="Approved for this letter only">{{ work.prefs.motivation }}</textarea></label>
+      {% for n in work.notes %}<label class="check"><input type="checkbox" name="notes" value="{{ n.id }}" {{ 'checked' if n.id|string in work.prefs.get('notes',[]) }}>{{ n.topic }} · {{ 'Tone only' if n.sharing == 'context' else 'Approved for inclusion' }}</label>{% endfor %}
+      <a href="/library#personal">Manage personal notes</a>
+      {% set company = work.prefs.get('company',{}) %}
+      <label>Official source URL <input type="url" name="url" value="{{ company.url }}"></label>
+      <label>Employer excerpt <textarea name="excerpt" rows="3">{{ company.excerpt }}</textarea></label>
+      <small>Only the supplied text and URL go to Claude. Job Desk does not visit the page. {{ 'Added ' ~ company.retrieved if company.retrieved }}</small>
+      <div><button class="btn small">Save context before generating</button></div>
+    </form>
+  </details>
   {{ task_status(cover_task) if cover_task and (cover_task.status != 'done' or not cover) }}
   {% if cover %}
     {% set l = cover.content_data %}
@@ -107,6 +147,7 @@
     </div>
     {% if cover.pdf_error %}<div class="callout warn"><strong>PDF export didn't work:</strong> {{ cover.pdf_error }}</div>{% endif %}
     {% if cover.warnings_list %}<div class="callout warn">{{ cover.warnings_list|join(' ') }}</div>{% endif %}
+    {% if l.external %}<p class="callout warn">Word edits are preserved in the file. The editor below contains the last in-app draft.</p>{% endif %}
     <form method="post" action="/applications/{{ app.id }}/cover/save" class="stack">
       <label>Greeting <input name="greeting" value="{{ l.greeting }}"></label>
       <label>Body (blank line between paragraphs) <textarea name="body" rows="14">{{ l.paragraphs|join('\n\n') }}</textarea></label>
@@ -114,8 +155,9 @@
       <div><button class="btn primary">Save and export (Word + PDF)</button>
         <span class="muted small">{{ (l.paragraphs|join(' ')).split()|length }} words</span></div>
     </form>
+    {% with kind='cover_letter' %}{% include 'workflow.html' %}{% endwith %}
   {% elif not cover_task %}
-    <p class="muted">Written from your library and your cover letter rules in the Guide, in the same fonts as your resume.</p>
+    <p class="muted">The writer uses your approved resume, confirmed evidence and selected context. Check the letter before sending.</p>
   {% endif %}
 </section>
 

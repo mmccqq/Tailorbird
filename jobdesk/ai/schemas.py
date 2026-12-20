@@ -19,6 +19,23 @@ def _obj(properties: dict, required: list[str] | None = None) -> dict:
 
 STORY = _obj({"title": STR, "situation": STR, "task": STR, "action": STR, "result": STR})
 
+def array(item: dict) -> dict:
+    return {"type": "array", "items": item}
+
+
+def choice(*values: str) -> dict:
+    return {"type": "string", "enum": list(values)}
+
+
+ACHIEVEMENT = _obj({k: STR for k in ("problem", "action", "approach", "result", "skills", "source", "ownership")})
+REQUIREMENTS = array(_obj({"text": STR, "importance": choice("required", "preferred", "eligibility")}))
+RATING = {"type": "integer", "minimum": 0, "maximum": 4}
+EVIDENCE = array(_obj({"id": STR, "rating": RATING, "quote": STR, "reason": STR}))
+ELIGIBILITY = array(_obj({"id": STR, "status": choice("confirmed", "unknown", "conflict"), "reason": STR}))
+PLAN = array(_obj({"strength": STR, "section": STR, "requirements": STR_LIST, "entries": INT_LIST,
+                   "achievements": STR_LIST, "words": {"type": "integer"}}))
+CITATIONS = array(_obj({"bullet": STR, "entries": INT_LIST, "achievements": STR_LIST, "requirements": STR_LIST}))
+
 ENTRY = _obj(
     {
         "type": {"type": "string", "enum": ["work", "project", "course", "education", "other"]},
@@ -29,6 +46,7 @@ ENTRY = _obj(
         "what_i_did": STR,
         "results": STR_LIST,
         "skills": STR_LIST,
+        "achievements": array(ACHIEVEMENT),
         "stories": {"type": "array", "items": STORY},
         "summary": STR,
         "gaps": STR_LIST,
@@ -53,12 +71,16 @@ EXTRACT_JOB = _obj(
         "posting_date": _obj({"date": NULLABLE_DATE, "evidence": STR}),
         "deadline": _obj({"date": NULLABLE_DATE, "evidence": STR}),
         "keywords": STR_LIST,
+        "requirements": REQUIREMENTS,
     }
 )
 
 MATCH = _obj(
     {
-        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "ratings": EVIDENCE,
+        "eligibility": ELIGIBILITY,
+        "plan": PLAN,
+        "exclusion": STR,
         "summary": STR_LIST,
         "met": {"type": "array", "items": _obj({"requirement": STR, "evidence": STR})},
         "partial": {"type": "array", "items": _obj({"requirement": STR, "gap": STR})},
@@ -91,6 +113,7 @@ RESUME = _obj(
             "items": _obj({"title": STR, "company": STR, "location": STR, "dates": STR, "bullets": STR_LIST}),
         },
         "used_entry_ids": INT_LIST,
+        "citations": CITATIONS,
         "notes": STR,
     }
 )
@@ -115,3 +138,21 @@ QUESTIONS = _obj(
 )
 
 CONNECTION_TEST = _obj({"reply": STR})
+
+RESUME_DIMENSIONS = {"Technical depth": 15, "Achievements and impact": 15, "Relevance": 10,
+                     "Clarity and readability": 10, "Professional positioning": 5, "Skill demonstration": 5}
+LETTER_DIMENSIONS = {"Authenticity and motivation": 20, "Employer and role specificity": 20,
+                     "Relevant achievement": 20, "Narrative coherence": 15, "Added context": 10,
+                     "Clarity and voice": 10, "Mechanics": 5}
+
+
+def dimensions(weights: dict) -> dict:
+    return _obj({name: _obj({"rating": RATING, "reason": STR}) for name in weights})
+
+
+REVIEW = _obj({"ratings": EVIDENCE, "eligibility": ELIGIBILITY, "dimensions": dimensions(RESUME_DIMENSIONS),
+               "suggestions": STR_LIST})
+ISSUES = array(_obj({"claim": STR, "source": STR, "problem": STR, "correction": STR}))
+VERIFY = _obj({"issues": ISSUES, "opportunities": STR_LIST})
+LETTER_REVIEW = _obj({"dimensions": dimensions(LETTER_DIMENSIONS), "strongest": STR, "generic": STR,
+                      "revision": STR, "issues": ISSUES})

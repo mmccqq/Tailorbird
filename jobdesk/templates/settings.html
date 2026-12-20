@@ -11,6 +11,11 @@
       <span class="muted small">Each application gets its own folder here, e.g. <code>2026-11-23 Company - Role/</code>.</span></label>
   </section>
 
+  <section class="card form-grid">
+    <h2 class="wide">Resume format</h2>
+    {% include "layout.html" %}
+    <p class="wide muted small">These defaults apply to new exports. You can override them on each application.</p>
+  </section>
   <section class="card form-grid" id="ai">
     <h2 class="wide">AI (Claude Code CLI)</h2>
     <p class="wide muted small">Job Desk runs the <code>claude</code> program installed on this Mac in non-interactive mode, so usage counts toward your Claude plan. It never sees your Claude login. Runs use safe mode (your personal Claude Code setup is ignored), and API-key environment variables are removed so nothing is billed to an API account. For your own use only.</p>

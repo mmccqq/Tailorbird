@@ -6,3 +6,4 @@ __pycache__/
 .DS_Store
 # has local file paths; kept on this Mac only
 ai-calls.html
+feedback.md

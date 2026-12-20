@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .. import db, tasks
 from ..ai import prompts, schemas
-from . import library
+from . import library, scoring
 
 SOURCES = ["LinkedIn", "Company website", "Co-op portal", "Other"]
 JOB_TYPES = ["co-op", "internship", "full-time", "part-time", "contract", "unknown"]
@@ -84,6 +84,8 @@ def decorate_match(match: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def decorate(job: dict[str, Any]) -> dict[str, Any]:
+    job["unmatched"] = db.loads(job.get("requirement_warnings"), [])
+    job["requirements_list"] = db.loads(job.get("requirements"), []) or []
     job["keywords_list"] = db.loads(job["keywords"], [])
     job["match_data"] = decorate_match(db.loads(job["match"], None))
     job["stage_label"] = STAGE_LABELS.get(job["stage"], job["stage"])
@@ -158,6 +160,13 @@ def _valid_date(value: str | None) -> str | None:
 REVIEW_FIELDS = ("company", "title", "location", "job_type", "source", "url", "posting_date", "deadline")
 
 
+def requirement_fields(job, form=None):
+    form = form or {}
+    return {kind: form.get("requirements_" + kind, "\n".join(
+        " ".join(r["text"].split()) for r in job["requirements_list"] if r["importance"] == kind)).replace("\r\n", "\n")
+        for kind in ("required", "preferred", "eligibility")}
+
+
 def save_review(job_id: int, form: dict[str, str], analyze: bool = True) -> list[str]:
     """Save the checked details. Returns a list of problems (nothing is saved when there are any).
 
@@ -181,12 +190,27 @@ def save_review(job_id: int, form: dict[str, str], analyze: bool = True) -> list
         problems.append("Posting date is required. If the posting doesn't say, enter the date you found it.")
     if form.get("deadline", "").strip() and not deadline:
         problems.append("The deadline isn't a valid date. Leave it empty if there is none.")
+    fields = requirement_fields(job, form)
+    requirements = job["requirements"]
+    warnings = job["requirement_warnings"]
+    if fields != requirement_fields(job):
+        items = [{"text": line.strip(), "importance": kind}
+                 for kind, value in fields.items() for line in value.splitlines() if line.strip()]
+        invalid = []
+        requirements = db.dumps(scoring.requirements(items, job["description"], warnings=invalid))
+        if invalid:
+            problems.append("Copy each requirement from the posting on its own line. Could not locate: "
+                            + " · ".join(item["text"] for item in invalid))
+        if job["match_data"] and not analyze:
+            problems.append("Use Save and analyze again when changing requirements.")
+    if form.get("dismiss_unmatched") == "on":
+        warnings = "[]"
     if problems:
         return problems
     source = form.get("source", "")
     db.execute(
         "UPDATE jobs SET company = ?, title = ?, location = ?, job_type = ?, source = ?, url = ?, posting_date = ?, "
-        "deadline = ?, no_deadline = 0, updated_at = ? WHERE id = ?",
+        "deadline = ?, no_deadline = 0, requirements = ?, requirement_warnings = ?, updated_at = ? WHERE id = ?",
         (
             company,
             title,
@@ -196,6 +220,8 @@ def save_review(job_id: int, form: dict[str, str], analyze: bool = True) -> list
             url,
             posting_date,
             deadline,
+            requirements,
+            warnings,
             db.now(),
             job_id,
         ),
@@ -253,10 +279,12 @@ def _extract_job(task: dict[str, Any]) -> None:
     data = tasks.ai_call(
         task, prompts.extract_job(job["description"], job["source"], job["url"], db.today()), schemas.EXTRACT_JOB
     )
+    warnings = []
+    requirements = scoring.requirements(data.get("requirements", []), job["description"], warnings=warnings)
     posting, deadline = data.get("posting_date") or {}, data.get("deadline") or {}
     db.execute(
         "UPDATE jobs SET stage = 'review', company = ?, title = ?, location = ?, job_type = ?, posting_date = ?, "
-        "posting_date_evidence = ?, deadline = ?, deadline_evidence = ?, keywords = ?, error = '', updated_at = ? WHERE id = ?",
+        "posting_date_evidence = ?, deadline = ?, deadline_evidence = ?, keywords = ?, requirements = ?, requirement_warnings = ?, error = '', updated_at = ? WHERE id = ?",
         (
             data.get("company", ""),
             data.get("title", ""),
@@ -267,6 +295,8 @@ def _extract_job(task: dict[str, Any]) -> None:
             _valid_date(deadline.get("date")),
             deadline.get("evidence", ""),
             db.dumps(data.get("keywords", [])),
+            db.dumps(requirements),
+            db.dumps(warnings),
             db.now(),
             job["id"],
         ),
@@ -281,7 +311,19 @@ def _match_job(task: dict[str, Any]) -> None:
     entries = library.confirmed_entries()
     if not entries:
         raise ValueError("The library has no confirmed entries yet. Confirm entries on the Library page, then analyze again.")
-    data = tasks.ai_call(task, prompts.match_job(job, entries, library.profile()["summary"]), schemas.MATCH)
+    if job["requirements"] == "null":
+        extracted = tasks.ai_call(task, prompts.extract_job(job["description"], job["source"], job["url"], db.today()),
+                                  schemas.EXTRACT_JOB, call_kind="extract_job")
+        warnings = []
+        job["requirements_list"] = scoring.requirements(extracted.get("requirements", []), job["description"],
+                                                       warnings=warnings)
+        db.execute("UPDATE jobs SET requirements=?, requirement_warnings=? WHERE id=?",
+                   (db.dumps(job["requirements_list"]), db.dumps(warnings), job["id"]))
+    data = scoring.rated_call(task, prompts.match_job(job, entries, ""), schemas.MATCH,
+                               job["requirements_list"], prompts.format_entries(entries), "candidate")
+    data["plan"] = [scoring.valid_sources(item, entries, job["requirements_list"]) for item in data.get("plan", [])]
+    data["posting_hash"] = library.content_hash(prompts._job_block(job))
+    data["evidence_hash"] = library.content_hash(prompts.format_entries(entries))
     known = {e["id"] for e in entries}
     data["relevant_entry_ids"] = [i for i in data.get("relevant_entry_ids", []) if i in known]
     db.execute(

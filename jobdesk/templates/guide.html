@@ -2,12 +2,18 @@
 {% block title %}Guide{% endblock %}
 {% block content %}
 <h1>Job-hunting guide</h1>
-<p class="muted">Rules the AI follows whenever it writes for you. Edit them in your own words. Reference: <a href="https://www.techinterviewhandbook.org/software-engineering-interview-guide/" target="_blank" rel="noopener">Tech Interview Handbook</a>.</p>
+<p class="muted">Rules the AI follows whenever it writes for you. Edit them in your own words. Reference: <a href="https://www.techinterviewhandbook.org/resume/" target="_blank" rel="noopener">Tech Interview Handbook</a>.</p>
 <form method="post" class="stack">
   {% for r in rows %}
     <section class="card">
       <h2>{{ r.title }}</h2>
       <textarea name="{{ r.key }}" rows="9">{{ r.content }}</textarea>
+      {% if defaults[r.key][1] != r.content %}
+      <details><summary>Preview suggested rules</summary>
+        <pre class="jd">{{ defaults[r.key][1] }}</pre>
+        <button type="button" class="btn small" onclick="this.closest('section').querySelector('textarea').value=this.previousElementSibling.textContent">Use these rules in the editor</button>
+      </details>
+      {% endif %}
       <p class="muted small">Last changed {{ r.updated_at[:16].replace('T', ' ') }}</p>
     </section>
   {% endfor %}

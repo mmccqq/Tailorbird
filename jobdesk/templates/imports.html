@@ -1,0 +1,32 @@
+{% if d.kind == 'project' %}
+<details><summary>Development conversation</summary>
+  <form class="stack" method="post" action="/library/docs/{{ d.id }}/excerpt">
+    <label>Selected excerpt <textarea rows="4" name="excerpt" placeholder="Paste only the redacted discussion you want to share with Claude.">{{ d.excerpt }}</textarea></label>
+    <span class="muted small">Sent on the next project read. Suggestions need confirmation before they become evidence.</span>
+    <div><button class="btn small">Save excerpt</button></div>
+  </form>
+</details>
+{% endif %}
+{% for proposal in d.proposals %}
+<details class="callout warn" open>
+  <summary>Review import · {{ proposal.title }} {{ '· New' if not proposal.entry_id }}</summary>
+  <form method="post" action="/library/proposals/{{ proposal.id }}">
+    {% if proposal.missing %}
+    <p>This entry was absent from the latest import. The current entry is preserved. Check it before reuse.</p>
+    {% else %}
+    <p>Choose fields to merge. Accepting changes requires confirmation again. New achievements are added alongside your saved ones.</p>
+    <div class="table-wrap"><table><thead><tr><th>Field</th><th>Saved</th><th>Incoming</th></tr></thead><tbody>
+    {% for field, before, after in proposal.changes %}
+      <tr><td><label class="check"><input type="checkbox" name="{{ field }}">{{ field|replace('_',' ') }}</label></td>
+      {% for value in [before, after] %}<td class="pre">{% if value is string %}{{ value or '—' }}{% else %}
+        {% for item in value %}{% if item is mapping %}{% for k,v in item.items() if v and k not in ['id','confirmed'] %}<b>{{ k }}</b> {{ v }}<br>{% endfor %}{% else %}{{ item }}<br>{% endif %}{% else %}—{% endfor %}
+      {% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody></table></div>
+    <button name="action" value="accept" class="btn small">Accept all</button>
+    {% if proposal.entry_id %}<button name="action" value="merge" class="btn small">Merge selected</button>{% endif %}
+    {% endif %}
+    <button name="action" value="reject" class="btn small ghost">Keep saved version</button>
+  </form>
+</details>
+{% endfor %}

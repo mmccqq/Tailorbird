@@ -141,7 +141,9 @@ def test_edit_details_keeps_match_unless_asked(env):
     job = jobs.get(job_id)
     assert job["stage"] == "tracked" and job["deadline"] == "2026-12-01" and tasks.latest_for("job", job_id) is None
     # Analyzing again keeps a tracked job in the tracker, before and after the analysis.
-    env["fake"].responses["match_job"] = {"score": 70, "summary": ["Better."], "met": [], "partial": [], "missing": [],
+    env["fake"].responses["extract_job"] = {"requirements": [{"text": "x", "importance": "required"}]}
+    env["fake"].responses["match_job"] = {"ratings": [{"id": "R1", "rating": 3, "quote": "Engineer", "reason": "Role"}],
+                                          "summary": ["Better."], "met": [], "partial": [], "missing": [],
                                           "deal_breakers": [], "recommendation": "apply", "relevant_entry_ids": []}
     db.execute("INSERT INTO source_docs (kind, ref, title, created_at, updated_at) VALUES ('manual', 'n', 'n', ?, ?)", (stamp, stamp))
     db.execute("INSERT INTO library_entries (source_doc_id, type, title, confirmed, created_at, updated_at) "
@@ -150,7 +152,7 @@ def test_edit_details_keeps_match_unless_asked(env):
     assert jobs.get(job_id)["stage"] == "tracked"
     tasks.run_pending_sync()
     job = jobs.get(job_id)
-    assert job["stage"] == "tracked" and job["match_data"]["score"] == 70
+    assert job["stage"] == "tracked" and job["match_data"]["score"] == 75
 
 
 @pytest.mark.parametrize(

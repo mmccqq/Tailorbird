@@ -42,6 +42,16 @@
         <ul class="summary">{% for point in m.summary %}<li>{{ point }}</li>{% endfor %}</ul>
       </div>
     </div>
+    {% if m.score is none %}<p>Insufficient requirements to score.</p>{% endif %}
+    {% if m.ratings or m.eligibility %}
+    <details><summary>Candidate evidence by requirement</summary>
+      {% for r in m.ratings %}<p><strong>{{ r.id }} · {{ r.text }}</strong> · {{ r.importance }} · {{ r.rating }}/4<br>{{ r.reason }} <em>{{ r.quote }}</em></p>{% endfor %}
+      {% for r in m.eligibility %}<p><strong>{{ r.text }}</strong> · {{ r.status }} · {{ r.reason }}</p>{% endfor %}
+    </details>{% endif %}
+    {% if m.plan %}<details><summary>Resume plan · {{ m.plan|length }} strengths</summary>
+      {% for point in m.plan %}<p><strong>{{ point.strength }}</strong><br>{{ point.section }} · {{ point.words }} words · {{ point.requirements|join(', ') }}
+        {% for i in point.entries %}<a href="/library/entries/{{ i }}">#{{ i }}</a> {% endfor %}</p>{% endfor %}
+      {% if m.exclusion %}<p>{{ m.exclusion }}</p>{% endif %}</details>{% endif %}
     {% if m.deal_breakers %}
       <div class="callout bad"><strong>Possible deal breakers</strong>
         <ul>{% for d in m.deal_breakers %}<li>{{ d }}</li>{% endfor %}</ul></div>

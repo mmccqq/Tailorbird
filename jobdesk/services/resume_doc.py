@@ -195,7 +195,7 @@ def build_template(src: Path, dst: Path) -> dict[str, Any]:
     paras = doc.paragraphs
     sections = _sections(doc)
     found = {key for key, _, _ in sections}
-    missing = [k for k in ("summary", "experience") if k not in found]
+    missing = [k for k in ("experience",) if k not in found]
     if missing:
         raise TemplateError(
             "Couldn't find these section headings in the base resume: " + ", ".join(missing)
@@ -292,7 +292,29 @@ def _drop_section(doc: Any, placeholder: Paragraph, key: str) -> None:
 def render(template: Path, content: dict[str, Any], out: Path) -> None:
     doc = Document(str(template))
 
+    layout = content.get("layout", {})
+    sections = _sections(doc)
+    paragraphs = doc.paragraphs
+    for key, start, end in sections:
+        if key == "education" and layout.get("courses"):
+            course = deepcopy(paragraphs[end - 1]._p)
+            _clear(course)
+            Paragraph(course, paragraphs[end - 1]._parent).add_run("Relevant coursework: " + ", ".join(layout["courses"]))
+            paragraphs[end - 1]._p.addnext(course)
+    first = layout.get("first")
+    if first in ("education", "experience") and sections and sections[0][0] != first:
+        paragraphs = doc.paragraphs
+        anchor = paragraphs[sections[0][1]]._p
+        for key, start, end in _sections(doc):
+            if key == first:
+                for paragraph in paragraphs[start:end]:
+                    anchor.addprevious(paragraph._p)
+                break
     p = _find(doc, M_SUMMARY)
+    if p is not None and (layout.get("summary") == "off" or not content.get("summary")):
+        _drop_section(doc, p, "summary")
+        _remove(p._p)
+        p = None
     if p is not None:
         normal = _marker_run(p, M_SUMMARY)
         bold = deepcopy(normal)
@@ -336,7 +358,15 @@ def _project_header(head_p: Paragraph, item: dict[str, Any]) -> Any:
     name_r, role_r, tech_r = (_marker_run(head_p, m) for m in (M_PROJ_NAME, M_PROJ_ROLE, M_PROJ_TECH))
     new = deepcopy(head_p._p)
     _clear(new)
-    new.append(_run(name_r, item.get("name", "")))
+    name = _run(name_r, item.get("name", ""))
+    if item.get("link"):
+        from docx.opc.constants import RELATIONSHIP_TYPE as RT
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("r:id"), head_p.part.relate_to(item["link"], RT.HYPERLINK, is_external=True))
+        link.append(name)
+        new.append(link)
+    else:
+        new.append(name)
     if item.get("role"):
         new.append(_run(role_r, f" — {item['role']}"))
     if item.get("tech"):
@@ -528,6 +558,10 @@ def keyword_in_text(keyword: str, text: str) -> bool:
         return False
     hay = text.lower()
     variants = {kw}
+    for group in ({"aws", "amazon web services"}, {"gcp", "google cloud platform"},
+                  {"ci/cd", "continuous integration/continuous delivery"}, {"postgres", "postgresql"}):
+        if kw in group:
+            variants.update(group)
     if kw.endswith("s") and len(kw) > 3:
         variants.add(kw[:-1])
     else:

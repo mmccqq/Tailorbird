@@ -1,0 +1,62 @@
+{% set state = work[kind] %}
+{% set current = state.current %}
+{% set report = state.report %}
+{% set prefix = '/applications/' ~ app.id %}
+{% set letter = kind == 'cover_letter' %}
+{% set outdated = letter and (not work.resume.approved or not current or current.resume_id != work.resume.current.id) %}
+{% for task in work.review_tasks if task and task.status != 'done' and ((task.kind == 'review_letter') == letter) %}
+  {{ task_status(task) }}
+{% endfor %}
+{% if not letter and current %}
+  {% for task in work.review_tasks if task and task.kind == 'revise_resume' and task.status == 'done' and task.progress and task.updated_at >= current.created_at %}
+    <div class="callout">{{ task.progress }}</div>
+  {% endfor %}
+{% endif %}
+{% if state.modified %}
+  <div class="callout warn">Working files differ from the archive. Save a snapshot of the current Word and PDF files before continuing. Check that the PDF reflects any external edits.
+    <form method="post" action="{{ prefix }}/workflow/capture"><input type="hidden" name="kind" value="{{ kind }}"><button class="btn small">Save snapshot</button></form>
+  </div>
+{% elif current %}
+  <div class="actions">
+    <span class="tag">#{{ current.id }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
+    <form method="post" action="{{ prefix }}/workflow/pdf">
+      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <button class="btn small">Rebuild PDF from Word</button>
+    </form>
+    <form method="post" action="{{ prefix }}/workflow/review">
+      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Compare with original' }}</button>
+    </form>
+    {% if not state.approved or outdated or (letter and state.stale) %}
+    <form method="post" action="{{ prefix }}/workflow/approve">
+      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
+      <button class="btn small primary" {{ 'disabled' if letter and (not work.resume.approved or not report or state.stale or report.resume_id != work.resume.current.id) }}>Approve {{ 'letter' if letter else 'resume' }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
+  {% if state.stale %}<p class="callout warn">The sources changed since the last review. Refresh the review before relying on it.</p>{% endif %}
+  {% include 'report.html' %}
+  {% if state.suggestions and not state.stale %}
+    <form action="{{ prefix }}/workflow/revise" method="post" class="stack">
+      <input type="hidden" name="version" value="{{ current.id }}">
+      <input type="hidden" name="review_id" value="{{ report.review_id }}">
+      <h3>Choose edits to apply</h3>
+      {% for suggestion in state.suggestions %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
+      <small class="muted">One revision per selection. Your current file stays in place unless the score improves and the factual check passes.</small>
+      <div class="actions">
+      <button class="btn">Revise and review</button></div>
+    </form>
+  {% endif %}
+{% endif %}
+{% if state.history %}
+  <details><summary>Version history · {{ state.history|length }}</summary>
+  {% for v in state.history %}
+    <p><a href="{{ prefix }}/versions/{{ v.id }}{% if not loop.last %}?compare={{ state.history[loop.index].id }}{% endif %}">#{{ v.id }} · {{ v.label }}</a>
+    {% if current and current.id == v.id %}<span class="tag">Current</span>
+    {% elif v.publication == 'pending' %}<span class="tag">Review incomplete</span>
+    {% elif v.publication == 'held' %}<span class="tag">Archived</span>{% endif %}
+    <span class="small muted">{{ v.created_at|replace('T',' ') }} {{ '· Approved' if v.approved_at }}</span></p>
+  {% endfor %}
+  </details>
+{% endif %}

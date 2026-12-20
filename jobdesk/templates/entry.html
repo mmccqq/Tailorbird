@@ -4,7 +4,7 @@
 <p><a href="/library#doc-{{ entry.source_doc_id }}">← Library</a></p>
 <h1>Edit entry #{{ entry.id }}</h1>
 <p class="muted">From {{ entry.source_title }}. Fix anything the AI got wrong; the AI uses exactly what's saved here.
-  {% if entry.source_kind == 'lark' %}Changes here are overwritten if the Lark page changes; for lasting changes, edit the page in Lark.{% endif %}</p>
+  Re-imports appear as proposed changes.</p>
 <form method="post" class="card form-grid">
   <label>Type
     <select name="type">{% for t in types %}<option {{ 'selected' if t == entry.type }}>{{ t }}</option>{% endfor %}</select></label>
@@ -16,9 +16,14 @@
   <label class="wide">What I did <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
   <label class="wide">Results (one per line) <textarea name="results" rows="4">{{ entry.results_list|join('\n') }}</textarea></label>
   <label class="wide">Skills and tools (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
+  {% if entry.type == 'project' %}
+    {% for field in ['repository','demo','documentation'] %}<label>{{ field|capitalize }} URL <input type="url" name="{{ field }}" value="{{ entry.links_data.get(field,'') }}"></label>{% endfor %}
+    <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if entry.links_data.public }}> These links are public and approved for export</label>
+  {% endif %}
   <label class="check wide"><input type="checkbox" name="confirmed" {{ 'checked' if entry.confirmed }}> This entry is correct (confirmed)</label>
   <div class="wide actions"><button class="btn primary">Save</button></div>
 </form>
+{% include "achievements.html" %}
 {% if entry.stories_list %}
   <section class="card"><h2>Stories</h2>
     {% for s in entry.stories_list %}<div class="story"><strong>{{ s.title }}</strong><p><em>Situation</em> {{ s.situation }}<br><em>Task</em> {{ s.task }}<br><em>Action</em> {{ s.action }}<br><em>Result</em> {{ s.result }}</p></div>{% endfor %}

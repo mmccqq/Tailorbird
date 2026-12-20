@@ -162,7 +162,56 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS import_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER NOT NULL REFERENCES source_docs(id) ON DELETE CASCADE,
+    entry_id INTEGER REFERENCES library_entries(id) ON DELETE CASCADE,
+    proposed TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS personal_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sharing TEXT NOT NULL CHECK(sharing IN ('private', 'context', 'include'))
+);
+CREATE TABLE IF NOT EXISTS versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL,
+    content TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    warnings TEXT NOT NULL,
+    docx BLOB NOT NULL,
+    pdf BLOB,
+    fingerprint TEXT NOT NULL,
+    resume_id INTEGER,
+    approved_at TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS version_history ON versions(application_id,kind,id);
+CREATE TABLE IF NOT EXISTS baseline_reviews (
+    job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    cache_key TEXT NOT NULL,
+    report TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+    report TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
+
+# Existing installations keep their rows, including saved writing guides.
+ADDITIONS = {
+    "library_entries": {"achievements": "[]", "links": "{}"},
+    "source_docs": {"excerpt": ""},
+    "jobs": {"requirements": "null", "requirement_warnings": "[]"},
+    "versions": {"publication": "published"},
+    "applications": {"preferences": "{}"},
+    "tasks": {"options": "{}"},
+}
 
 DEFAULT_GUIDE = {
     "resume": (
@@ -172,16 +221,17 @@ DEFAULT_GUIDE = {
 - Bold one short key phrase per bullet (the part a recruiter should see first).
 - Use the job posting's exact words for skills and tools, but only for things I have really done.
 - Order projects and experience by relevance to the job; within experience, keep the most recent job first.
-- Summary: 2-3 sentences that connect my background to this specific role.
+- When enabled, keep the summary under 50 words. Lead with my role and two relevant strengths.
 - Skills: 3-5 lines, each with a short category name and a comma-separated list.""",
     ),
     "cover_letter": (
         "Cover letter rules",
         """- 250-350 words, 3-4 paragraphs, fits on one page.
-- Opening: the exact role name and one specific reason this team or product interests me, taken from the posting.
-- Middle: two or three concrete examples from my library that match the main requirements, with results.
-- Closing: what I can contribute, availability (for co-op terms, mention the term if the posting gives it), and a short thank-you.
-- Plain, confident tone. No clichés such as "I am writing to express my interest". No invented facts about the company.""",
+- Open with a genuine connection or a concrete qualification for this role.
+- Tell one story. Explain the problem, a decision I made, why and what happened.
+- Add context beyond the approved resume and connect it to this team's work.
+- Close naturally with a specific contribution and a thank-you. Only mention verified availability.
+- Use plain, personal English. Skip generic praise, clichés and unsupported personal history.""",
     ),
     "interview": (
         "Interview answer rules",
@@ -227,6 +277,11 @@ def tx() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with tx() as conn:
         conn.executescript(SCHEMA)
+        for table, columns in ADDITIONS.items():
+            present = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for name, default in columns.items():
+                if name not in present:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
         for key, (title, content) in DEFAULT_GUIDE.items():
             conn.execute(
                 "INSERT OR IGNORE INTO guide (key, title, content, updated_at) VALUES (?, ?, ?, ?)",

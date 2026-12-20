@@ -32,6 +32,11 @@ def create_for_job(job_id: int) -> int:
         raise ValueError("Job not found")
     base = Path(db.get_setting("applications_dir")).expanduser()
     folder = base / _safe(f"{db.today()} {job['company']} - {job['title']}")
+    original = folder
+    suffix = 2
+    while folder.exists() or db.one("SELECT id FROM applications WHERE folder=?", (str(folder),)):
+        folder = original.with_name(f"{original.name} ({suffix})")
+        suffix += 1
     stamp = db.now()
     app_id = db.execute(
         "INSERT INTO applications (job_id, status, folder, created_at, updated_at) VALUES (?, 'Saved', ?, ?, ?)",

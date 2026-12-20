@@ -1,6 +1,6 @@
 # Job Desk
 
-A local web app that takes a job from "I found it" to "I applied with the right resume and cover letter, and I'm ready for the interview". It runs only on this Mac, and the AI work is done by the Claude Code CLI with your Claude plan. The full product description is in [`../product_description.md`](../product_description.md).
+A local web app that takes a job from "I found it" to "I applied with the right resume and cover letter, and I'm ready for the interview". It runs only on this Mac, and the AI work is done by the Claude Code CLI with your Claude plan. The [product description](../product_description.md) describes the original scope. The workflow below covers the updated application.
 
 ## Start
 
@@ -23,10 +23,31 @@ Open **http://127.0.0.1:8765**. The app only accepts connections from this Mac.
 ## Using it
 
 1. **New job:** on the posting's page, click the Job Desk extension icon, check the text, and click *Add to Job Desk*. Or paste the description on **New job**. The job link is required. The AI extracts the company, title, dates and key terms from the text (it never opens the link).
-2. **Check the details:** the posting date and link are required; the deadline is optional. If the posting doesn't state the posting date, enter the date you found it. The app warns you when the same job is already saved.
+2. **Check the details:** the posting date and link are required; the deadline is optional. If the posting doesn't state the posting date, enter the date you found it. The app warns you when the same job is already saved. If a requirement can't be traced to the posting, Job Desk keeps the other details and flags the skipped text. Paste the relevant wording from the posting, one requirement per line. After a match, use **Save and analyze again** to update the scores.
 3. **Match analysis:** a score, a summary in bullet points, what's met, partly met and missing, possible deal breakers, and a recommendation. Then choose **Go ahead** (adds it to the tracker) or **Skip**. *Edit details* lets you fix the details later: **Save** keeps the analysis, **Save and analyze again** runs it again, and **Cancel** goes back.
-4. **Application page:** generate the tailored resume and cover letter. They're written into your own Word layout and saved as `.docx` and PDF in `../applications/<date> <Company> - <Role>/`. You can edit the text and export again. The page also shows which job keywords the resume contains, plus interview prep: experience links, suggested questions, AI-drafted answers, and notes for each round.
-5. **Status:** when you set it to *Applied*, the current files are copied to `Sent/`, so you keep exactly what you sent.
+4. **Plan and draft.** Open the tracked application. Check the content plan, then generate the resume. In **Settings → Resume format**, choose section order, summary visibility, maximum projects and whether to include approved public links. Each application can override these defaults and add confirmed courses. Save preferences before drafting.
+5. **Compare with original.** Start a review when ready. Job Desk independently reviews the original Word resume and the exported PDF against the same posting. If the PDF can't be read, the Word review is marked provisional. A separate check compares your claims with confirmed sources. Open the evidence table and the file preview to check the results.
+6. **Revise and approve.** Choose suggestions for each revision. Job Desk keeps your current files and approval until a revision scores higher, passes the factual check and exports a PDF without reducing readability. Other revisions stay in **Version history** for comparison. If a review fails after the revised draft is saved, retrying the task reuses that draft. You can also edit manually. Each export creates a version. Click an entry in **Version history** to compare, download or restore it as a new draft. Click **Approve resume** on the version you want to use.
+7. **Cover letter.** Optionally select personal notes, write a one-off motivation, and paste a company excerpt with its source URL. Save this context before generating. Job Desk uses the current approved resume. Review the letter and check its claims, then approve it. When the resume changes, repeat the consistency review. You can skip a letter entirely.
+8. **Applied.** This status copies the current working files to `Sent/`. Always check the working files before changing status. Nothing is submitted automatically.
+
+### Existing data and manual edits
+
+The next startup adds database columns and tables. Existing entries and custom writing rules are retained. **Guide** lets you preview suggested rules before saving them. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
+
+Version history and reports live in the local SQLite database. Removing an application removes its database history, including archived versions. Working files on disk stay in place. Include the database in your backups.
+
+### Sources and privacy
+
+- Review imported contributions in **Library → Edit → Achievements**. Both the entry and its individual achievements need confirmation for those achievements to reach the writer. Use course skills for topics studied and achievements for work completed.
+- New readings of an existing source propose changes. Accept, merge selected fields or keep the saved entry. Check entries that disappear from the source. Changed entries need confirmation again.
+- Project discussion excerpts are optional. Redact sensitive details before pasting. Saving attaches the excerpt locally and the next project read sends it to Claude.
+- **Personal profile** is separate from the automatic summary. Private notes stay out of prompts. Selected drafting context goes to Claude with instructions to use it for tone only. Only select material you are comfortable sharing. Review the resulting text before sending.
+- Reviews use the full resume text, including fixed sections. The first comparison with an available original normally takes three AI calls. Later comparisons reuse the original score for that job and need two calls for the draft and factual verification. Changes to the original, posting, requirements, review prompt, rubric or model settings trigger a fresh baseline. A missing, duplicate or unexpected rating triggers one retry. Revisions and cover letter reviews use additional calls. Company URLs are saved as source references. The app does not fetch them.
+
+### Interpreting scores
+
+Candidate fit measures confirmed evidence against required and preferred qualifications. Resume fit measures what a reader can find in the document. Python calculates both scores from 0–4 ratings. Missing nonzero quotes receive zero credit. Eligibility, factual warnings and file readability are displayed separately. These scores are estimates for comparing drafts. They cannot predict interviews or an employer's internal screening result.
 
 ## How the AI is called
 

@@ -126,7 +126,7 @@ def _read_project(task: dict[str, Any]) -> None:
     tasks.set_progress(task["id"], f"Reading {len(info['readable'])} files…")
     data = tasks.ai_call(
         task,
-        prompts.read_project(folder.name),
+        prompts.read_project(folder.name, doc["excerpt"]),
         schemas.PROJECT,
         tools=("Read", "Glob", "Grep"),
         cwd=folder,

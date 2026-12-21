@@ -56,7 +56,11 @@ code { background: var(--bg); padding: 1px 4px; border-radius: 4px; font-size: 1
   width: 210px; flex-shrink: 0; background: var(--card); border-right: 1px solid var(--line);
   padding: 20px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
 }
-.brand { font-weight: 700; font-size: 19px; color: var(--text); padding: 0 8px 16px; }
+.brand {
+  display: flex; align-items: center; gap: 10px; padding: 0 8px 16px;
+  font-weight: 700; font-size: 20px; letter-spacing: -.025em; color: var(--text);
+}
+.brand img { border-radius: 9px; }
 .sidebar nav a { display: block; padding: 7px 10px; border-radius: 7px; color: var(--text); margin-bottom: 2px; }
 .sidebar nav a:hover { background: var(--bg); text-decoration: none; }
 .sidebar nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

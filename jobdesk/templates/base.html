@@ -3,13 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Job Desk{% endblock %} · Job Desk</title>
+  <title>{% block title %}Dashboard{% endblock %} · Tailorbird</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/tailorbird-closeup-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/tailorbird-closeup.png">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/">Job Desk</a>
+    <a class="brand" href="/">
+      <img src="/static/tailorbird-closeup.png" width="36" height="36" alt="">
+      Tailorbird
+    </a>
     <nav>
       <a href="/" class="{{ 'active' if nav == 'dashboard' }}">Dashboard</a>
       <a href="/jobs/new" class="{{ 'active' if nav == 'new' }}">＋ New job</a>

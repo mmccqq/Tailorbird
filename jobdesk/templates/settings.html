@@ -18,7 +18,7 @@
   </section>
   <section class="card form-grid" id="ai">
     <h2 class="wide">AI (Claude Code CLI)</h2>
-    <p class="wide muted small">Job Desk runs the <code>claude</code> program installed on this Mac in non-interactive mode, so usage counts toward your Claude plan. It never sees your Claude login. Runs use safe mode (your personal Claude Code setup is ignored), and API-key environment variables are removed so nothing is billed to an API account. For your own use only.</p>
+    <p class="wide muted small">Tailorbird runs the <code>claude</code> program installed on this Mac in non-interactive mode, so usage counts toward your Claude plan. It never sees your Claude login. Runs use safe mode (your personal Claude Code setup is ignored), and API-key environment variables are removed so nothing is billed to an API account. For your own use only.</p>
     <label>Model <input name="model" value="{{ values.model }}"></label>
     <label>Effort
       <select name="effort">{% for e in ['low', 'medium', 'high', 'xhigh', 'max'] %}<option {{ 'selected' if e == values.effort }}>{{ e }}</option>{% endfor %}</select></label>
@@ -50,12 +50,12 @@
 
 <section class="card" id="extension">
   <h2>Chrome extension</h2>
-  <p>Adds the job you're looking at to Job Desk with one click. It reads the posting from the page (or the text you select), shows it to you to check, and sends it here with the page's link. It only talks to Job Desk on this Mac.</p>
+  <p>Adds the job you're looking at to Tailorbird with one click. It reads the posting from the page (or the text you select), shows it to you to check, and sends it here with the page's link. It only talks to Tailorbird on this Mac.</p>
   <ol class="small">
     <li>In Chrome, open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong> (top right).</li>
     <li>Click <strong>Load unpacked</strong> and choose this folder: <code>{{ extension_dir }}</code></li>
     <li>Pin it: click the puzzle icon in the toolbar, then the pin next to <strong>Job Desk: add job</strong>.</li>
-    <li>On a job posting, click the Job Desk icon, check the text, and click <strong>Add to Job Desk</strong>. Job Desk must be running.</li>
+    <li>On a job posting, click the Job Desk icon, check the text, and click <strong>Add to Job Desk</strong>. Tailorbird must be running.</li>
   </ol>
   <p class="muted small">On LinkedIn, open the job (or click it in the search list) before you click the icon. If the text looks wrong, select the description on the page with the mouse and click the icon again: the extension then uses your selection.</p>
 </section>

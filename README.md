@@ -1,4 +1,6 @@
-# Job Desk
+# <img src="jobdesk/static/tailorbird-v2.png" width="48" height="48" alt="" align="absmiddle"> Tailorbird
+
+*Your experience, tailored to targeted role.*
 
 A local web app that takes a job from "I found it" to "I applied with the right resume and cover letter, and I'm ready for the interview". It runs only on this Mac, and the AI work is done by the Claude Code CLI with your Claude plan. The [product description](../product_description.md) describes the original scope. The workflow below covers the updated application.
 
@@ -23,12 +25,12 @@ Open **http://127.0.0.1:8765**. The app only accepts connections from this Mac.
 ## Using it
 
 1. **New job:** on the posting's page, click the Job Desk extension icon, check the text, and click *Add to Job Desk*. Or paste the description on **New job**. The job link is required. The AI extracts the company, title, dates and key terms from the text (it never opens the link).
-2. **Check the details:** the posting date and link are required; the deadline is optional. If the posting doesn't state the posting date, enter the date you found it. The app warns you when the same job is already saved. If a requirement can't be traced to the posting, Job Desk keeps the other details and flags the skipped text. Paste the relevant wording from the posting, one requirement per line. After a match, use **Save and analyze again** to update the scores.
+2. **Check the details:** the posting date and link are required; the deadline is optional. If the posting doesn't state the posting date, enter the date you found it. The app warns you when the same job is already saved. If a requirement can't be traced to the posting, Tailorbird keeps the other details and flags the skipped text. Paste the relevant wording from the posting, one requirement per line. After a match, use **Save and analyze again** to update the scores.
 3. **Match analysis:** a score, a summary in bullet points, what's met, partly met and missing, possible deal breakers, and a recommendation. Then choose **Go ahead** (adds it to the tracker) or **Skip**. *Edit details* lets you fix the details later: **Save** keeps the analysis, **Save and analyze again** runs it again, and **Cancel** goes back.
 4. **Plan and draft.** Open the tracked application. Check the content plan, then generate the resume. In **Settings → Resume format**, choose section order, summary visibility, maximum projects and whether to include approved public links. Each application can override these defaults and add confirmed courses. Save preferences before drafting.
-5. **Compare with original.** Start a review when ready. Job Desk independently reviews the original Word resume and the exported PDF against the same posting. If the PDF can't be read, the Word review is marked provisional. A separate check compares your claims with confirmed sources. Open the evidence table and the file preview to check the results.
-6. **Revise and approve.** Choose suggestions for each revision. Job Desk keeps your current files and approval until a revision scores higher, passes the factual check and exports a PDF without reducing readability. Other revisions stay in **Version history** for comparison. If a review fails after the revised draft is saved, retrying the task reuses that draft. You can also edit manually. Each export creates a version. Click an entry in **Version history** to compare, download or restore it as a new draft. Click **Approve resume** on the version you want to use.
-7. **Cover letter.** Optionally select personal notes, write a one-off motivation, and paste a company excerpt with its source URL. Save this context before generating. Job Desk uses the current approved resume. Review the letter and check its claims, then approve it. When the resume changes, repeat the consistency review. You can skip a letter entirely.
+5. **Compare with original.** Start a review when ready. Tailorbird independently reviews the original Word resume and the exported PDF against the same posting. If the PDF can't be read, the Word review is marked provisional. A separate check compares your claims with confirmed sources. Open the evidence table and the file preview to check the results.
+6. **Revise and approve.** Choose suggestions for each revision. Tailorbird keeps your current files and approval until a revision scores higher, passes the factual check and exports a PDF without reducing readability. Other revisions stay in **Version history** for comparison. If a review fails after the revised draft is saved, retrying the task reuses that draft. You can also edit manually. Each export creates a version. Click an entry in **Version history** to compare, download or restore it as a new draft. Click **Approve resume** on the version you want to use.
+7. **Cover letter.** Optionally select personal notes, write a one-off motivation, and paste a company excerpt with its source URL. Save this context before generating. Tailorbird uses the current approved resume. Review the letter and check its claims, then approve it. When the resume changes, repeat the consistency review. You can skip a letter entirely.
 8. **Applied.** This status copies the current working files to `Sent/`. Always check the working files before changing status. Nothing is submitted automatically.
 
 ### Existing data and manual edits
@@ -69,7 +71,7 @@ Each AI step runs `claude -p --safe-mode --output-format json --json-schema … 
 | Database (library, jobs, tracker) | `data/jobdesk.db` |
 | Resume template (a placeholder copy of your resume) | `data/resume_template.docx` |
 | Generated files | `../applications/` (set in Settings) |
-| Chrome extension | `chrome-extension/` (it only talks to Job Desk on this Mac, through `/api/jobs`) |
+| Chrome extension | `chrome-extension/` (it only talks to Tailorbird on this Mac, through `/api/jobs`) |
 
 ## Tests
 

@@ -70,7 +70,7 @@
         {% for ident in cite.entries %}<a href="/library/entries/{{ ident }}">Entry #{{ ident }}</a> {% endfor %}
         {{ cite.achievements|join(', ') }} · {{ cite.requirements|join(', ') }}</p>{% endfor %}
     </details>{% endif %}
-    {% if c.external %}<p class="callout warn">This Word file was edited outside Job Desk. The text editor contains the last in-app draft. Rebuild the PDF from Word to keep external edits.</p>{% endif %}
+    {% if c.external %}<p class="callout warn">This Word file was edited outside Tailorbird. The text editor contains the last in-app draft. Rebuild the PDF from Word to keep external edits.</p>{% endif %}
     {% if keywords and not c.external %}
       <div class="keywords">
         <div><h4>Job keywords in the resume ({{ keywords.found|length }})</h4><ul class="chips good">{% for k in keywords.found %}<li>{{ k }}</li>{% endfor %}</ul></div>
@@ -133,7 +133,7 @@
       {% set company = work.prefs.get('company',{}) %}
       <label>Official source URL <input type="url" name="url" value="{{ company.url }}"></label>
       <label>Employer excerpt <textarea name="excerpt" rows="3">{{ company.excerpt }}</textarea></label>
-      <small>Only the supplied text and URL go to Claude. Job Desk does not visit the page. {{ 'Added ' ~ company.retrieved if company.retrieved }}</small>
+      <small>Only the supplied text and URL go to Claude. Tailorbird does not visit the page. {{ 'Added ' ~ company.retrieved if company.retrieved }}</small>
       <div><button class="btn small">Save context before generating</button></div>
     </form>
   </details>

@@ -41,7 +41,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Job Desk", lifespan=lifespan)
+app = FastAPI(title="Tailorbird", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=str(config.PACKAGE_DIR / "templates"))
 
@@ -51,7 +51,7 @@ async def local_only(request: Request, call_next: Any) -> Any:
     """Only answer requests addressed to this Mac, and refuse form posts from other websites."""
     host = (request.headers.get("host") or "").split(":")[0]
     if host not in ALLOWED_HOSTS:
-        return PlainTextResponse("Job Desk only accepts requests from this computer.", status_code=403)
+        return PlainTextResponse("Tailorbird only accepts requests from this computer.", status_code=403)
     if request.method == "POST":
         origin = request.headers.get("origin") or request.headers.get("referer") or ""
         parts = urlsplit(origin)
@@ -776,7 +776,7 @@ def _pdf_test(task: dict[str, Any]) -> None:
     resume_doc.render(
         template,
         {
-            "summary": "This is a **test page** made by Job Desk to check PDF export.",
+            "summary": "This is a **test page** made by Tailorbird to check PDF export.",
             "skills": [{"category": "Test", "items": "Word, PDF"}],
             "projects": [{"name": "Test project", "role": "", "tech": "", "bullets": ["A **sample** bullet."]}],
             "experience": [{"title": "Test role", "company": "Test company", "location": "", "dates": "2026", "bullets": ["A sample bullet."]}],

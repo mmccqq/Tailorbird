@@ -69,6 +69,7 @@
 {% endmacro %}
 
 {% macro entry_table(entries, pending=(), show_source=True) %}
+<div class="list-scroll">
 <table class="card list">
   <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th>{% if show_source %}<th class="wide-only">Source</th>{% endif %}<th class="wide-only">Achievements</th><th>Status</th></tr>
   {% for e in entries %}
@@ -77,7 +78,7 @@
       <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title or '(untitled)' }}</strong></a>{% if e.organization %}<span class="muted"> · {{ e.organization }}</span>{% endif %}
         {% if e.summary %}<div class="muted small clamp">{{ e.summary }}</div>{% endif %}</td>
       <td><span class="tag">{{ e.type }}</span></td>
-      <td class="small wide-only nowrap">{{ e.dates or '—' }}</td>
+      <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
       {% if show_source %}<td class="small wide-only source-cell"><a class="clamp" href="/library/docs/{{ e.source_doc_id }}" title="{{ e.source_title }}">{{ e.source_title }}</a></td>{% endif %}
       <td class="small wide-only">{% if e.achievements_list %}{{ achieved }} of {{ e.achievements_list|length }} confirmed{% else %}<span class="muted">None</span>{% endif %}</td>
       <td>{% if e.id in pending %}<span class="status lib-review">Import change</span>
@@ -86,6 +87,7 @@
     </tr>
   {% endfor %}
 </table>
+</div>
 {% endmacro %}
 
 {% macro source_state(d) %}

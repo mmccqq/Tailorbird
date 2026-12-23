@@ -258,6 +258,7 @@ table.list tr[data-href] { cursor: pointer; }
 table.list tr[data-href]:hover td { background: var(--bg); }
 table.list td:first-child { min-width: 220px; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 62ch; margin-top: 2px; }
+.clamp.path, .source-cell .clamp { overflow-wrap: anywhere; }
 .lib-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .lib-draft, .lib-review { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .lib-busy { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -267,7 +268,10 @@ table.list td:first-child { min-width: 220px; }
 .detail .lead { font-size: 16px; margin-top: 0; }
 .detail ul.gaps { color: var(--warn); padding-left: 20px; }
 .nowrap { white-space: nowrap; }
-.source-cell { max-width: 150px; }
+.source-cell { width: 150px; max-width: 150px; min-width: 8em; }
+/* Long dates wrap; a table that still can't fit scrolls sideways instead of being cut off. */
+.dates-cell { min-width: 7em; overflow-wrap: anywhere; }
+.list-scroll { overflow-x: auto; }
 #imports td:first-child { white-space: nowrap; }
 #add .cols { margin-bottom: 0; }
 #add h3 { margin-top: 0; }

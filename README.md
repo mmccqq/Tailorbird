@@ -1,4 +1,4 @@
-# <img src="jobdesk/static/tailorbird-v2.png" width="48" height="48" alt="" align="absmiddle"> Tailorbird
+# <img src="jobdesk/static/tailorbird-closeup.png" width="48" height="48" alt="" align="absmiddle"> Tailorbird
 
 *Your experience, tailored to targeted role.*
 
@@ -7,7 +7,7 @@ A local web app that takes a job from "I found it" to "I applied with the right 
 ## Start
 
 ```sh
-cd ~/Documents/projects/Job_hunting/jobdesk
+cd ~/Documents/projects/Job_hunting/Tailorbird
 ./run.sh
 ```
 

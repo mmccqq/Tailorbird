@@ -80,22 +80,36 @@ def deny_rules(links: list[str]) -> tuple[str, ...]:
     return tuple(f"{tool}(./{link}{tail})" for link in links for tool in ("Read", "Grep") for tail in ("", "/**"))
 
 
+# The macOS folder panel, opened from osascript's JavaScript bridge. AppleScript's "choose folder" needs an
+# "activate" first to come to the front, which alone takes about 2 seconds; this opens in under one.
+CHOOSER = """
+ObjC.import("AppKit");
+var app = $.NSApplication.sharedApplication;
+app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+var panel = $.NSOpenPanel.openPanel;
+panel.canChooseFiles = false;
+panel.canChooseDirectories = true;
+panel.allowsMultipleSelection = false;
+panel.message = $("Choose a project or course folder");
+panel.prompt = $("Choose");
+app.activateIgnoringOtherApps(true);
+panel.runModal == $.NSModalResponseOK ? panel.URL.path.js : "";
+"""
+
+
 def choose_folder(timeout: int = 300) -> str:
     """Open the macOS folder chooser on this Mac. Returns the chosen path, or "" if the user cancelled.
 
     A web page can't see a folder's full path, but the app runs on this Mac, so it can ask macOS.
     """
-    script = ["activate", 'POSIX path of (choose folder with prompt "Choose a project or course folder")']
     try:
-        proc = subprocess.run(["osascript", *[arg for line in script for arg in ("-e", line)]],
-                              capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHOOSER], capture_output=True, text=True,
+                              timeout=timeout)
     except FileNotFoundError as exc:
         raise RuntimeError("The folder chooser needs macOS. Type the folder's path instead.") from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("The folder chooser was open too long and was closed. Try again, or type the path.") from exc
     if proc.returncode != 0:
-        if "-128" in proc.stderr:  # the user clicked Cancel
-            return ""
         raise RuntimeError(f"The folder chooser didn't open ({proc.stderr.strip()[-200:]}). Type the folder's path instead.")
     path = proc.stdout.strip()
     return path.rstrip("/") or path

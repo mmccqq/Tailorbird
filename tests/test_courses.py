@@ -449,10 +449,11 @@ def test_choose_folder_returns_the_path_or_nothing_on_cancel(monkeypatch):
     run = FakeRun(stdout="/Users/you/Documents/course/\n")
     monkeypatch.setattr(projects.subprocess, "run", run)
     assert projects.choose_folder() == "/Users/you/Documents/course"
-    assert run.cmd[0] == "osascript" and "activate" in run.cmd and any("choose folder" in a for a in run.cmd)
-    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: User canceled. (-128)"))
+    assert run.cmd[:3] == ["osascript", "-l", "JavaScript"] and "NSOpenPanel" in run.cmd[-1]
+    assert "activate\n" not in run.cmd[-1]  # AppleScript's slow activate isn't used
+    monkeypatch.setattr(projects.subprocess, "run", FakeRun(stdout="\n"))  # Cancel
     assert projects.choose_folder() == ""
-    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: something broke (-1700)"))
+    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: something broke"))
     with pytest.raises(RuntimeError, match="Type the folder's path"):
         projects.choose_folder()
     monkeypatch.setattr(projects.subprocess, "run", FakeRun(raises=FileNotFoundError()))

@@ -16,7 +16,7 @@
     <div class="muted small clamp path">{{ folder }} · no AI reading starts until you save</div>
   </div>
 </div>
-{% if busy %}<div class="callout warn">A read of this folder is in progress. You can change the setup when it has finished.</div>{% endif %}
+{% if busy %}<div class="callout warn"><strong>Reading now.</strong> You can change the setup when the read has finished.</div>{% endif %}
 
 {% set n = ticked|length %}
 <form method="post" action="{{ '/library/docs/%d/setup'|format(doc.id) if doc else '/library/course-setup' }}" data-course-setup>
@@ -46,7 +46,7 @@
           <li>{{ folder_row(top, ticked) }}
             {% if top.children %}
               <details {{ 'open' if top.children|selectattr('path', 'in', ticked)|list }}>
-                <summary class="small muted">{{ top.children|length }} subfolder{{ '' if top.children|length == 1 else 's' }}</summary>
+                <summary class="small muted">Subfolders · {{ top.children|length }}</summary>
                 <ul>{% for child in top.children %}<li>{{ folder_row(child, ticked) }}</li>{% endfor %}</ul>
               </details>
             {% endif %}
@@ -57,15 +57,14 @@
       <p class="muted">This folder has no subfolders, so there are no projects to tick. The course still gets its entry.</p>
     {% endif %}
 
-    <div class="callout">
-      <strong data-count>{{ n }} project{{ '' if n == 1 else 's' }} ticked · {{ n + 1 }} AI read{{ '' if n == 0 else 's' }}</strong>
-      <p class="small">The AI reads each ticked project on its own, then the course documents. With no documents, the
-        course entry is made from this form, without an AI read. If a read stops, for example at the usage limit, the
-        retry goes on from there. Every new entry waits for your review.</p>
-    </div>
+    <p><strong data-count>{{ n }} project{{ '' if n == 1 else 's' }} ticked · {{ n + 1 }} AI read{{ '' if n == 0 else 's' }}</strong></p>
+    <p class="muted small">The AI reads each ticked project on its own, then the course documents. With no documents,
+      the course entry is made from this form, without an AI read. If a read stops, for example at the usage limit, the
+      retry goes on from there. Every new entry waits for your review.</p>
     <div class="actions">
-      <button class="btn primary" {{ 'disabled' if busy }}>Save and read</button>
+      <button class="btn primary" {{ 'disabled aria-describedby=save-busy' if busy }}>Save and read</button>
       <a class="btn" href="{{ '/library/docs/%d'|format(doc.id) if doc else '/library#add' }}">Cancel</a>
+      {% if busy %}<span class="muted small" id="save-busy">You can save when the read has finished.</span>{% endif %}
     </div>
   </section>
 </form>

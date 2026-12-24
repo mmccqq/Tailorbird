@@ -66,8 +66,9 @@
                      data-note="folder-note">Choose folder…</button></div>
         <code id="folder-shown" class="chosen-path" hidden></code>
         {# Shown only without the chooser (no JavaScript, or the chooser failed): type the path instead. #}
-        <input id="folder-path" name="path" aria-label="Folder path" placeholder="/Users/you/Documents/projects/my-project" required>
-        <span id="folder-note" class="muted small" role="status"></span>
+        <label>Folder path <span class="req-mark">required</span>
+          <input id="folder-path" name="path" placeholder="/Users/you/Documents/projects/my-project" required></label>
+        <span id="folder-note" class="small" role="status"></span>
         <fieldset class="kind-choice stack">
           <legend>Folder type</legend>
           <label class="check"><input type="radio" name="kind" value="project" checked>
@@ -92,8 +93,9 @@
     <section>
       <h3>Paste notes</h3>
       <form method="post" action="/library/manual" class="stack">
-        <input name="title" placeholder="Title, e.g. 'Course: Distributed Systems'">
-        <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea>
+        <label>Title <input name="title" placeholder="For example, Course: Distributed Systems"></label>
+        <label>Notes <span class="req-mark">required</span>
+          <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea></label>
         <div><button class="btn primary">Add</button></div>
       </form>
     </section>

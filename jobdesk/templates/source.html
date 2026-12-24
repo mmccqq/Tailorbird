@@ -10,41 +10,36 @@
     <div class="muted small">
       {% if d.kind == 'project' %}{{ d.ref }} · {% endif %}
       {{ d.entry_count }} entr{{ 'y' if d.entry_count == 1 else 'ies' }}, {{ d.confirmed_count }} confirmed
-      {% if d.last_read %} · last read {{ d.last_read[:16].replace('T', ' ') }}{% endif %}
+      {% if d.last_read %} · last read {{ d.last_read|fdate }}{% endif %}
       {% if d.url and d.url.startswith('http') %} · <a href="{{ d.url }}" target="_blank" rel="noopener">open page ↗</a>{% endif %}
     </div>
   </div>
   <div class="actions">
     {% if d.entry_count and d.confirmed_count < d.entry_count %}
-      <form method="post" action="/library/docs/{{ d.id }}/confirm"><button class="btn small primary">Confirm all</button></form>
+      <form method="post" action="/library/docs/{{ d.id }}/confirm"><button class="btn primary">Confirm all</button></form>
     {% endif %}
     {% if d.kind == 'project' %}
-      {% if not d.setup_data %}<a class="btn small" href="/library/docs/{{ d.id }}/setup">Set up as a course</a>
-      {% elif d.active_task %}<button class="btn small" disabled aria-describedby="setup-busy">Change setup</button>
-      {% else %}<a class="btn small" href="/library/docs/{{ d.id }}/setup">Change setup</a>{% endif %}
+      {% if not d.setup_data %}<a class="btn" href="/library/docs/{{ d.id }}/setup">Set up as a course</a>
+      {% elif d.active_task %}<button class="btn" disabled aria-describedby="setup-busy">Change setup</button>
+        <span class="muted small" id="setup-busy">Change it when the read has finished.</span>
+      {% else %}<a class="btn" href="/library/docs/{{ d.id }}/setup">Change setup</a>{% endif %}
     {% endif %}
-    <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn small">Re-read</button></form>
+    <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn">Re-read</button></form>
     {% if d.kind != 'resume' %}
-      <form method="post" action="/library/docs/{{ d.id }}/delete" onsubmit="return confirm('Remove this source and its entries from the library? Your files are not touched.')"><button class="btn small ghost">Remove</button></form>
+      <form method="post" action="/library/docs/{{ d.id }}/delete"><button class="btn danger" data-confirm="Remove this source and its {{ d.entry_count }} entr{{ 'y' if d.entry_count == 1 else 'ies' }} from the library? Your files are not touched. This can't be undone.">Remove…</button></form>
     {% endif %}
   </div>
 </div>
 <p>{{ source_state(d) }}</p>
 {% if d.setup_data %}
-<section class="card cols course-card">
-  <div>
-    <h4>Course</h4>
-    <strong>{{ d.setup_data.name }}</strong>
-    {% set where = [d.setup_data.school, d.setup_data.term]|select|list %}
-    {% if where %}<div class="muted small">{{ where|join(' · ') }}</div>{% endif %}
-  </div>
-  <div>
-    <h4>Projects, each read on its own</h4>
-    {% for p in d.setup_data.projects %}<code>{{ p }}/</code>{{ ' ' if not loop.last }}{% else %}<span class="muted">None ticked. The course gets one entry.</span>{% endfor %}
-    <div class="muted small">The course entry is read from the documents outside these folders, never their code.</div>
-    {% if d.active_task %}<div class="muted small" id="setup-busy">You can change the setup when the read has finished.</div>{% endif %}
-  </div>
-</section>
+<div class="card facts">
+  <div><span class="muted small">Course</span><div>{{ d.setup_data.name }}</div></div>
+  <div><span class="muted small">School</span><div>{{ d.setup_data.school or '—' }}</div></div>
+  <div><span class="muted small">Term</span><div>{{ d.setup_data.term or '—' }}</div></div>
+  <div><span class="muted small">Projects, each read on its own</span>
+    <div>{% for p in d.setup_data.projects %}<code>{{ p }}/</code>{{ ' ' if not loop.last }}{% else %}None ticked{% endfor %}</div></div>
+</div>
+<p class="muted small">The course entry is read from the documents outside the ticked folders, never their code.</p>
 {% endif %}
 
 {{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}

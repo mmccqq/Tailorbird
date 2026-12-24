@@ -164,26 +164,29 @@
       const input = document.getElementById(btn.dataset.chooseFolder);
       const shown = document.getElementById(btn.dataset.shown);
       const note = document.getElementById(btn.dataset.note);
-      const typing = (on) => { input.hidden = !on; input.required = on; };
+      const typing = (on) => { input.closest("label").hidden = !on; input.required = on; };
+      const say = (text, error) => { note.textContent = text; note.className = "small " + (error ? "bad-text" : "muted"); };
       const show = (path) => { input.value = path; shown.textContent = path; shown.hidden = !path; };
       typing(false);
       input.form.addEventListener("submit", (ev) => {
-        if (!input.value.trim()) { ev.preventDefault(); note.textContent = "Choose a folder first."; btn.focus(); }
+        if (!input.value.trim()) { ev.preventDefault(); say("Choose a folder first.", true); btn.focus(); }
       });
+      let open = false;  // a second click while the panel is open does nothing; the button keeps its normal look
       btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        note.textContent = "";
+        if (open) return;
+        open = true;
+        say("", false);
         try {
           const res = await fetch("/library/choose-folder", { method: "POST" });
           const data = await res.json();
-          if (data.path) { show(data.path); note.textContent = ""; }
-          else if (data.error) { typing(true); note.textContent = data.error; input.focus(); }
-          else note.textContent = input.value ? "" : "No folder chosen.";
+          if (data.path) { show(data.path); say("", false); }
+          else if (data.error) { typing(true); say(data.error, true); input.focus(); }
+          else say(input.value ? "" : "No folder chosen.", false);
         } catch (_) {
           typing(true);
-          note.textContent = "The folder chooser didn't answer. Type the folder's path instead.";
+          say("The folder chooser didn't answer. Type the folder's path instead.", true);
         }
-        btn.disabled = false;
+        open = false;
       });
     });
   }

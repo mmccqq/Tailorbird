@@ -62,11 +62,12 @@
     <section>
       <h3>Folder on this Mac</h3>
       <form method="post" action="/library/projects" class="stack">
-        <label for="folder-path">Path <span class="req-mark">required</span></label>
-        <div class="path-row">
-          <input id="folder-path" name="path" placeholder="/Users/you/Documents/projects/my-project" required>
-          <button type="button" class="btn" data-choose-folder="folder-path" data-note="folder-note">Choose folder…</button>
-        </div>
+        <label for="folder-path">Folder <span class="req-mark">required</span></label>
+        <div><button type="button" class="btn primary" data-choose-folder="folder-path" data-shown="folder-shown"
+                     data-note="folder-note">Choose folder…</button></div>
+        <code id="folder-shown" class="chosen-path" hidden></code>
+        {# Shown only without the chooser (no JavaScript, or the chooser failed): type the path instead. #}
+        <input id="folder-path" name="path" placeholder="/Users/you/Documents/projects/my-project" required>
         <span id="folder-note" class="muted small" role="status"></span>
         <fieldset class="kind-choice stack">
           <legend>Folder type</legend>
@@ -94,7 +95,7 @@
       <form method="post" action="/library/manual" class="stack">
         <input name="title" placeholder="Title, e.g. 'Course: Distributed Systems'">
         <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea>
-        <div><button class="btn">Add</button></div>
+        <div><button class="btn primary">Add</button></div>
       </form>
     </section>
   </div>

@@ -157,20 +157,30 @@
     update();
   }
 
-  // "Choose folder…" asks the app to open the macOS folder chooser and fills in the path it returns.
+  // "Choose folder…" asks the app to open the macOS folder chooser. The chosen path is shown as text; the
+  // typed path field comes back only if the chooser can't be used.
   function folderChooser() {
     document.querySelectorAll("[data-choose-folder]").forEach((btn) => {
       const input = document.getElementById(btn.dataset.chooseFolder);
+      const shown = document.getElementById(btn.dataset.shown);
       const note = document.getElementById(btn.dataset.note);
+      const typing = (on) => { input.hidden = !on; input.required = on; };
+      const show = (path) => { input.value = path; shown.textContent = path; shown.hidden = !path; };
+      typing(false);
+      input.form.addEventListener("submit", (ev) => {
+        if (!input.value.trim()) { ev.preventDefault(); note.textContent = "Choose a folder first."; btn.focus(); }
+      });
       btn.addEventListener("click", async () => {
         btn.disabled = true;
         note.textContent = "The folder chooser is open on your Mac. It may be behind this window.";
         try {
           const res = await fetch("/library/choose-folder", { method: "POST" });
           const data = await res.json();
-          if (data.path) { input.value = data.path; note.textContent = ""; input.focus(); }
-          else note.textContent = data.error || "No folder chosen.";
+          if (data.path) { show(data.path); note.textContent = ""; }
+          else if (data.error) { typing(true); note.textContent = data.error; input.focus(); }
+          else note.textContent = input.value ? "" : "No folder chosen.";
         } catch (_) {
+          typing(true);
           note.textContent = "The folder chooser didn't answer. Type the folder's path instead.";
         }
         btn.disabled = false;

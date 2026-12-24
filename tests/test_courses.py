@@ -466,7 +466,7 @@ def test_choose_folder_route_fills_the_path_and_refuses_other_sites(env, monkeyp
         assert client.post("/library/choose-folder").json() == {"path": "/Users/you/Documents/course"}
         assert client.post("/library/choose-folder", headers={"origin": "https://evil.example"}).status_code == 403
         page = client.get("/library").text
-        assert 'data-choose-folder="folder-path"' in page and 'class="btn primary">Add folder' in page
+        assert 'class="btn primary" data-choose-folder="folder-path"' in page and 'class="btn primary">Add folder' in page
 
     def broken():
         raise RuntimeError("The folder chooser didn't open. Type the folder's path instead.")

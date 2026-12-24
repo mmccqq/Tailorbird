@@ -99,9 +99,18 @@ def _present(value: str, hay: str) -> bool:
     return all(w in hay for w in words) if words else True
 
 
+def _hands_on_text(entries: list[dict[str, Any]]) -> str:
+    """Evidence of hands-on use: every entry except courses, plus the confirmed achievements of courses."""
+    achieved = [db.dumps(a) for e in entries if e["type"] == "course"
+                for a in e.get("achievements_list", []) if a.get("confirmed")]
+    return (_library_text([e for e in entries if e["type"] != "course"]) + " " + " ".join(achieved)).lower()
+
+
 def fact_warnings(content: dict[str, Any], entries: list[dict[str, Any]]) -> list[str]:
-    """Flag text that doesn't appear in the library, so I can check it before sending."""
+    """Flag text that doesn't appear in the library, so I can check it before sending. A skill that only a course
+    backs, with no confirmed achievement of that course, is flagged too: a course shows study, not use."""
     hay = _library_text(entries)
+    hands_on = _hands_on_text(entries)
     warnings = []
     for job in content.get("experience", []):
         for field in ("company", "dates"):
@@ -111,6 +120,9 @@ def fact_warnings(content: dict[str, Any], entries: list[dict[str, Any]]) -> lis
         for item in [s.strip() for s in skill.get("items", "").split(",") if s.strip()]:
             if not _present(item, hay):
                 warnings.append(f"Skill \"{item}\" was not found in the library.")
+            elif not _present(item, hands_on):
+                warnings.append(f"Skill \"{item}\" comes only from a course you studied. Keep it only if you confirm an "
+                                "achievement of that course that shows hands-on use; otherwise remove it.")
     return warnings
 
 

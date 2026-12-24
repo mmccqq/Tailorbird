@@ -22,11 +22,31 @@ from . import library, projects
 DOC_TYPES = {".md", ".txt", ".pdf", ".docx"}
 MAX_DOC_BYTES = 20_000_000
 MAX_COURSE_CHARS = 60_000
+MIN_PART_CHARS = 1_000  # a long document is cut to fit, if at least this much of it still fits
 COURSE_STEP = ":course"  # the saved step for the course read; project steps are saved by folder
 
 
 def _hidden_or_skipped(path: Path) -> bool:
     return path.name.startswith(".") or path.name in projects.SKIP_DIRS or path.is_symlink()
+
+
+def _secret(name: str) -> bool:
+    return any(fnmatch.fnmatch(name.lower(), pat) for pat in projects.SECRET_PATTERNS)
+
+
+def safe_subfolder(root: Path, rel: str) -> Path | None:
+    """The ticked folder, if it is a real subfolder of the course: no link anywhere in its path, not hidden, not a
+    dependency or secret folder, at most two levels down, and really inside the course. Otherwise None."""
+    parts = PurePosixPath(rel).parts
+    if not parts or len(parts) > 2 or any(p in ("..", ".") or p.startswith(".") or p in projects.SKIP_DIRS or _secret(p)
+                                         for p in parts):
+        return None
+    path = root
+    for part in parts:
+        path = path / part
+        if path.is_symlink() or not path.is_dir():
+            return None
+    return path if root.resolve() in path.resolve().parents else None
 
 
 def _count_files(folder: Path) -> int:
@@ -61,10 +81,7 @@ def parse_setup(root: Path, form: dict[str, str], ticked: list[str]) -> dict[str
         raise ValueError("Enter the course name.")
     picked = sorted({t.strip().strip("/") for t in ticked if t.strip().strip("/")})
     for rel in picked:
-        parts = PurePosixPath(rel).parts
-        path = root.joinpath(*parts)
-        if (len(parts) > 2 or ".." in parts or any(p.startswith(".") or p in projects.SKIP_DIRS for p in parts)
-                or path.is_symlink() or not path.is_dir()):
+        if safe_subfolder(root, rel) is None:
             raise ValueError(f"{rel}/ isn't a subfolder this setup can use. Tick only the folders in the list.")
     for outer in picked:
         inner = next((p for p in picked if p.startswith(outer + "/")), None)
@@ -100,13 +117,17 @@ def course_files(root: Path, ticked: list[str]) -> tuple[list[Path], list[str]]:
     found, left_out = [], []
     for here, dirs, files in os.walk(root):
         here_path = Path(here)
-        dirs[:] = sorted(d for d in dirs if not _hidden_or_skipped(here_path / d) and here_path / d not in blocked)
+        for d in dirs:
+            if _secret(d) and not _hidden_or_skipped(here_path / d):
+                left_out.append(f"{(here_path / d).relative_to(root).as_posix()}/ (secret folder)")
+        dirs[:] = sorted(d for d in dirs if not _hidden_or_skipped(here_path / d) and not _secret(d)
+                         and here_path / d not in blocked)
         for name in sorted(files):
             path = here_path / name
             rel = path.relative_to(root).as_posix()
             if path.suffix.lower() not in DOC_TYPES or name.startswith(".") or path.is_symlink():
                 continue
-            if any(fnmatch.fnmatch(name.lower(), pat) for pat in projects.SECRET_PATTERNS):
+            if _secret(name):
                 left_out.append(f"{rel} (secret)")
                 continue
             try:
@@ -139,12 +160,15 @@ def _files_fingerprint(root: Path, paths: list[Path]) -> str:
 def _text(path: Path) -> str | None:
     try:
         if path.suffix.lower() == ".pdf":
-            return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
-        if path.suffix.lower() == ".docx":
-            return library.docx_text(path)
-        return path.read_text(encoding="utf-8", errors="replace")
+            text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
+        elif path.suffix.lower() == ".docx":
+            text = library.docx_text(path)
+        else:
+            text = path.read_text(encoding="utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - a broken file is listed as skipped, not fatal
         return None
+    # PDF text can hold stray halves of characters ("surrogates") that can't be sent; replace them.
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def course_text(root: Path, paths: list[Path]) -> dict[str, Any]:
@@ -158,10 +182,15 @@ def course_text(root: Path, paths: list[Path]) -> dict[str, Any]:
             continue
         if not text.strip():
             continue
-        block = f"--- {rel} ---\n{text.strip()}\n"
-        if used + len(block) > MAX_COURSE_CHARS:
-            left_out.append(f"{rel} (over the {MAX_COURSE_CHARS:,} character limit)")
-            continue
+        head, body = f"--- {rel} ---\n", text.strip()
+        room = MAX_COURSE_CHARS - used - len(head) - 1
+        if len(body) > room:
+            if room < MIN_PART_CHARS:
+                left_out.append(f"{rel} (over the {MAX_COURSE_CHARS:,} character limit)")
+                continue
+            body = body[:room]
+            left_out.append(f"{rel} (partly read: the first {room:,} characters)")
+        block = f"{head}{body}\n"
         blocks.append(block)
         included.append(rel)
         used += len(block)
@@ -190,10 +219,11 @@ def _read_course(task: dict[str, Any]) -> None:
         raise ValueError("This folder has no course setup. Use Set up as a course first.")
     if not root.is_dir():
         raise ValueError(f"Folder not found: {root}")
-    gone = [p for p in setup["projects"] if not root.joinpath(*PurePosixPath(p).parts).is_dir()]
+    gone = [p for p in setup["projects"] if safe_subfolder(root, p) is None]
     if gone:
-        raise ValueError("These ticked folders are gone: " + ", ".join(f"{p}/" for p in gone)
+        raise ValueError("These ticked folders are gone, or are now links: " + ", ".join(f"{p}/" for p in gone)
                          + ". Change the setup, then read again.")
+    whole = projects.scan(root)  # before the reads, so a file changed during them is noticed by the next Sync
 
     setup_key = _fingerprint(doc["setup"])
     steps = db.loads(task.get("options"), {}).get("steps", {})
@@ -202,7 +232,7 @@ def _read_course(task: dict[str, Any]) -> None:
     count = len(setup["projects"])
 
     for n, rel in enumerate(setup["projects"], 1):
-        folder = root.joinpath(*PurePosixPath(rel).parts)
+        folder = safe_subfolder(root, rel)
         key = _fingerprint(setup_key, projects.scan(folder)["fingerprint"])
         if steps.get(rel, {}).get("key") != key:
             entry, consulted, _ = projects.read_folder(task, folder, progress=f"Project {n} of {count} · {rel}/ · ")
@@ -235,7 +265,6 @@ def _read_course(task: dict[str, Any]) -> None:
     if current["setup"] != doc["setup"]:
         raise ValueError("The course setup changed while reading, so nothing was saved. Read the folder again.")
     library.replace_entries(doc["id"], entries, by_folder=True)
-    whole = projects.scan(root)
     skipped = whole["skipped"] + left_out + step.get("left_out", [])
     db.execute(
         "UPDATE source_docs SET status = 'ready', error = '', processed_hash = ?, content_hash = ?, files_read = ?, "

@@ -514,3 +514,113 @@ def test_choose_folder_route_fills_the_path_and_refuses_other_sites(env, monkeyp
     monkeypatch.setattr(projects, "choose_folder", broken)
     with TestClient(app) as client:
         assert "Type the folder's path" in client.post("/library/choose-folder").json()["error"]
+
+
+# ------------------------------------------------------------------ fixes from test's review
+
+
+def test_files_in_a_secret_folder_never_reach_the_course_read(env):
+    root = make_course(env["tmp"])
+    (root / "credentials").mkdir()
+    (root / "credentials" / "aws.txt").write_text("AWS-KEY-NEVER-SENT")
+    paths, left_out = courses.course_files(root, [])
+    assert "credentials/ (secret folder)" in left_out and not any("credentials" in str(p) for p in paths)
+    fake_reads(env)
+    setup_course(root, [])
+    tasks.run_pending_sync()
+    assert "AWS-KEY-NEVER-SENT" not in calls(env, "read_course")[0][1]
+    assert "credentials/ (secret folder)" in projects.scan(root)["skipped"]
+
+
+def test_a_ticked_folder_that_became_a_link_is_refused(env):
+    root = make_course(env["tmp"])
+    fake_reads(env)
+    doc_id = setup_course(root, ["proj-a"])
+    tasks.run_pending_sync()
+    env["fake"].calls.clear()
+    # proj-a is replaced by a link to a folder outside the course, then the course is read again
+    (root / "proj-a" / "README.md").unlink()
+    (root / "proj-a").rmdir()
+    (root / "proj-a").symlink_to(env["tmp"] / "outside", target_is_directory=True)
+    (root / "syllabus.md").write_text("changed")
+    projects.check_all()
+    tasks.run_pending_sync()
+    assert env["fake"].calls == [] and "proj-a/" in library.get_doc(doc_id)["error"]
+    # A link anywhere in a ticked path is refused at save, too.
+    (root / "real").mkdir()
+    (root / "real" / "inner").symlink_to(env["tmp"] / "outside", target_is_directory=True)
+    (root / "alias").symlink_to(root / "proj-b", target_is_directory=True)  # a link that stays inside the course
+    for bad in ["proj-a", "real/inner", "alias"]:
+        with pytest.raises(ValueError):
+            courses.parse_setup(root, ROOT_SETUP, [bad])
+
+
+def test_broken_characters_in_a_pdf_are_cleaned(env, monkeypatch):
+    root = make_course(env["tmp"])
+    (root / "notes.pdf").write_bytes(b"%PDF-1.4 made up")
+
+    class Page:
+        def extract_text(self):
+            return "Raft lab \udcff done"
+
+    monkeypatch.setattr(courses, "PdfReader", lambda path: type("R", (), {"pages": [Page()]})())
+    paths, _ = courses.course_files(root, [])
+    docs = courses.course_text(root, paths)
+    assert "notes.pdf" in docs["included"] and "\udcff" not in docs["text"]
+    docs["text"].encode("utf-8")  # sendable
+    fake_reads(env)
+    doc_id = setup_course(root, [])
+    tasks.run_pending_sync()
+    assert library.get_doc(doc_id)["status"] == "ready"
+
+
+def test_a_file_changed_during_the_read_is_noticed_by_sync(env):
+    root = make_course(env["tmp"])
+    fake_reads(env)
+    good = env["fake"].responses["read_course"]
+
+    def change_during_read(prompt):
+        (root / "hw1" / "README.md").write_text("Homework 1, changed while the AI was reading.")
+        return good
+
+    env["fake"].responses["read_course"] = change_during_read
+    setup_course(root, [])
+    tasks.run_pending_sync()
+    env["fake"].responses["read_course"] = good
+    assert projects.check_all() == 1
+
+
+def test_one_long_document_is_cut_to_fit_and_listed_as_partly_read(env):
+    root = env["tmp"] / "long-course"
+    root.mkdir()
+    (root / "notes.md").write_text("x" * 100_000)
+    fake_reads(env)
+    doc_id = setup_course(root, [])
+    tasks.run_pending_sync()
+    [(_, prompt, _)] = calls(env, "read_course")
+    assert "x" * 50_000 in prompt and "x" * 70_000 not in prompt
+    skipped = db.loads(library.get_doc(doc_id)["files_skipped"], [])
+    assert any(f.startswith("notes.md (partly read") for f in skipped)
+
+
+def test_a_skill_only_a_course_backs_is_flagged(env):
+    from jobdesk.services import documents
+    root = make_course(env["tmp"])
+    fake_reads(env)
+    doc_id = setup_course(root, [])
+    tasks.run_pending_sync()
+    library.confirm_doc(doc_id)
+    work_id, _ = library.upsert_doc("manual", "work", "Work", "made up")
+    library.replace_entries(work_id, [entry("Backend Developer", type="work", skills=["Python"])])
+    library.confirm_doc(work_id)
+    content = {"skills": [{"category": "Tools", "items": "Python, Kubernetes"}]}
+    warnings = documents.fact_warnings(content, library.confirmed_entries())
+    assert any('"Kubernetes" comes only from a course' in w for w in warnings)
+    assert not any('"Python"' in w for w in warnings)
+    # A confirmed achievement of the course that shows hands-on use is enough.
+    course = next(e for e in library.confirmed_entries() if e["type"] == "course")
+    library.save_evidence(course["id"], {"action": "Deployed the lab app on Kubernetes", "source": "hw1/README.md",
+                                         "confirmed": "on"})
+    assert not documents.fact_warnings(content, library.confirmed_entries())
+    for key in ("verify_resume", "review_letter"):
+        assert "course entry shows only" in prompts.default(key)

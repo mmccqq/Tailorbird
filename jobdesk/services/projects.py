@@ -50,7 +50,10 @@ def scan(folder: Path) -> dict[str, Any]:
                 skipped.append(f"{rel}/ (link)")
             elif d in SKIP_DIRS:
                 skipped.append(f"{rel}/ (dependencies or build output)")
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(root) / d).is_symlink())
+            elif any(fnmatch.fnmatch(d.lower(), pat) for pat in SECRET_PATTERNS):
+                skipped.append(f"{rel}/ (secret folder)")
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(root) / d).is_symlink()
+                         and not any(fnmatch.fnmatch(d.lower(), pat) for pat in SECRET_PATTERNS))
         for name in sorted(files):
             rel = str(rel_root / name) if str(rel_root) != "." else name
             path = Path(root) / name

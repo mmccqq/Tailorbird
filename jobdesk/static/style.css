@@ -373,4 +373,4 @@ main.wide { max-width: 1720px; }
 .folder-tree > li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .folder-tree details { margin: 4px 0 0 24px; }
 .folder-tree details li { padding: 4px 0; }
-.chosen-path { overflow-wrap: anywhere; padding: 6px 8px; border-radius: 6px; background: var(--bg); }
+.path-text { overflow-wrap: anywhere; }

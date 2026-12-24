@@ -157,6 +157,27 @@
     update();
   }
 
+  // "Choose folder…" asks the app to open the macOS folder chooser and fills in the path it returns.
+  function folderChooser() {
+    document.querySelectorAll("[data-choose-folder]").forEach((btn) => {
+      const input = document.getElementById(btn.dataset.chooseFolder);
+      const note = document.getElementById(btn.dataset.note);
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        note.textContent = "The folder chooser is open on your Mac. It may be behind this window.";
+        try {
+          const res = await fetch("/library/choose-folder", { method: "POST" });
+          const data = await res.json();
+          if (data.path) { input.value = data.path; note.textContent = ""; input.focus(); }
+          else note.textContent = data.error || "No folder chosen.";
+        } catch (_) {
+          note.textContent = "The folder chooser didn't answer. Type the folder's path instead.";
+        }
+        btn.disabled = false;
+      });
+    });
+  }
+
   // Buttons that delete something ask first, with what will be lost.
   function confirms() {
     document.querySelectorAll("[data-confirm]").forEach((el) =>
@@ -167,6 +188,7 @@
     rows();
     courseSetup();
     confirms();
+    folderChooser();
     expanders();
     guide();
     openTarget();

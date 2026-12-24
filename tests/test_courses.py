@@ -427,3 +427,50 @@ def test_old_database_gets_the_new_columns_and_loses_nothing(env):
         assert "folder" in columns and "setup" in {row[1] for row in conn.execute("PRAGMA table_info(source_docs)")}
     assert db.query("SELECT id, title, achievements FROM library_entries") == before
     assert library.list_entries()[0]["folder"] == "" and library.setup_of(library.get_doc(doc_id)) == {}
+
+
+# ------------------------------------------------------------------ choosing a folder (osascript is never really run)
+
+
+class FakeRun:
+    def __init__(self, returncode=0, stdout="", stderr="", raises=None):
+        self.result = __import__("subprocess").CompletedProcess([], returncode, stdout, stderr)
+        self.raises = raises
+        self.cmd = None
+
+    def __call__(self, cmd, **kwargs):
+        self.cmd = cmd
+        if self.raises:
+            raise self.raises
+        return self.result
+
+
+def test_choose_folder_returns_the_path_or_nothing_on_cancel(monkeypatch):
+    run = FakeRun(stdout="/Users/you/Documents/course/\n")
+    monkeypatch.setattr(projects.subprocess, "run", run)
+    assert projects.choose_folder() == "/Users/you/Documents/course"
+    assert run.cmd[0] == "osascript" and "activate" in run.cmd and any("choose folder" in a for a in run.cmd)
+    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: User canceled. (-128)"))
+    assert projects.choose_folder() == ""
+    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: something broke (-1700)"))
+    with pytest.raises(RuntimeError, match="Type the folder's path"):
+        projects.choose_folder()
+    monkeypatch.setattr(projects.subprocess, "run", FakeRun(raises=FileNotFoundError()))
+    with pytest.raises(RuntimeError, match="needs macOS"):
+        projects.choose_folder()
+
+
+def test_choose_folder_route_fills_the_path_and_refuses_other_sites(env, monkeypatch):
+    monkeypatch.setattr(projects, "choose_folder", lambda: "/Users/you/Documents/course")
+    with TestClient(app) as client:
+        assert client.post("/library/choose-folder").json() == {"path": "/Users/you/Documents/course"}
+        assert client.post("/library/choose-folder", headers={"origin": "https://evil.example"}).status_code == 403
+        page = client.get("/library").text
+        assert 'data-choose-folder="folder-path"' in page and 'class="btn primary">Add folder' in page
+
+    def broken():
+        raise RuntimeError("The folder chooser didn't open. Type the folder's path instead.")
+
+    monkeypatch.setattr(projects, "choose_folder", broken)
+    with TestClient(app) as client:
+        assert "Type the folder's path" in client.post("/library/choose-folder").json()["error"]

@@ -374,3 +374,6 @@ main.wide { max-width: 1720px; }
 .folder-tree details li { padding: 3px 0; }
 .proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .marker-notes { background: var(--bg); padding: 10px 12px; border-radius: 8px; overflow-wrap: anywhere; }
+.path-row { display: flex; gap: 6px; align-items: center; }
+.path-row input { flex: 1; min-width: 0; }
+.path-row .btn { flex: none; }

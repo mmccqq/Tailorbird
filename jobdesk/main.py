@@ -255,6 +255,15 @@ def lark_sync() -> Any:
     return go("/library", msg="Lark sync started.")
 
 
+@app.post("/library/choose-folder")
+def choose_folder() -> Any:
+    """Open the macOS folder chooser for the Add a source box (blocks until the user picks or cancels)."""
+    try:
+        return JSONResponse({"path": projects.choose_folder()})
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)})
+
+
 @app.post("/library/projects")
 async def add_project(request: Request) -> Any:
     data = await form(request)

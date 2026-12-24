@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +78,27 @@ def scan(folder: Path) -> dict[str, Any]:
 def deny_rules(links: list[str]) -> tuple[str, ...]:
     """Claude Code rules that block every link inside the folder, so a read can't leave the folder through one."""
     return tuple(f"{tool}(./{link}{tail})" for link in links for tool in ("Read", "Grep") for tail in ("", "/**"))
+
+
+def choose_folder(timeout: int = 300) -> str:
+    """Open the macOS folder chooser on this Mac. Returns the chosen path, or "" if the user cancelled.
+
+    A web page can't see a folder's full path, but the app runs on this Mac, so it can ask macOS.
+    """
+    script = ["activate", 'POSIX path of (choose folder with prompt "Choose a project or course folder")']
+    try:
+        proc = subprocess.run(["osascript", *[arg for line in script for arg in ("-e", line)]],
+                              capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as exc:
+        raise RuntimeError("The folder chooser needs macOS. Type the folder's path instead.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("The folder chooser was open too long and was closed. Try again, or type the path.") from exc
+    if proc.returncode != 0:
+        if "-128" in proc.stderr:  # the user clicked Cancel
+            return ""
+        raise RuntimeError(f"The folder chooser didn't open ({proc.stderr.strip()[-200:]}). Type the folder's path instead.")
+    path = proc.stdout.strip()
+    return path.rstrip("/") or path
 
 
 def folders() -> list[str]:

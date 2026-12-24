@@ -217,6 +217,15 @@ def test_rejects_other_hosts_and_cross_site_posts(env, client):
     assert client.post("/library/profile", headers={"origin": "http://127.0.0.1:8765"}, follow_redirects=False).status_code == 303
 
 
+def test_browser_checks_static_files_before_reusing_them(env, client):
+    # Without this, a normal refresh after an update can keep the old CSS and JS.
+    for path in ["/static/style.css", "/static/app.js"]:
+        first = client.get(path)
+        assert first.status_code == 200 and first.headers["cache-control"] == "no-cache", path
+        again = client.get(path, headers={"if-none-match": first.headers["etag"]})
+        assert again.status_code == 304 and again.headers["cache-control"] == "no-cache", path
+
+
 EXT = {"origin": "chrome-extension://abcdefghijklmnop"}
 
 

@@ -41,8 +41,18 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+class CheckedStaticFiles(StaticFiles):
+    """The browser asks before it reuses a saved copy, so a normal refresh gets the new CSS and JS after an
+    update. An unchanged file costs only a 304 answer."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 app = FastAPI(title="Tailorbird", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
+app.mount("/static", CheckedStaticFiles(directory=config.PACKAGE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=str(config.PACKAGE_DIR / "templates"))
 
 

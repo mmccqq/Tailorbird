@@ -315,7 +315,7 @@ def manual_steps(args: argparse.Namespace, old: str, backup: Path | None, code_c
         [
             "Start the app once:",
             f"  cd {q(str(args.dir))} && JOBDESK_PORT={args.port} JOBDESK_DATA_DIR={q(str(args.data_dir))} ./run.sh",
-            f"Its log is in {args.data_dir / 'server.log'}. Then refresh the Tailorbird tab with Cmd+Shift+R.",
+            f"Its log is in {args.data_dir / 'server.log'}. Then refresh the Tailorbird tab.",
         ]
     )
     lines = ['Manual steps (README, "Updating the app"):', ""]
@@ -494,7 +494,7 @@ def update(args: argparse.Namespace) -> int:
     say(f"Updated {head[:7]} -> {target[:7]}.")
     say(f"Backup: {backup}")
     say(f"App: PID {new_pid}, log in {args.data_dir / 'server.log'}")
-    say("Refresh your Tailorbird tab with Cmd+Shift+R.")
+    say("Refresh your Tailorbird tab.")
     return 0
 
 

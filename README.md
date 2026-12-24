@@ -88,7 +88,7 @@ What it does:
 2. **Stops the app,** but only the process on the port that runs `uvicorn jobdesk.main:app` from this folder.
 3. **Backs up the data folder** to `tailorbird-backups/` next to this folder, with SQLite's own backup, an integrity check and row counts. Backups are never deleted automatically.
 4. **Moves to the commit** (fast-forward only, never overwriting your local ignored files) and installs packages if `requirements.txt` changed.
-5. **Starts the app in the background** (log: `data/server.log`) without opening a new tab. Refresh your Tailorbird tab with **Cmd+Shift+R**: a normal refresh can keep the old CSS and JS.
+5. **Starts the app in the background** (log: `data/server.log`) without opening a new tab. Refresh your Tailorbird tab: the browser checks for new CSS and JS on every refresh.
 
 If it says **Refused**, nothing changed, and an app it had stopped is running again. If it says **the app may be down**, it prints the steps below with the real folder, port and commit. This includes Ctrl+C after the stop, and a second run on the same commit while the app doesn't answer. `--dir`, `--port`, `--data-dir` and `--backup-dir` point it at another copy, for example in the tests.
 
@@ -108,7 +108,7 @@ If it says **Refused**, nothing changed, and an app it had stopped is running ag
    mv data ../tailorbird-backups/<backup>/data-before-restore
    cp -Rp ../tailorbird-backups/<backup>/data data
    ```
-5. **Start:** `./run.sh` (it rebuilds `.venv` if needed), then refresh with Cmd+Shift+R.
+5. **Start:** `./run.sh` (it rebuilds `.venv` if needed), then refresh your Tailorbird tab.
 
 ## Tests
 

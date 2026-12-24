@@ -296,7 +296,7 @@ def test_update_moves_to_the_commit_backs_up_and_restarts(world, capsys):
     [backup] = world.backups_made()
     assert notes(backup / "data" / "jobdesk.db") == notes(world.data / "jobdesk.db")
     assert f"new commit: {v2}" in (backup / "info.txt").read_text()
-    assert out.strip().splitlines()[-1] == "Refresh your Tailorbird tab with Cmd+Shift+R."
+    assert out.strip().splitlines()[-1] == "Refresh your Tailorbird tab."
 
 
 def test_only_the_given_commit_is_installed(world):

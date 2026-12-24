@@ -37,9 +37,9 @@ FLOWS: list[dict[str, Any]] = [
                ("d", "f"), ("e", "f"), ("f", "g")],
      "prompts": {"d": [("connection_test", "")]}},
     {"id": "library", "tab": "Library", "title": "Build and keep the library",
-     "caption": "The AI drafts, you confirm. A later re-read only proposes changes, and anything you accept must be confirmed again.",
+     "caption": "The AI drafts, you confirm. A course folder gives one entry per ticked project, plus one for the course. A later re-read only proposes changes, and anything you accept must be confirmed again.",
      "nodes": {
-         "a": (0, "you", "Add sources: resume,|wiki, folders, notes"),
+         "a": (0, "you", "Add sources: resume, wiki,|folders, courses, notes"),
          "b": (1, "ai", "Organize each source into|entries and achievements"),
          "c": (2, "you", "Fix and confirm entries|and each achievement", "gate"),
          "p": (3, "ai", "Write your profile summary|from confirmed entries", "opt"),

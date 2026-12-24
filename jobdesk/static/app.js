@@ -144,8 +144,29 @@
     window.addEventListener("hashchange", fromHash);
   }
 
+  // Course setup: keep the "N projects ticked · N+1 AI reads" lines in step with the ticks.
+  function courseSetup() {
+    const form = document.querySelector("form[data-course-setup]");
+    if (!form) return;
+    const update = () => {
+      const n = form.querySelectorAll('input[name="projects"]:checked').length;
+      const text = `${n} project${n === 1 ? "" : "s"} ticked · ${n + 1} AI read${n ? "s" : ""}`;
+      form.querySelectorAll("[data-count]").forEach((el) => { el.textContent = text; });
+    };
+    form.addEventListener("change", update);
+    update();
+  }
+
+  // Buttons that delete something ask first, with what will be lost.
+  function confirms() {
+    document.querySelectorAll("[data-confirm]").forEach((el) =>
+      el.addEventListener("click", (ev) => { if (!confirm(el.dataset.confirm)) ev.preventDefault(); }));
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     rows();
+    courseSetup();
+    confirms();
     expanders();
     guide();
     openTarget();

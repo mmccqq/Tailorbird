@@ -14,6 +14,8 @@ from ..ai import prompts, schemas
 
 ENTRY_TYPES = ["work", "project", "course", "education", "other"]
 KIND_LABELS = {"lark": "Lark Wiki", "project": "Project folder", "resume": "Base resume", "manual": "Pasted notes"}
+MARKER = "tailorbird.md"  # an optional notes file in a project folder
+MAX_MARKER_CHARS = 4000
 
 
 def content_hash(text: str) -> str:
@@ -40,7 +42,8 @@ def _doc_details(d: dict[str, Any]) -> dict[str, Any]:
     ) or {}
     d["entry_count"] = c.get("n", 0) or 0
     d["confirmed_count"] = c.get("confirmed", 0) or 0
-    d["kind_label"] = KIND_LABELS.get(d["kind"], d["kind"])
+    d["setup_data"] = setup_of(d)
+    d["kind_label"] = "Course folder" if d["setup_data"] else KIND_LABELS.get(d["kind"], d["kind"])
     d["files_read_list"] = db.loads(d["files_read"], [])
     d["files_skipped_list"] = db.loads(d["files_skipped"], [])
     d["active_task"] = (tasks.active_for("source_doc", d["id"]) or [None])[-1]
@@ -51,6 +54,24 @@ def _doc_details(d: dict[str, Any]) -> dict[str, Any]:
 
 def get_doc(doc_id: int) -> dict[str, Any] | None:
     return db.one("SELECT * FROM source_docs WHERE id = ?", (doc_id,))
+
+
+def setup_of(doc: dict[str, Any]) -> dict[str, Any]:
+    """A course folder's setup (name, school, term, projects), or {} for any other source."""
+    return db.loads(doc.get("setup") or "", {})
+
+
+def marker_notes(doc: dict[str, Any], folder: str) -> str:
+    """The tailorbird.md notes in a folder source, as written, for the review card. Someone else may have written them."""
+    if doc.get("kind") != "project":
+        return ""
+    path = Path(doc["ref"]) / folder / MARKER
+    try:
+        if path.is_file() and not path.is_symlink():
+            return path.read_text(encoding="utf-8", errors="replace")[:MAX_MARKER_CHARS].strip()
+    except OSError:
+        pass
+    return ""
 
 
 def upsert_doc(kind: str, ref: str, title: str, raw_text: str, url: str = "", h: str | None = None) -> tuple[int, bool]:
@@ -77,8 +98,12 @@ def queue_processing(doc_id: int) -> int:
     doc = get_doc(doc_id)
     if doc is None:
         raise ValueError("Source not found")
-    kind = "read_project" if doc["kind"] == "project" else "structure_doc"
-    verb = "Read project" if doc["kind"] == "project" else "Organize"
+    if setup_of(doc):
+        kind, verb = "read_course", "Read course"
+    elif doc["kind"] == "project":
+        kind, verb = "read_project", "Read project"
+    else:
+        kind, verb = "structure_doc", "Organize"
     db.execute("UPDATE source_docs SET status = 'processing', error = '' WHERE id = ?", (doc_id,))
     return tasks.enqueue(kind, f"{verb}: {doc['title']}", "source_doc", doc_id)
 
@@ -154,6 +179,7 @@ def _achievement(item: dict) -> dict:
 
 
 def _store_entry(conn, doc_id, item, entry_id=None):
+    """Save an entry. A new one keeps the folder it was read from; an update never changes it."""
     values = _values(item)
     args = [db.dumps(value) if key in LIST_FIELDS else value for key, value in values.items()]
     if entry_id:
@@ -163,12 +189,17 @@ def _store_entry(conn, doc_id, item, entry_id=None):
     else:
         fields = ", ".join(ENTRY_FIELDS)
         marks = ", ".join("?" for _ in ENTRY_FIELDS)
-        conn.execute(f"INSERT INTO library_entries(source_doc_id, {fields}, created_at, updated_at) "
-                     f"VALUES (?, {marks}, ?, ?)", (doc_id, *args, db.now(), db.now()))
+        conn.execute(f"INSERT INTO library_entries(source_doc_id, folder, {fields}, created_at, updated_at) "
+                     f"VALUES (?, ?, {marks}, ?, ?)", (doc_id, str(item.get("folder", "")), *args, db.now(), db.now()))
 
 
-def replace_entries(doc_id: int, entries: list[dict[str, Any]]) -> None:
-    """Import once. Later reads propose changes without rewriting human decisions."""
+def replace_entries(doc_id: int, entries: list[dict[str, Any]], by_folder: bool = False) -> None:
+    """Import once. Later reads propose changes without rewriting human decisions.
+
+    by_folder (folder sources): an entry matches only an old one of the same type read from the same
+    subfolder. Documents match on title, type and organization. A doubtful match becomes a new entry,
+    and the old one a "missing" proposal the user keeps or removes; it is never merged into the wrong entry.
+    """
     with db.tx() as conn:
         conn.execute("DELETE FROM import_proposals WHERE doc_id=?", (doc_id,))
         old = [dict(r) for r in conn.execute("SELECT * FROM library_entries WHERE source_doc_id=?", (doc_id,))]
@@ -176,13 +207,17 @@ def replace_entries(doc_id: int, entries: list[dict[str, Any]]) -> None:
         for item in entries:
             incoming = _values(item)
             incoming["achievements"] = [_achievement(a) for a in incoming["achievements"]]
+            folder = str(item.get("folder", ""))
             if not old:
-                _store_entry(conn, doc_id, incoming)
+                _store_entry(conn, doc_id, {**incoming, "folder": folder})
                 continue
-            matches = [e for e in available if all(e[k].casefold() == incoming[k].casefold()
-                                                   for k in ("title", "type", "organization"))]
-            if len(old) == len(entries) == 1:
-                matches = old
+            if by_folder:
+                matches = [e for e in available if e["type"] == incoming["type"] and e["folder"] == folder]
+            else:
+                matches = [e for e in available if all(e[k].casefold() == incoming[k].casefold()
+                                                       for k in ("title", "type", "organization"))]
+                if len(old) == len(entries) == 1 and old[0]["type"] == incoming["type"]:
+                    matches = old
             target = matches[0] if len(matches) == 1 else None
             if target:
                 available.remove(target)
@@ -202,20 +237,30 @@ def replace_entries(doc_id: int, entries: list[dict[str, Any]]) -> None:
                 if previous == incoming:
                     continue
             conn.execute("INSERT INTO import_proposals(doc_id, entry_id, proposed) VALUES (?,?,?)",
-                         (doc_id, target["id"] if target else None, db.dumps(incoming)))
+                         (doc_id, target["id"] if target else None, db.dumps({**incoming, "folder": folder})))
         for missing in available:
             conn.execute("INSERT INTO import_proposals(doc_id, entry_id, proposed) VALUES (?,?,?)",
                          (doc_id, missing["id"], "{}"))
 
 
 def proposals(doc_id):
+    doc = get_doc(doc_id) or {}
     rows = db.query("SELECT * FROM import_proposals WHERE doc_id=?", (doc_id,))
     for row in rows:
-        old = _values(get_entry(row["entry_id"]) or {})
+        current = get_entry(row["entry_id"]) if row["entry_id"] else None
+        old = _values(current or {})
         new = db.loads(row["proposed"], {})
         row["title"] = old["title"] or new.get("title")
-        row["changes"] = [(key, old[key], new[key]) for key in new if old[key] != new[key]]
+        row["changes"] = [(key, old[key], new[key]) for key in ENTRY_FIELDS if key in new and old[key] != new[key]]
         row["missing"] = not new
+        row["new"] = bool(new) and not row["entry_id"]
+        row["entry"] = new
+        row["folder"] = new.get("folder", "")
+        row["marker"] = marker_notes(doc, row["folder"]) if row["new"] else ""
+        if current:
+            achieved = current["achievements_list"]
+            row["old"] = {"type": current["type"], "achievements": len(achieved),
+                          "confirmed": sum(1 for a in achieved if a.get("confirmed")), "entry_confirmed": current["confirmed"]}
     return rows
 
 
@@ -232,6 +277,9 @@ def resolve(proposal_id, data):
             return
         incoming = db.loads(row["proposed"], {})
         action = data.get("action")
+        if not incoming and action == "remove" and row["entry_id"]:
+            # The page asked first. Only an entry missing from the latest read can be removed here.
+            conn.execute("DELETE FROM library_entries WHERE id=? AND source_doc_id=?", (row["entry_id"], row["doc_id"]))
         if incoming and action in ("accept", "merge"):
             if action == "merge" and not any(key in data for key in ENTRY_FIELDS):
                 return

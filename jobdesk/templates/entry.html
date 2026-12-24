@@ -37,9 +37,16 @@
   {% set links = [] %}
   {% for field in ['repository', 'demo', 'documentation'] if entry.links_data.get(field) %}{% set _ = links.append((field, entry.links_data[field])) %}{% endfor %}
   {% if entry.summary %}<p class="lead">{{ entry.summary }}</p>{% endif %}
-  {% if entry.what_i_did %}<h3>What I did</h3><p class="pre">{{ entry.what_i_did }}</p>{% endif %}
+  {% set course = entry.type == 'course' %}
+  {% if entry.what_i_did %}<h3>{{ 'Coursework' if course else 'What I did' }}</h3><p class="pre">{{ entry.what_i_did }}</p>{% endif %}
   {% if entry.results_list %}<h3>Results</h3><ul>{% for r in entry.results_list %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
-  {% if entry.skills_list %}<h3>Skills and tools</h3><ul class="chips">{% for s in entry.skills_list %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+  {% if entry.skills_list %}<h3>{{ 'Topics studied' if course else 'Skills and tools' }}</h3><ul class="chips">{% for s in entry.skills_list %}<li>{{ s }}</li>{% endfor %}</ul>
+    {% if course %}<p class="muted small">On a resume, these appear only in “Relevant coursework”. A topic goes in your Skills section only when a confirmed achievement of this course, such as a lab, shows hands-on use.</p>{% endif %}
+  {% endif %}
+  {% if course %}
+    <h3>On a resume</h3>
+    <p>Relevant coursework: <strong>{{ entry.title }}</strong>. It appears when you confirm this course and tick it in an application's resume format.</p>
+  {% endif %}
   {% if links %}
     <h3>Links</h3>
     <ul>{% for field, url in links %}<li>{{ field|capitalize }}: <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></li>{% endfor %}</ul>
@@ -53,7 +60,11 @@
   {% if not (entry.summary or entry.what_i_did or entry.results_list or entry.skills_list or links or entry.gaps_list) %}
     <p class="muted">No details yet. Use Edit to add them.</p>
   {% endif %}
-  <p class="muted small">From <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a>. The AI uses exactly what's saved here; re-reads appear as proposed changes.</p>
+  {% if related %}
+    <p>{% if course %}Projects from this course:{% else %}Part of the course{% endif %}
+      {% for r in related %}<a href="/library/entries/{{ r.id }}">{{ r.title or '(untitled)' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  <p class="muted small">From <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a>{% if entry.folder %}, folder <code>{{ entry.folder }}/</code>{% endif %}. The AI uses exactly what's saved here; re-reads appear as proposed changes.</p>
 </section>
 
 {% include "achievements.html" %}
@@ -75,9 +86,9 @@
     <label>Location <input name="location" value="{{ entry.location }}"></label>
     <label>Dates <input name="dates" value="{{ entry.dates }}"></label>
     <label class="wide">Summary <textarea name="summary" rows="2">{{ entry.summary }}</textarea></label>
-    <label class="wide">What I did <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
+    <label class="wide">{{ 'Coursework' if entry.type == 'course' else 'What I did' }} <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
     <label class="wide">Results (one per line) <textarea name="results" rows="4">{{ entry.results_list|join('\n') }}</textarea></label>
-    <label class="wide">Skills and tools (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
+    <label class="wide">{{ 'Topics studied' if entry.type == 'course' else 'Skills and tools' }} (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
     {% if entry.type == 'project' %}
       {% for field in ['repository','demo','documentation'] %}<label>{{ field|capitalize }} URL <input type="url" name="{{ field }}" value="{{ entry.links_data.get(field,'') }}"></label>{% endfor %}
       <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if entry.links_data.public }}> These links are public and approved for export</label>

@@ -1,4 +1,4 @@
-{% if d.kind == 'project' %}
+{% if d.kind == 'project' and not d.setup_data %}
 <details><summary>Development conversation</summary>
   <form class="stack" method="post" action="/library/docs/{{ d.id }}/excerpt">
     <label>Selected excerpt <textarea rows="4" name="excerpt" placeholder="Paste only the redacted discussion you want to share with Claude.">{{ d.excerpt }}</textarea></label>
@@ -7,13 +7,71 @@
   </form>
 </details>
 {% endif %}
+{% if d.proposals %}
+<h2>Changes to review <span class="muted">· {{ d.proposals|length }}</span></h2>
+<p class="muted small">From the latest read. Nothing in your library changes until you choose. New entries start unconfirmed.</p>
+{% endif %}
 {% for proposal in d.proposals %}
-<details class="callout warn" open>
-  <summary>Review import · {{ proposal.title }} {{ '· New' if not proposal.entry_id }}</summary>
+{% if proposal.missing %}
+<section class="card proposal" id="proposal-{{ proposal.id }}">
+  <div class="proposal-head">
+    <span class="tag">Previous entry</span>
+    <a href="/library/entries/{{ proposal.entry_id }}"><strong>{{ proposal.title or '(untitled)' }}</strong></a>
+    {% if proposal.old %}<span class="tag">{{ proposal.old.type }}</span>{% endif %}
+  </div>
+  {% if proposal.old %}
+    <p class="muted small">{{ proposal.old.achievements }} achievement{{ '' if proposal.old.achievements == 1 else 's' }} · {{ proposal.old.confirmed }} confirmed{{ ' · the entry is confirmed' if proposal.old.entry_confirmed }}</p>
+  {% endif %}
+  <p>This entry wasn't in the latest read, so it may overlap with the new entries. It stays as it is, and resumes can still use it, until you choose.</p>
+  <form method="post" action="/library/proposals/{{ proposal.id }}" class="actions">
+    <a class="btn small" href="/library/entries/{{ proposal.entry_id }}">Review old entry</a>
+    <button name="action" value="keep" class="btn small">Keep</button>
+    {% set lost = proposal.old.achievements if proposal.old else 0 %}
+    <button name="action" value="remove" class="btn small danger"
+            data-confirm="Remove “{{ proposal.title }}” and its {{ lost }} achievement{{ '' if lost == 1 else 's' }} ({{ proposal.old.confirmed if proposal.old else 0 }} confirmed)? This can't be undone.">Remove…</button>
+  </form>
+</section>
+{% elif proposal.new %}
+{% set e = proposal.entry %}
+{% set course = e.type == 'course' %}
+<section class="card proposal" id="proposal-{{ proposal.id }}">
+  <div class="proposal-head">
+    <span class="tag">New entry</span>
+    <strong>{{ e.title or '(untitled)' }}</strong> <span class="tag">{{ e.type }}</span>
+    {% if proposal.folder %}<span class="muted small">from {{ proposal.folder }}/</span>{% endif %}
+  </div>
+  {% if e.summary %}<p class="small">{{ e.summary }}</p>{% endif %}
+  <details>
+    <summary class="small">Show details</summary>
+    <h4>{{ 'Coursework' if course else 'What the AI says you did' }}</h4>
+    <p class="pre">{{ e.what_i_did or '—' }}</p>
+    <h4>Results and achievements, with their files</h4>
+    {% if e.results or e.achievements %}
+      <ul>
+        {% for r in e.results %}<li>{{ r }}</li>{% endfor %}
+        {% for a in e.achievements %}<li>{{ a.action or a.result }}{% if a.action and a.result %}: {{ a.result }}{% endif %}
+          <span class="muted small">({{ a.source or 'no file given' }}{% if a.ownership %}, {{ a.ownership }}{% endif %})</span></li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">None found.</p>{% endif %}
+    <h4>{{ 'Topics studied' if course else 'Skills and tools' }}</h4>
+    {% if e.skills %}<ul class="chips">{% for s in e.skills %}<li>{{ s }}</li>{% endfor %}</ul>{% else %}<p class="muted">None found.</p>{% endif %}
+    {% if course %}<p class="muted small">Topics you studied. They appear on a resume only in “Relevant coursework”.</p>{% endif %}
+    {% if e.gaps %}<h4>Missing</h4><ul class="gaps">{% for g in e.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
+    {% if proposal.marker %}
+      <h4>Notes from tailorbird.md · as written, not confirmed</h4>
+      <p class="muted small">Anyone could have written this file. The AI checked its notes against the other files.</p>
+      <pre class="pre small marker-notes">{{ proposal.marker }}</pre>
+    {% endif %}
+  </details>
+  <form method="post" action="/library/proposals/{{ proposal.id }}" class="actions">
+    <button name="action" value="accept" class="btn small primary">Add</button>
+    <button name="action" value="reject" class="btn small">Skip</button>
+  </form>
+</section>
+{% else %}
+<details class="callout warn" open id="proposal-{{ proposal.id }}">
+  <summary>Review changes · {{ proposal.title }}</summary>
   <form method="post" action="/library/proposals/{{ proposal.id }}">
-    {% if proposal.missing %}
-    <p>This entry was absent from the latest import. The current entry is preserved. Check it before reuse.</p>
-    {% else %}
     <p>Choose fields to merge. Accepting changes requires confirmation again. New achievements are added alongside your saved ones.</p>
     <div class="table-wrap"><table><thead><tr><th>Field</th><th>Saved</th><th>Incoming</th></tr></thead><tbody>
     {% for field, before, after in proposal.changes %}
@@ -24,9 +82,9 @@
     {% endfor %}
     </tbody></table></div>
     <button name="action" value="accept" class="btn small">Accept all</button>
-    {% if proposal.entry_id %}<button name="action" value="merge" class="btn small">Merge selected</button>{% endif %}
-    {% endif %}
+    <button name="action" value="merge" class="btn small">Merge selected</button>
     <button name="action" value="reject" class="btn small ghost">Keep saved version</button>
   </form>
 </details>
+{% endif %}
 {% endfor %}

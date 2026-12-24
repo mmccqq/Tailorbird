@@ -207,8 +207,10 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 # Existing installations keep their rows; these columns are added when missing.
 ADDITIONS = {
-    "library_entries": {"achievements": "[]", "links": "{}"},
-    "source_docs": {"excerpt": ""},
+    # folder: the subfolder an entry was read from, relative to its source folder ("" for the folder itself).
+    "library_entries": {"achievements": "[]", "links": "{}", "folder": ""},
+    # setup: a course folder's setup as JSON ("" for a plain project folder or a document).
+    "source_docs": {"excerpt": "", "setup": ""},
     "jobs": {"requirements": "null", "requirement_warnings": "[]"},
     "versions": {"publication": "published"},
     "applications": {"preferences": "{}"},

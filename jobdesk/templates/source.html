@@ -18,6 +18,11 @@
     {% if d.entry_count and d.confirmed_count < d.entry_count %}
       <form method="post" action="/library/docs/{{ d.id }}/confirm"><button class="btn small primary">Confirm all</button></form>
     {% endif %}
+    {% if d.kind == 'project' %}
+      {% if not d.setup_data %}<a class="btn small" href="/library/docs/{{ d.id }}/setup">Set up as a course</a>
+      {% elif d.active_task %}<button class="btn small" disabled aria-describedby="setup-busy">Change setup</button>
+      {% else %}<a class="btn small" href="/library/docs/{{ d.id }}/setup">Change setup</a>{% endif %}
+    {% endif %}
     <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn small">Re-read</button></form>
     {% if d.kind != 'resume' %}
       <form method="post" action="/library/docs/{{ d.id }}/delete" onsubmit="return confirm('Remove this source and its entries from the library? Your files are not touched.')"><button class="btn small ghost">Remove</button></form>
@@ -25,6 +30,22 @@
   </div>
 </div>
 <p>{{ source_state(d) }}</p>
+{% if d.setup_data %}
+<section class="card cols course-card">
+  <div>
+    <h4>Course</h4>
+    <strong>{{ d.setup_data.name }}</strong>
+    {% set where = [d.setup_data.school, d.setup_data.term]|select|list %}
+    {% if where %}<div class="muted small">{{ where|join(' · ') }}</div>{% endif %}
+  </div>
+  <div>
+    <h4>Projects, each read on its own</h4>
+    {% for p in d.setup_data.projects %}<code>{{ p }}/</code>{{ ' ' if not loop.last }}{% else %}<span class="muted">None ticked. The course gets one entry.</span>{% endfor %}
+    <div class="muted small">The course entry is read from the documents outside these folders, never their code.</div>
+    {% if d.active_task %}<div class="muted small" id="setup-busy">You can change the setup when the read has finished.</div>{% endif %}
+  </div>
+</section>
+{% endif %}
 
 {{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}
 {% if d.status == 'error' and not d.active_task %}<div class="callout bad">{{ d.error }}</div>{% endif %}

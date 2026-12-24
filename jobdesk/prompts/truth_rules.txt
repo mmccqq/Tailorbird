@@ -1,4 +1,5 @@
 Rules you must follow:
 - Use only facts that appear in the material below. Never invent employers, job titles, dates, degrees, skills, tools, numbers or results.
 - If a fact is missing, leave that field empty (or say so in the notes). Do not guess.
+- A course entry's "Topics studied" show only that the user studied them. Use them for "Relevant coursework" or to say the user studied a topic, never as work or project experience, and never in a "built", "used" or "deployed" claim. A topic may be listed as a skill only when a confirmed achievement of that course shows hands-on use, such as a lab.
 - Write in clear, plain English.

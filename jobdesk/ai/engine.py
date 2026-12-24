@@ -65,6 +65,7 @@ class Engine(Protocol):
         tools: tuple[str, ...] = (),
         cwd: Path | None = None,
         block_secrets: bool = False,
+        deny: tuple[str, ...] = (),
         timeout: int = 900,
     ) -> AIResult: ...
 
@@ -139,7 +140,8 @@ class ClaudeCodeEngine:
         self.model = model
         self.effort = effort
 
-    def build_command(self, schema: dict[str, Any], tools: tuple[str, ...], block_secrets: bool) -> list[str]:
+    def build_command(self, schema: dict[str, Any], tools: tuple[str, ...], block_secrets: bool,
+                      deny: tuple[str, ...] = ()) -> list[str]:
         cmd = [
             self.claude_path,
             "-p",
@@ -158,8 +160,9 @@ class ClaudeCodeEngine:
             "--tools",
             ",".join(tools),
         ]
-        if block_secrets:
-            cmd += ["--disallowedTools", ",".join(SECRET_RULES)]
+        rules = [*(SECRET_RULES if block_secrets else []), *deny]
+        if rules:
+            cmd += ["--disallowedTools", ",".join(rules)]
         return cmd
 
     def run(
@@ -171,9 +174,10 @@ class ClaudeCodeEngine:
         tools: tuple[str, ...] = (),
         cwd: Path | None = None,
         block_secrets: bool = False,
+        deny: tuple[str, ...] = (),
         timeout: int = 900,
     ) -> AIResult:
-        cmd = self.build_command(schema, tools, block_secrets)
+        cmd = self.build_command(schema, tools, block_secrets, deny)
         started = time.monotonic()
         try:
             proc = subprocess.run(

@@ -361,3 +361,15 @@ main.wide { max-width: 1720px; }
   .guide-layout { grid-template-columns: 1fr; }
   .guide-list { position: static; max-height: none; overflow: visible; }
 }
+
+/* Course folders */
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.kind-choice { border: 0; padding: 0; margin: 0; }
+.kind-choice legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.kind-choice label.check { align-items: flex-start; }
+.folder-tree, .folder-tree ul { list-style: none; padding: 0; margin: 0; }
+.folder-tree > li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.folder-tree details { margin: 4px 0 0 26px; }
+.folder-tree details li { padding: 3px 0; }
+.proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.marker-notes { background: var(--bg); padding: 10px 12px; border-radius: 8px; overflow-wrap: anywhere; }

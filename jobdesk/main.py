@@ -19,7 +19,8 @@ from fastapi.templating import Jinja2Templates
 from . import config, db, tasks, workflows
 from .ai import engine as ai_engine
 from .ai import prompts
-from .services import ai_check, applications, documents, interview, jobs, lark, library, projects, resume_doc, reviews, versions
+from .services import (ai_check, applications, courses, documents, interview, jobs, lark, library, projects, resume_doc,
+                       reviews, versions)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -257,11 +258,93 @@ def lark_sync() -> Any:
 @app.post("/library/projects")
 async def add_project(request: Request) -> Any:
     data = await form(request)
+    if data.get("kind") == "course":  # no AI read until the course setup is saved
+        return go("/library/course-setup?path=" + quote(data.get("path", "").strip()))
     try:
         projects.add_folder(data.get("path", ""))
     except ValueError as exc:
         return go("/library", err=str(exc))
     return go("/library", msg="Project folder added. The AI is reading it now.")
+
+
+def _setup_page(request: Request, folder: Path, doc: dict[str, Any] | None, values: dict[str, str] | None = None,
+                ticked: list[str] | None = None, err: str = "") -> Any:
+    tree = courses.subfolders(folder)
+    setup = library.setup_of(doc) if doc else {}
+    if values is None:
+        values = {"name": setup.get("name") or folder.name, "school": setup.get("school") or courses.last_school(),
+                  "term": setup.get("term", "")}
+    if ticked is None:  # a saved setup, or else the folders that hold a tailorbird.md
+        ticked = setup.get("projects") if setup else [
+            row["path"] for top in tree for row in [top, *top["children"]] if row["marker"]]
+    return page(request, "course_setup.html", nav="library", folder=folder, doc=doc, values=values,
+                ticked=set(ticked), tree=tree, busy=bool(doc and tasks.active_for("source_doc", doc["id"])),
+                err=err)
+
+
+async def _save_course(request: Request, folder: Path, doc: dict[str, Any] | None) -> Any:
+    raw = await request.form()
+    data = {k: str(v) for k, v in raw.items()}
+    ticked = [str(t) for t in raw.getlist("projects")]
+    try:
+        setup = courses.parse_setup(folder, data, ticked)
+        if doc is None:
+            doc = library.get_doc(projects.add_folder(str(folder), read=False))
+        courses.save_setup(doc["id"], setup)
+    except ValueError as exc:
+        return _setup_page(request, folder, doc, data, ticked, str(exc))
+    count = len(setup["projects"])
+    reads = f"{count} project{'' if count == 1 else 's'}, then the course" if count else "the course"
+    return go(f"/library/docs/{doc['id']}", msg=f"Course saved. The AI is reading {reads}. "
+              "The new entries will wait here for your review.")
+
+
+def _course_folder(path: str) -> Path | None:
+    folder = Path(path.strip()).expanduser()
+    return folder.resolve() if path.strip() and folder.is_dir() else None
+
+
+@app.get("/library/course-setup")
+def new_course_page(request: Request, path: str = "") -> Any:
+    folder = _course_folder(path)
+    if folder is None:
+        return go("/library#add", err=f"Folder not found: {path}. Check the path and try again.")
+    known = db.one("SELECT id FROM source_docs WHERE ref = ?", (str(folder),))
+    if known:
+        return go(f"/library/docs/{known['id']}/setup")
+    return _setup_page(request, folder, None)
+
+
+@app.post("/library/course-setup")
+async def new_course(request: Request) -> Any:
+    path = str((await request.form()).get("path", ""))
+    folder = _course_folder(path)
+    if folder is None:
+        return go("/library#add", err=f"Folder not found: {path}. Check the path and try again.")
+    known = db.one("SELECT * FROM source_docs WHERE ref = ?", (str(folder),))
+    return await _save_course(request, folder, known)
+
+
+@app.get("/library/docs/{doc_id}/setup")
+def course_setup_page(request: Request, doc_id: int) -> Any:
+    doc = library.get_doc(doc_id)
+    if doc is None or doc["kind"] != "project":
+        raise HTTPException(404)
+    folder = _course_folder(doc["ref"])
+    if folder is None:
+        return go(f"/library/docs/{doc_id}", err=f"Folder not found: {doc['ref']}. Was it moved or renamed?")
+    return _setup_page(request, folder, doc)
+
+
+@app.post("/library/docs/{doc_id}/setup")
+async def save_course_setup(request: Request, doc_id: int) -> Any:
+    doc = library.get_doc(doc_id)
+    if doc is None or doc["kind"] != "project":
+        raise HTTPException(404)
+    folder = _course_folder(doc["ref"])
+    if folder is None:
+        return go(f"/library/docs/{doc_id}", err=f"Folder not found: {doc['ref']}. Was it moved or renamed?")
+    return await _save_course(request, folder, doc)
 
 
 @app.post("/library/manual")
@@ -313,6 +396,10 @@ def entry_page(request: Request, entry_id: int) -> Any:
         raise HTTPException(404)
     order = [e["id"] for e in library.list_entries()]  # same order as the list page
     at = order.index(entry_id)
+    related = []  # in a course folder: a project links to its course, the course to its projects
+    if library.setup_of(library.get_doc(entry["source_doc_id"]) or {}):
+        related = [e for e in library.list_entries(entry["source_doc_id"])
+                   if e["id"] != entry_id and (e["type"] == "course") != (entry["type"] == "course")]
     return page(
         request,
         "entry.html",
@@ -324,6 +411,7 @@ def entry_page(request: Request, entry_id: int) -> Any:
         next_id=order[at + 1] if at + 1 < len(order) else None,
         position=(at + 1, len(order)),
         pending=any(p["entry_id"] == entry_id for p in library.proposals(entry["source_doc_id"])),
+        related=related,
     )
 
 
@@ -876,9 +964,11 @@ async def personal_note(request: Request):
 @app.post("/library/proposals/{ident}")
 async def resolve_proposal(ident: int, request: Request):
     doc_id = library.proposal_doc(ident)
-    library.resolve(ident, await form(request))
+    data = await form(request)
+    library.resolve(ident, data)
+    messages = {"remove": "Entry removed.", "keep": "Entry kept as it is.", "reject": "Skipped. Nothing changed."}
     return go(f"/library/docs/{doc_id}" if doc_id else "/library",
-              msg="Import reviewed. Confirm any changed entries before use.")
+              msg=messages.get(data.get("action", ""), "Import reviewed. Confirm any changed entries before use."))
 
 
 @app.post("/library/entries/{entry_id}/evidence")

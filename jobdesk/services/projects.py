@@ -31,19 +31,31 @@ MAX_LISTED = 300
 
 
 def scan(folder: Path) -> dict[str, Any]:
-    """List the files the AI may read and the ones it must skip, plus a fingerprint for change detection."""
+    """List the files the AI may read and the ones it must skip, plus a fingerprint for change detection.
+
+    Symbolic links are listed apart: they may point outside the folder, so a read gets a deny rule for each.
+    """
     readable: list[str] = []
     skipped: list[str] = []
+    links: list[str] = []
     digest = hashlib.sha256()
     for root, dirs, files in os.walk(folder):
         rel_root = Path(root).relative_to(folder)
         for d in sorted(dirs):
-            if d in SKIP_DIRS:
-                skipped.append(f"{rel_root / d}/ (dependencies or build output)")
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+            rel = str(rel_root / d) if str(rel_root) != "." else d
+            if (Path(root) / d).is_symlink():
+                links.append(rel)
+                skipped.append(f"{rel}/ (link)")
+            elif d in SKIP_DIRS:
+                skipped.append(f"{rel}/ (dependencies or build output)")
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(root) / d).is_symlink())
         for name in sorted(files):
             rel = str(rel_root / name) if str(rel_root) != "." else name
             path = Path(root) / name
+            if path.is_symlink():
+                links.append(rel)
+                skipped.append(f"{rel} (link)")
+                continue
             if any(fnmatch.fnmatch(name.lower(), pat) for pat in SECRET_PATTERNS):
                 skipped.append(f"{rel} (secret)")
                 continue
@@ -59,14 +71,20 @@ def scan(folder: Path) -> dict[str, Any]:
                 continue
             readable.append(rel)
             digest.update(f"{rel}:{stat.st_size}:{int(stat.st_mtime)}\n".encode())
-    return {"readable": readable, "skipped": skipped, "fingerprint": digest.hexdigest()}
+    return {"readable": readable, "skipped": skipped, "links": links, "fingerprint": digest.hexdigest()}
+
+
+def deny_rules(links: list[str]) -> tuple[str, ...]:
+    """Claude Code rules that block every link inside the folder, so a read can't leave the folder through one."""
+    return tuple(f"{tool}(./{link}{tail})" for link in links for tool in ("Read", "Grep") for tail in ("", "/**"))
 
 
 def folders() -> list[str]:
     return db.loads(db.get_setting("project_folders"), [])
 
 
-def add_folder(path_text: str) -> int:
+def add_folder(path_text: str, read: bool = True) -> int:
+    """Add a folder source. read=False adds it without an AI read (a course is read once its setup is saved)."""
     folder = Path(path_text.strip()).expanduser()
     if not folder.is_dir():
         raise ValueError(f"Folder not found: {folder}")
@@ -75,7 +93,7 @@ def add_folder(path_text: str) -> int:
     if str(folder) not in current:
         current.append(str(folder))
         db.set_setting("project_folders", db.dumps(current))
-    return refresh(folder, force=True)
+    return refresh(folder, force=True, read=read)
 
 
 def remove_folder(doc_id: int) -> None:
@@ -85,7 +103,7 @@ def remove_folder(doc_id: int) -> None:
     library.delete_doc(doc_id)
 
 
-def refresh(folder: Path, force: bool = False) -> int:
+def refresh(folder: Path, force: bool = False, read: bool = True) -> int:
     """Scan a folder; queue an AI read if its files changed since the last read."""
     info = scan(folder)
     doc_id, changed = library.upsert_doc(
@@ -95,7 +113,7 @@ def refresh(folder: Path, force: bool = False) -> int:
         "UPDATE source_docs SET files_skipped = ? WHERE id = ?",
         (db.dumps(info["skipped"][:MAX_LISTED]), doc_id),
     )
-    if changed or force:
+    if read and (changed or force):
         library.queue_processing(doc_id)
     return doc_id
 
@@ -114,6 +132,26 @@ def check_all() -> int:
     return queued
 
 
+def read_folder(task: dict[str, Any], folder: Path, excerpt: str = "", progress: str = "") -> tuple[dict, list[str], dict]:
+    """One read-only AI read of a project folder. Returns its entry, the files it read, and the scan."""
+    info = scan(folder)
+    tasks.set_progress(task["id"], f"{progress}Reading {len(info['readable'])} files…")
+    data = tasks.ai_call(
+        task,
+        prompts.read_project(folder.name, excerpt),
+        schemas.PROJECT,
+        call_kind="read_project",
+        tools=("Read", "Glob", "Grep"),
+        cwd=folder,
+        block_secrets=True,
+        deny=deny_rules(info["links"]),
+        timeout=1200,
+    )
+    entry = data.get("entry") or {}
+    entry["type"] = "project"
+    return entry, data.get("files_consulted", []), info
+
+
 @tasks.register("read_project", on_failure=library._doc_failed)
 def _read_project(task: dict[str, Any]) -> None:
     doc = library.get_doc(task["ref_id"])
@@ -122,27 +160,15 @@ def _read_project(task: dict[str, Any]) -> None:
     folder = Path(doc["ref"])
     if not folder.is_dir():
         raise ValueError(f"Folder not found: {folder}")
-    info = scan(folder)
-    tasks.set_progress(task["id"], f"Reading {len(info['readable'])} files…")
-    data = tasks.ai_call(
-        task,
-        prompts.read_project(folder.name, doc["excerpt"]),
-        schemas.PROJECT,
-        tools=("Read", "Glob", "Grep"),
-        cwd=folder,
-        block_secrets=True,
-        timeout=1200,
-    )
-    entry = data.get("entry") or {}
-    entry["type"] = "project"
-    library.replace_entries(doc["id"], [entry])
+    entry, consulted, info = read_folder(task, folder, doc["excerpt"])
+    library.replace_entries(doc["id"], [entry], by_folder=True)
     db.execute(
         "UPDATE source_docs SET status = 'ready', error = '', processed_hash = ?, content_hash = ?, files_read = ?, "
         "files_skipped = ?, last_read = ?, updated_at = ? WHERE id = ?",
         (
             info["fingerprint"],
             info["fingerprint"],
-            db.dumps(data.get("files_consulted", [])[:MAX_LISTED]),
+            db.dumps(consulted[:MAX_LISTED]),
             db.dumps(info["skipped"][:MAX_LISTED]),
             db.now(),
             db.now(),

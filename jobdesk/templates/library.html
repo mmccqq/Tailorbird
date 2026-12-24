@@ -60,12 +60,20 @@
   <summary>＋ Add a source</summary>
   <div class="cols">
     <section>
-      <h3>Project folder</h3>
+      <h3>Folder on this Mac</h3>
       <form method="post" action="/library/projects" class="stack">
-        <input name="path" placeholder="/Users/you/Documents/projects/my-project" required>
-        <button class="btn">Add and read</button>
+        <label>Path <span class="req-mark">required</span>
+          <input name="path" placeholder="/Users/you/Documents/projects/my-project" required></label>
+        <fieldset class="kind-choice stack">
+          <legend>Folder type</legend>
+          <label class="check"><input type="radio" name="kind" value="project" checked>
+            <span><strong>Project</strong> <span class="muted small">One project. The AI reads it now and writes one entry.</span></span></label>
+          <label class="check"><input type="radio" name="kind" value="course">
+            <span><strong>Course</strong> <span class="muted small">Coursework with optional projects. You pick the projects on the next page; no AI reading starts until you save.</span></span></label>
+        </fieldset>
+        <button class="btn">Add folder</button>
       </form>
-      <p class="muted small">The AI reads only this folder, can't change anything, and never reads secrets (.env files, keys) or dependency folders.</p>
+      <p class="muted small">The AI reads only inside this folder, can't change anything, and never reads secrets (.env files, keys) or dependency folders.</p>
     </section>
     <section>
       <h3>Lark Wiki</h3>

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Set up the course{% endblock %}
+{% macro folder_row(row, ticked) %}
+  <label class="check" title="{{ row.files }} file{{ '' if row.files == 1 else 's' }}">
+    <input type="checkbox" name="projects" value="{{ row.path }}" {{ 'checked' if row.path in ticked }}>
+    <span>{{ row.name }}/</span>
+    {% if row.marker %}<span class="tag">tailorbird.md</span>{% endif %}
+  </label>
+{% endmacro %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> ›
+  {% if doc %}<a href="/library/docs/{{ doc.id }}">{{ doc.title }}</a> › {% endif %}Set up the course</span></div>
+<div class="page-head">
+  <div>
+    <h1>Set up the course</h1>
+    <div class="muted small clamp path">{{ folder }} · no AI reading starts until you save</div>
+  </div>
+</div>
+{% if busy %}<div class="callout warn">A read of this folder is in progress. You can change the setup when it has finished.</div>{% endif %}
+
+{% set n = ticked|length %}
+<form method="post" action="{{ '/library/docs/%d/setup'|format(doc.id) if doc else '/library/course-setup' }}" data-course-setup>
+  {% if not doc %}<input type="hidden" name="path" value="{{ folder }}">{% endif %}
+  <section class="card">
+    <h2>The course</h2>
+    <div class="form-grid">
+      <label class="wide">Course name <span class="req-mark">required</span>
+        <input name="name" value="{{ values.name }}" required>
+        <span class="muted small">Printed as written after “Relevant coursework:”.</span></label>
+      <label>School <input name="school" value="{{ values.school }}"></label>
+      <label>Term <input name="term" value="{{ values.term }}" placeholder="For example, Fall 2026"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Which subfolders are projects?</h2>
+    <p>Tick each folder that holds one project. Each ticked folder becomes its own entry, and the AI reading it can
+      open only that folder. For the course entry, the AI gets only the documents outside the ticked folders, such as
+      the syllabus and homework READMEs and reports (.md, .txt, .pdf and .docx). It never gets their code.</p>
+    <p class="small"><strong data-count>{{ n }} project{{ '' if n == 1 else 's' }} ticked · {{ n + 1 }} AI read{{ '' if n == 0 else 's' }}</strong>
+      <span class="muted">· Only two levels of subfolders are shown. Dependency, build, hidden and linked folders are
+        left out. A folder with a <code>tailorbird.md</code> file is ticked for you.</span></p>
+    {% if tree %}
+      <ul class="folder-tree">
+        {% for top in tree %}
+          <li>{{ folder_row(top, ticked) }}
+            {% if top.children %}
+              <details {{ 'open' if top.children|selectattr('path', 'in', ticked)|list }}>
+                <summary class="small muted">{{ top.children|length }} subfolder{{ '' if top.children|length == 1 else 's' }}</summary>
+                <ul>{% for child in top.children %}<li>{{ folder_row(child, ticked) }}</li>{% endfor %}</ul>
+              </details>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">This folder has no subfolders, so there are no projects to tick. The course still gets its entry.</p>
+    {% endif %}
+
+    <div class="callout">
+      <strong data-count>{{ n }} project{{ '' if n == 1 else 's' }} ticked · {{ n + 1 }} AI read{{ '' if n == 0 else 's' }}</strong>
+      <p class="small">The AI reads each ticked project on its own, then the course documents. With no documents, the
+        course entry is made from this form, without an AI read. If a read stops, for example at the usage limit, the
+        retry goes on from there. Every new entry waits for your review.</p>
+    </div>
+    <div class="actions">
+      <button class="btn primary" {{ 'disabled' if busy }}>Save and read</button>
+      <a class="btn" href="{{ '/library/docs/%d'|format(doc.id) if doc else '/library#add' }}">Cancel</a>
+    </div>
+  </section>
+</form>
+{% endblock %}

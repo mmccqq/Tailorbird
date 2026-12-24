@@ -51,8 +51,12 @@ PROMPTS = {p.key: p for p in [
            "You add or re-read your base resume, a Lark page or pasted notes. Turns the text into library entries.",
            ("where", "title", "document")),
     Prompt("read_project", "Read a project folder", "library",
-           "You add or re-read a project folder. The AI opens files in the folder (read-only) and writes one entry.",
+           "You add or re-read a project folder, or a project you ticked in a course. The AI opens files in that folder "
+           "(read-only) and writes one entry.",
            ("folder", "excerpt")),
+    Prompt("read_course", "Read a course folder", "library",
+           "You save a course setup or re-read a course folder. Writes the course entry from the course's documents; "
+           "no file tools.", ("course", "projects", "documents")),
     Prompt("profile_summary", "Write the profile summary", "library",
            "You click Update on the profile page.", ("library",)),
     Prompt("extract_job", "Read a job posting", "evaluate",
@@ -97,6 +101,9 @@ VARIABLES = {
     "document": "The source's full text.",
     "folder": "The project folder's name.",
     "excerpt": "The development conversation you saved for this project (may be empty).",
+    "course": "The course name, school and term from the course setup.",
+    "projects": "The ticked project folders, which are read separately.",
+    "documents": "The course's documents outside the ticked folders: .md, .txt, .pdf and .docx text, at most 60,000 characters.",
     "library": "Your confirmed library entries, with their IDs.",
     "today": "Today's date.",
     "source": "Where you found the job, or \"unknown\".",
@@ -255,14 +262,15 @@ def format_entries(entries: list[dict[str, Any]]) -> str:
         if e.get("dates"):
             head += f", {e['dates']}"
         lines = [head]
+        course = e["type"] == "course"  # a course shows what was studied and practised, not experience
         if e.get("what_i_did"):
-            lines.append(f"What I did: {e['what_i_did']}")
+            lines.append(f"{'Coursework' if course else 'What I did'}: {e['what_i_did']}")
         results = db.loads(e.get("results"), [])
         if results:
             lines.append("Results:\n" + "\n".join(f"- {r}" for r in results))
         skills = db.loads(e.get("skills"), [])
         if skills:
-            lines.append("Skills and tools: " + ", ".join(skills))
+            lines.append(("Topics studied: " if course else "Skills and tools: ") + ", ".join(skills))
         for story in db.loads(e.get("stories"), []):
             lines.append(
                 f"Story — {story.get('title', '')}: Situation: {story.get('situation', '')} "
@@ -298,6 +306,11 @@ def structure_document(kind: str, title: str, text: str) -> str:
 
 def read_project(folder_name: str, excerpt: str = "") -> str:
     return render("read_project", folder=folder_name, excerpt=excerpt)
+
+
+def read_course(course: str, projects: list[str], documents: str) -> str:
+    return render("read_course", course=course, projects=", ".join(f"{p}/" for p in projects) or "none",
+                  documents=documents)
 
 
 def profile_summary(entries: list[dict[str, Any]]) -> str:

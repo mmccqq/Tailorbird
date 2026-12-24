@@ -55,10 +55,12 @@ FLOWS: list[dict[str, Any]] = [
                ("h", "c", {"text": "confirm again", "loop": "left", "style": "dash"})],
      "prompts": {
          "b": [("structure_document", "For your resume, a Lark page or pasted notes."),
-               ("read_project", "For a project folder. The AI opens the files itself (read-only).")],
+               ("read_project", "For a project folder, and for each project you ticked in a course. The AI opens the files itself (read-only)."),
+               ("read_course", "For a course folder: the course documents outside the ticked projects. No file tools.")],
          "p": [("profile_summary", "When you click Update on the profile page.")],
          "f": [("structure_document", "For your resume, a Lark page or pasted notes."),
-               ("read_project", "For a project folder.")]}},
+               ("read_project", "For a project folder, or a project in a course."),
+               ("read_course", "For a course folder.")]}},
     {"id": "evaluate", "tab": "Evaluate a job", "title": "Evaluate a job",
      "caption": "Two short AI calls turn a posting into a score you can check: every rating carries a quote, and the app does the maths.",
      "nodes": {

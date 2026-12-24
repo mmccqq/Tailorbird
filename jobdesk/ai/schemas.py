@@ -57,6 +57,8 @@ STRUCTURE_DOC = _obj({"entries": {"type": "array", "items": ENTRY}})
 
 PROJECT = _obj({"entry": ENTRY, "files_consulted": STR_LIST})
 
+COURSE = _obj({"entry": ENTRY})
+
 PROFILE = _obj({"summary": STR, "gaps": STR_LIST})
 
 EXTRACT_JOB = _obj(

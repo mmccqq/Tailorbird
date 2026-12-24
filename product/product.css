@@ -106,9 +106,7 @@ td:first-child{font-weight:700}
 #pdlg summary{cursor:pointer;color:var(--acc);font-weight:600}
 #pdlg .pd-vars ul{margin:6px 0 0;padding-left:18px}
 #pdlg .pd-vars li{margin:3px 0}
-#pdlg .pd-text{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:8px 0 0}
 #pdlg mark{background:var(--accs);color:var(--acc);border-radius:4px;padding:0 3px;font-weight:600}
-#pdlg mark.sh{background:var(--gates);color:var(--gate)}
 #pdlg .pd-beh{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0 0 10px;font-size:14px}
 #pdlg .pd-beh dt{font-weight:700;color:var(--mut)}
 #pdlg .pd-beh dd{margin:0}

@@ -172,7 +172,7 @@
       });
       btn.addEventListener("click", async () => {
         btn.disabled = true;
-        note.textContent = "Choose the folder in the window that opened.";
+        note.textContent = "";
         try {
           const res = await fetch("/library/choose-folder", { method: "POST" });
           const data = await res.json();

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limits · Tailorbird product description</title>
+<meta name="description" content="What the app doesn’t do well yet.">
+<link rel="stylesheet" href="product.css">
+<script src="product.js" defer></script>
+</head>
+<body>
+<header class="band page"><div class="wrap">
+<h1>Limits</h1>
+<p class="lede">What the app doesn’t do well yet.</p>
+</div></header>
+
+<nav class="scroll" aria-label="Product description">
+<a href="index.html">Home</a><a href="library.html">Library</a><a href="jobs.html">Jobs</a><a href="application.html">Application</a><a href="tracker.html">Tracker</a><a href="setup.html">Setup</a><a href="ai.html">AI</a><a href="limits.html" aria-current="page">Limits</a>
+</nav>
+
+<section class="band" id="limits"><div class="wrap">
+<h2>Known limits</h2>
+<p>What the app doesn’t do well yet, checked against the current code. Ideas for later are kept in the team’s notes, not here.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Limit</th><th>What it means for you</th></tr></thead><tbody>
+<tr><td>Eligibility conflicts don’t lower the score</td><td>A work authorization or term-date conflict is reported, but the fit score ignores it, so a high score can hide a blocker.</td></tr>
+<tr><td>A second request isn’t queued again</td><td>Asking for a review or revision while one is already queued for the same application returns the old task, but the page still says “queued”.</td></tr>
+<tr><td>One flagged claim can block every revision</td><td>A revision is held if the claim check finds any problem, even one the earlier draft already had.</td></tr>
+<tr><td>Achievements are confirmed one by one</td><td>“Confirm all” confirms entries but not achievements, and only confirmed achievements reach the AI. A new import helps nothing until you click through them.</td></tr>
+<tr><td>Missing facts are filled in by hand</td><td>The AI writes clarification questions, and the entry page lists them under “Missing information”, but you answer them by editing the entry.</td></tr>
+<tr><td>Prompt edits have no history</td><td>Only your latest edit of each prompt is kept, and drafts and reviews don’t record which prompt text produced them, so you can’t tell whether an edit made the results better.</td></tr>
+<tr><td>Application status is set by hand</td><td>Nothing reads your mailbox, so the tracker is only as current as your last change.</td></tr>
+<tr><td>Interview experience links are added by hand</td><td>The app doesn’t search for interview experiences online.</td></tr>
+</tbody></table></div>
+</div></section>
+
+
+<footer class="band"><div class="wrap">Describes Tailorbird as it is on <code>main</code>. Each change updates these pages in the same branch. For the technical view, see <a href="../architecture.html">architecture.html</a>.</div></footer>
+</body>
+</html>

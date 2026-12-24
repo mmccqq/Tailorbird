@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs · Tailorbird product description</title>
+<meta name="description" content="Get a posting in with one click, then decide whether to apply with a score you can check.">
+<link rel="stylesheet" href="product.css">
+<script src="product.js" defer></script>
+</head>
+<body>
+<header class="band page"><div class="wrap">
+<h1>Jobs</h1>
+<p class="lede">Get a posting in with one click, then decide whether to apply with a score you can check.</p>
+</div></header>
+
+<nav class="scroll" aria-label="Product description">
+<a href="index.html">Home</a><a href="library.html">Library</a><a href="jobs.html" aria-current="page">Jobs</a><a href="application.html">Application</a><a href="tracker.html">Tracker</a><a href="setup.html">Setup</a><a href="ai.html">AI</a><a href="limits.html">Limits</a>
+</nav>
+
+<section class="band" id="features"><div class="wrap">
+<h2>What it does</h2>
+<p><span class="c ai">AI</span> marks a feature the AI does; <span class="c you">You</span> marks a choice that stays with you.</p>
+<div class="grid">
+<div class="card"><h3>Add a job</h3><p>Get a posting in with one click, and its facts out without typing.</p><ul>
+<li>Chrome extension reads the page you are on, or the text you selected.</li>
+<li>Or paste the description; the job link is always required.</li>
+<li><span class="c ai">AI</span>Finds company, title, location, job type, posting date, deadline and keywords.</li>
+<li><span class="c ai">AI</span>Quotes each requirement from the posting and marks it required, preferred or eligibility.</li>
+<li>Dates are never guessed: no date in the posting means an empty field.</li>
+<li><span class="c you">You</span>Check and edit the details and requirement quotes.</li>
+</ul></div>
+<div class="card"><h3>Match analysis</h3><p>Should I apply? A score you can check, not a black box.</p><ul>
+<li><span class="c ai">AI</span>Rates every requirement 0–4, quoting your library as evidence.</li>
+<li>The app checks each quote and computes the candidate fit score (0–100).</li>
+<li>Met, partly met and missing requirements; deal breakers.</li>
+<li>Recommendation: apply, apply after tailoring, or skip.</li>
+<li><span class="c ai">AI</span>A resume plan: your 3–5 strongest points and where to put them.</li>
+<li><span class="c you">You</span>Go ahead (adds it to the tracker) or skip.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band" id="workflow"><div class="wrap">
+<h2>How it works</h2>
+<p>Each lane shows who does the step. Claret boxes are decisions only you make, dashed boxes are optional, and dashed arrows are loops. A teal <span class="ptag-key">prompt</span> tag marks a step where the AI receives a prompt: click the tag or the step to see what that prompt is for and what it sees, with a link to its full text.</p>
+<div class="wfgrid"><figure id="wf-evaluate"><figcaption><h3>Evaluate a job</h3><p>Two short AI calls turn a posting into a score you can check: every rating carries a quote, and the app does the maths.</p><p class="facts">4 steps for you · 2 for the AI · 2 for the app · 1 decision · 3 prompts</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 632" role="img" aria-label="Evaluate a job: Paste the posting or click the extension; Read company, dates, keywords, requirements; Check the details and requirement quotes; Rate each requirement 0–4 with a quote; Check every quote, compute the fit score; Go ahead or skip?; Skipped; Add to the tracker, create its folder."><defs><marker id="ah-wf-evaluate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="616" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="616" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="616" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Tailorbird (app)</text><path d="M125 112V130H365V146" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="124" text-anchor="middle">link required</text><path d="M365 196V214H125V230" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="208" text-anchor="middle">details</text><path d="M125 280V298H365V314" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="245" y="292" text-anchor="middle">analyze</text><path d="M365 364V382H605V398" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="485" y="376" text-anchor="middle">ratings + plan</text><path d="M605 448V466H125V482" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="365" y="460" text-anchor="middle">score + advice</text><path d="M125 532V566" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="117" y="554" text-anchor="end">skip</text><path d="M125 532V550H605V566" marker-end="url(#ah-wf-evaluate)"/><text class="el" x="365" y="544" text-anchor="middle">go ahead</text><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Paste the posting or</text><text class="nt step" x="125" y="102" text-anchor="middle">click the extension</text><g class="pn" role="button" tabindex="0" data-node="b" data-prompts="extract_job" data-step="Read company, dates, keywords, requirements" aria-label="Read company, dates, keywords, requirements: show the prompt (Read a job posting)"><title>Click to read the prompt: Read a job posting</title><rect class="nd ai step" x="270" y="148" width="190" height="48" rx="8"/><text class="nt step" x="365" y="169" text-anchor="middle">Read company, dates,</text><text class="nt step" x="365" y="186" text-anchor="middle">keywords, requirements</text><rect class="ptag" x="278" y="139" width="56" height="18" rx="9"/><text class="ptt" x="306" y="152" text-anchor="middle">prompt</text></g><rect class="nd you step" x="30" y="232" width="190" height="48" rx="8"/><text class="nt step" x="125" y="253" text-anchor="middle">Check the details and</text><text class="nt step" x="125" y="270" text-anchor="middle">requirement quotes</text><g class="pn" role="button" tabindex="0" data-node="d" data-prompts="match_job rating_repair" data-step="Rate each requirement 0–4 with a quote" aria-label="Rate each requirement 0–4 with a quote: show the prompts (Match you to a job, Fix missing ratings (retry))"><title>Click to read the prompt: Match you to a job, Fix missing ratings (retry)</title><rect class="nd ai step" x="270" y="316" width="190" height="48" rx="8"/><text class="nt step" x="365" y="337" text-anchor="middle">Rate each requirement</text><text class="nt step" x="365" y="354" text-anchor="middle">0–4 with a quote</text><rect class="ptag" x="278" y="307" width="74" height="18" rx="9"/><text class="ptt" x="315" y="320" text-anchor="middle">2 prompts</text></g><rect class="nd app step" x="510" y="400" width="190" height="48" rx="8"/><text class="nt step" x="605" y="421" text-anchor="middle">Check every quote,</text><text class="nt step" x="605" y="438" text-anchor="middle">compute the fit score</text><rect class="nd you gate" x="30" y="484" width="190" height="48" rx="8"/><text class="nt gate" x="125" y="505" text-anchor="middle">Go ahead</text><text class="nt gate" x="125" y="522" text-anchor="middle">or skip?</text><rect class="nd you end" x="30" y="568" width="190" height="48" rx="24"/><text class="nt end" x="125" y="597" text-anchor="middle">Skipped</text><rect class="nd app end" x="510" y="568" width="190" height="48" rx="24"/><text class="nt end" x="605" y="589" text-anchor="middle">Add to the tracker,</text><text class="nt end" x="605" y="606" text-anchor="middle">create its folder</text></svg></div></figure></div>
+</div></section>
+
+<section class="band" id="screens"><div class="wrap">
+<h2>Screens</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Screen</th><th>What you do there</th><th>Main actions</th></tr></thead><tbody>
+<tr><td>New job</td><td>Paste a posting with its link and where you found it.</td><td>Read the posting</td></tr>
+<tr><td>Jobs in progress</td><td>Jobs you are still deciding on, with their fit score and stage.</td><td>Open a job</td></tr>
+<tr><td>Job</td><td>Check the extracted details and requirements; read the match analysis.</td><td>Save and analyze, Analyze again, Go ahead, Skip, Edit, Delete</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="states"><div class="wrap">
+<h2>Where things stand</h2>
+<h3>Job stages</h3>
+<div class="states"><span>Reading the posting</span><i>→</i><span>Check the details</span><i>→</i><span>Analyzing the match</span><i>→</i><span>Match ready</span><i>→</i><span class="on">In tracker</span><i>or</i><span class="end">Skipped</span><i>·</i><span class="end">Needs attention</span></div>
+
+</div></section>
+
+
+<footer class="band"><div class="wrap">Describes Tailorbird as it is on <code>main</code>. Each change updates these pages in the same branch. For the technical view, see <a href="../architecture.html">architecture.html</a>.</div></footer>
+</body>
+</html>

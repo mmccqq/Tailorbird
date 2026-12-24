@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · Tailorbird product description</title>
+<meta name="description" content="Set it up once, see and edit every AI prompt, and see what the AI costs.">
+<link rel="stylesheet" href="product.css">
+<script src="product.js" defer></script>
+</head>
+<body>
+<header class="band page"><div class="wrap">
+<h1>Setup</h1>
+<p class="lede">Set it up once, see and edit every AI prompt, and see what the AI costs.</p>
+</div></header>
+
+<nav class="scroll" aria-label="Product description">
+<a href="index.html">Home</a><a href="library.html">Library</a><a href="jobs.html">Jobs</a><a href="application.html">Application</a><a href="tracker.html">Tracker</a><a href="setup.html" aria-current="page">Setup</a><a href="ai.html">AI</a><a href="limits.html">Limits</a>
+</nav>
+
+<section class="band" id="features"><div class="wrap">
+<h2>What it does</h2>
+<p><span class="c ai">AI</span> marks a feature the AI does; <span class="c you">You</span> marks a choice that stays with you.</p>
+<div class="grid">
+<div class="card"><h3>Setup and AI activity</h3><p>Set it up once, and see what the AI costs.</p><ul>
+<li>Dashboard setup checklist: Claude Code, AI connection, base resume, confirmed library, template, Word, Lark.</li>
+<li>Settings: base resume, applications folder, model and effort, Lark Wiki, resume format.</li>
+<li>Test buttons for the AI connection and PDF export.</li>
+<li>AI activity: every AI task, how long it took, its estimated cost, and Retry.</li>
+<li>Updating: after a change is merged, <code>scripts/update.sh</code> backs up your data, moves the app to the new code and restarts it. It won’t run while an AI task is running or queued.</li>
+</ul></div>
+<div class="card"><h3>Guide: every AI prompt</h3><p>See, and change, everything the AI is told.</p><ul>
+<li>The five workflows sit next to the list of all 18 prompts. Each AI step names the prompts it sends; click one to jump to it in the list, and back.</li>
+<li><span class="c you">You</span>Your writing rules for the resume, cover letter and interview answers are part of those prompts, so you edit them there.</li>
+<li><span class="c you">You</span>Edit any prompt; the next AI call uses your version.</li>
+<li>Restore the default at any time, or compare your version with it.</li>
+<li>Shared parts, such as the truth rules, change every prompt that includes them.</li>
+<li>An edit that would cut your data out of a prompt, such as the job or your library, is refused, and your text is kept.</li>
+<li>An edited prompt is marked when an update brings a newer default.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band" id="workflow"><div class="wrap">
+<h2>How it works</h2>
+<p>Each lane shows who does the step. Claret boxes are decisions only you make, dashed boxes are optional, and dashed arrows are loops. A teal <span class="ptag-key">prompt</span> tag marks a step where the AI receives a prompt: click the tag or the step to see what that prompt is for and what it sees, with a link to its full text.</p>
+<div class="wfgrid"><figure id="wf-setup"><figcaption><h3>Set up, once</h3><p>Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template.</p><p class="facts">3 steps for you · 1 for the AI · 3 for the app · 0 decisions · 1 prompt</p></figcaption><div class="scroll"><svg class="wf" viewBox="0 0 730 548" role="img" aria-label="Set up, once: Choose base resume and applications folder; Copy your resume into a template (original kept); Click Test AI connection and Test PDF export; Answer a tiny test prompt; Make a test PDF with Word; Connect Lark Wiki, add the Chrome extension; Setup checklist turns green."><defs><marker id="ah-wf-setup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="lane you" x="10" y="8" width="230" height="532" rx="10"/><text class="lh you" x="125" y="34" text-anchor="middle">You</text><rect class="lane ai" x="250" y="8" width="230" height="532" rx="10"/><text class="lh ai" x="365" y="34" text-anchor="middle">Claude (AI)</text><rect class="lane app" x="490" y="8" width="230" height="532" rx="10"/><text class="lh app" x="605" y="34" text-anchor="middle">Tailorbird (app)</text><path d="M125 112V130H605V146" marker-end="url(#ah-wf-setup)"/><text class="el" x="365" y="124" text-anchor="middle">save settings</text><path d="M605 196V214H125V230" marker-end="url(#ah-wf-setup)"/><path d="M125 280V298H365V314" marker-end="url(#ah-wf-setup)"/><text class="el" x="373" y="310" text-anchor="start">AI test</text><path d="M125 280V298H605V314" marker-end="url(#ah-wf-setup)"/><text class="el" x="613" y="310" text-anchor="start">PDF test</text><path d="M365 364V382H125V398" marker-end="url(#ah-wf-setup)"/><path d="M605 364V382H125V398" marker-end="url(#ah-wf-setup)"/><path d="M125 448V466H605V482" marker-end="url(#ah-wf-setup)"/><rect class="nd you step" x="30" y="64" width="190" height="48" rx="8"/><text class="nt step" x="125" y="85" text-anchor="middle">Choose base resume</text><text class="nt step" x="125" y="102" text-anchor="middle">and applications folder</text><rect class="nd app step" x="510" y="148" width="190" height="48" rx="8"/><text class="nt step" x="605" y="169" text-anchor="middle">Copy your resume into</text><text class="nt step" x="605" y="186" text-anchor="middle">a template (original kept)</text><rect class="nd you step" x="30" y="232" width="190" height="48" rx="8"/><text class="nt step" x="125" y="253" text-anchor="middle">Click Test AI connection</text><text class="nt step" x="125" y="270" text-anchor="middle">and Test PDF export</text><g class="pn" role="button" tabindex="0" data-node="d" data-prompts="connection_test" data-step="Answer a tiny test prompt" aria-label="Answer a tiny test prompt: show the prompt (Test the AI connection)"><title>Click to read the prompt: Test the AI connection</title><rect class="nd ai step" x="270" y="316" width="190" height="48" rx="8"/><text class="nt step" x="365" y="337" text-anchor="middle">Answer a tiny</text><text class="nt step" x="365" y="354" text-anchor="middle">test prompt</text><rect class="ptag" x="278" y="307" width="56" height="18" rx="9"/><text class="ptt" x="306" y="320" text-anchor="middle">prompt</text></g><rect class="nd app step" x="510" y="316" width="190" height="48" rx="8"/><text class="nt step" x="605" y="337" text-anchor="middle">Make a test PDF</text><text class="nt step" x="605" y="354" text-anchor="middle">with Word</text><rect class="nd you opt" x="30" y="400" width="190" height="48" rx="8"/><text class="nt opt" x="125" y="421" text-anchor="middle">Connect Lark Wiki,</text><text class="nt opt" x="125" y="438" text-anchor="middle">add the Chrome extension</text><rect class="nd app end" x="510" y="484" width="190" height="48" rx="24"/><text class="nt end" x="605" y="505" text-anchor="middle">Setup checklist</text><text class="nt end" x="605" y="522" text-anchor="middle">turns green</text></svg></div></figure></div>
+</div></section>
+
+<section class="band" id="screens"><div class="wrap">
+<h2>Screens</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Screen</th><th>What you do there</th><th>Main actions</th></tr></thead><tbody>
+<tr><td>Dashboard</td><td>See what needs attention: setup checklist, deadlines in the next 14 days, jobs in progress, recent AI activity.</td><td>Open a job or task</td></tr>
+<tr><td>Guide</td><td>The five workflows on the left, every AI prompt on the right. Click a prompt in a workflow step to open it in the list.</td><td>Switch workflow, open a prompt, Save, Restore default, Show the default</td></tr>
+<tr><td>Settings</td><td>Base resume, folders, resume format, AI model and effort, Lark Wiki, extension help.</td><td>Save, Test AI connection, Test PDF export</td></tr>
+<tr><td>AI activity</td><td>Every AI task with its status, time and estimated cost.</td><td>Retry</td></tr>
+</tbody></table></div>
+</div></section>
+
+
+<footer class="band"><div class="wrap">Describes Tailorbird as it is on <code>main</code>. Each change updates these pages in the same branch. For the technical view, see <a href="../architecture.html">architecture.html</a>.</div></footer>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 *Your experience, tailored to targeted role.*
 
-A local web app that takes a job from "I found it" to "I applied with the right resume and cover letter, and I'm ready for the interview". It runs only on this Mac, and the AI work is done by the Claude Code CLI with your Claude plan. The [product description](../product_description.md) describes the original scope. The workflow below covers the updated application.
+A local web app that takes a job from "I found it" to "I applied with the right resume and cover letter, and I'm ready for the interview". It runs only on this Mac, and the AI work is done by the Claude Code CLI with your Claude plan. The [product description](product/index.html) says what it can do now, and [architecture.html](architecture.html) how it is built. Open both straight from disk.
 
 ## Start
 
@@ -72,6 +72,8 @@ Each AI step runs `claude -p --safe-mode --output-format json --json-schema … 
 | Resume template (a placeholder copy of your resume) | `data/resume_template.docx` |
 | Generated files | `../applications/` (set in Settings) |
 | Chrome extension | `chrome-extension/` (it only talks to Tailorbird on this Mac, through `/api/jobs`) |
+| Product description: what the app can do now | `product/index.html`, one page per area |
+| Technical overview | `architecture.html` |
 
 ## Updating the app
 

@@ -80,3 +80,4 @@ Each AI step runs `claude -p --safe-mode --output-format json --json-schema … 
 ```
 
 The tests use a fake AI and a fake PDF step, so they don't call Claude or Word.
+GitHub runs the same tests on every push and pull request ([.github/workflows/tests.yml](.github/workflows/tests.yml)).

@@ -1,6 +1,6 @@
 <section class="card" id="evidence">
   <h2>Achievements</h2>
-  <p class="muted">Confirm each contribution separately. For a course, record topics as skills and use an achievement for an assignment you completed.</p>
+  <p class="muted">Confirm each contribution separately. For a course, list topics under Topics studied, and use an achievement for an assignment you completed.</p>
   {% for a in entry.achievements_list + [{}] %}
   <details class="profile-note" {{ 'open' if a and not a.confirmed }}>
     <summary>{{ a.action or 'Add an achievement' }} {% if a %}<span class="tag">{{ 'Confirmed' if a.confirmed else 'Draft' }}</span> <small>{{ a.id }}</small>{% endif %}</summary>

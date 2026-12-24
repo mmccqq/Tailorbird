@@ -49,7 +49,7 @@
     {% if e.results or e.achievements %}
       <ul>
         {% for r in e.results %}<li>{{ r }}</li>{% endfor %}
-        {% for a in e.achievements %}<li>{{ a.action or a.result }}{% if a.action and a.result %}: {{ a.result }}{% endif %}
+        {% for a in e.achievements %}<li>{{ (a.action or a.result or '').rstrip('.') }}{% if a.action and a.result %}: {{ a.result }}{% endif %}
           <span class="muted small">({{ a.source or 'no file given' }}{% if a.ownership %}, {{ a.ownership }}{% endif %})</span></li>{% endfor %}
       </ul>
     {% else %}<p class="muted">None found.</p>{% endif %}

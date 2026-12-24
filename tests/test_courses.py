@@ -269,6 +269,13 @@ def test_converting_keeps_the_old_entry_until_you_choose(env):
     assert library.get_entry(old_id)["confirmed"] and library.proposals(doc_id) == []
     folders = sorted(e["folder"] for e in library.list_entries(doc_id))
     assert folders == ["", "", "proj-a", "proj-b"]  # the old entry, the course, two projects
+    # The course links to its ticked projects only, not to the old entry you kept.
+    course = next(e for e in library.list_entries(doc_id) if e["type"] == "course")
+    with TestClient(app) as client:
+        links = client.get(f"/library/entries/{course['id']}").text.split("Projects from this course:")[1].split("</p>")[0]
+        old_page = client.get(f"/library/entries/{old_id}").text
+    assert f"/library/entries/{old_id}\"" not in links and links.count("/library/entries/") == 2
+    assert "Part of the course" not in old_page
 
 
 def test_remove_deletes_only_the_missing_entry(env):
@@ -358,7 +365,7 @@ def test_course_topics_are_labelled_as_studied(env):
     text = prompts.format_entries(library.confirmed_entries())
     assert "Topics studied: Kubernetes, Raft" in text and "Coursework: I implemented" in text
     assert "Skills and tools: Kubernetes" not in text
-    assert "never as work or project experience" in prompts.text("truth_rules")
+    assert "never work or project experience" in prompts.text("truth_rules")
     with TestClient(app) as client:
         course = next(e for e in library.list_entries(doc_id) if e["type"] == "course")
         page = client.get(f"/library/entries/{course['id']}").text

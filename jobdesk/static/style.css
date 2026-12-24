@@ -100,7 +100,7 @@ input, select, textarea {
   font: inherit; font-weight: 400; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%;
 }
-input[type=checkbox] { width: auto; }
+input[type=checkbox], input[type=radio] { width: auto; }
 textarea { resize: vertical; line-height: 1.45; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -221,6 +221,7 @@ ul.files { padding-left: 18px; }
   .sidebar nav { display: flex; flex-wrap: wrap; gap: 4px; }
   main { padding: 18px 16px 40px; }
   .grid3, .form-grid, .keywords, .cols3, .cols4 { grid-template-columns: 1fr; }
+  .page-head { flex-wrap: wrap; }
 }
 
 /* Review and version controls */

@@ -396,10 +396,13 @@ def entry_page(request: Request, entry_id: int) -> Any:
         raise HTTPException(404)
     order = [e["id"] for e in library.list_entries()]  # same order as the list page
     at = order.index(entry_id)
-    related = []  # in a course folder: a project links to its course, the course to its projects
-    if library.setup_of(library.get_doc(entry["source_doc_id"]) or {}):
-        related = [e for e in library.list_entries(entry["source_doc_id"])
-                   if e["id"] != entry_id and (e["type"] == "course") != (entry["type"] == "course")]
+    related = []  # in a course folder: a ticked project links to its course, the course to its ticked projects
+    if library.setup_of(library.get_doc(entry["source_doc_id"]) or {}) and (entry["type"] == "course" or entry["folder"]):
+        others = library.list_entries(entry["source_doc_id"])
+        if entry["type"] == "course":
+            related = [e for e in others if e["type"] != "course" and e["folder"]]
+        else:
+            related = [e for e in others if e["type"] == "course"]
     return page(
         request,
         "entry.html",
@@ -966,7 +969,8 @@ async def resolve_proposal(ident: int, request: Request):
     doc_id = library.proposal_doc(ident)
     data = await form(request)
     library.resolve(ident, data)
-    messages = {"remove": "Entry removed.", "keep": "Entry kept as it is.", "reject": "Skipped. Nothing changed."}
+    messages = {"accept": "Saved. Confirm the entry before the AI uses it.", "remove": "Entry removed.",
+                "keep": "Entry kept as it is.", "reject": "Skipped. Nothing changed."}
     return go(f"/library/docs/{doc_id}" if doc_id else "/library",
               msg=messages.get(data.get("action", ""), "Import reviewed. Confirm any changed entries before use."))
 

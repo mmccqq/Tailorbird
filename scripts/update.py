@@ -168,18 +168,15 @@ def check_tasks(args: argparse.Namespace) -> list[dict]:
     return [t for t in tasks if t["status"] == "waiting"]
 
 
-def stop_app(args: argparse.Namespace, pid: int) -> None:
-    # Check again right before the signal: the port, the process and the tasks.
-    if find_app(args) != pid:
-        raise Refused("the app changed while the update was checking it. Run the update again.")
-    check_tasks(args)
+def stop_app(args: argparse.Namespace, pid: int) -> bool:
+    """Send SIGTERM. True once the process has exited and the port is free."""
     os.kill(pid, signal.SIGTERM)
     deadline = time.monotonic() + STOP_SECONDS
     while time.monotonic() < deadline:
         if not alive(pid) and not listeners(args.port):
-            return
+            return True
         time.sleep(POLL_SECONDS)
-    raise Refused(f"the app (PID {pid}) didn't stop within {STOP_SECONDS} seconds. Check it with: ps -p {pid}")
+    return False
 
 
 def app_env(args: argparse.Namespace) -> dict[str, str]:
@@ -198,7 +195,10 @@ def answers(args: argparse.Namespace, path: str) -> bool:
 
 
 def start_app(args: argparse.Namespace) -> int | None:
-    """Start run.sh in its own session. Returns the PID once / and /library answer, else None."""
+    """Start run.sh in its own session. Returns the PID once / and /library answer, else None.
+
+    An app that doesn't answer in time is stopped first, so it can't come up later in the middle of a restore.
+    """
     args.data_dir.mkdir(parents=True, exist_ok=True)
     with open(args.data_dir / "server.log", "ab") as log:
         proc = subprocess.Popen(
@@ -217,6 +217,16 @@ def start_app(args: argparse.Namespace) -> int | None:
         if answers(args, "/") and answers(args, "/library") and listeners(args.port) == [proc.pid]:
             return proc.pid
         time.sleep(POLL_SECONDS)
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=STOP_SECONDS)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"the app it started (PID {proc.pid}) didn't answer within {START_SECONDS} seconds, and it didn't stop "
+            f"within {STOP_SECONDS} seconds after SIGTERM."
+        ) from None
     return None
 
 
@@ -296,7 +306,8 @@ def manual_steps(args: argparse.Namespace, old: str, backup: Path | None, code_c
                 [
                     "Only with the user's OK, put the data back. This loses everything the app did since the update",
                     "started: the new code's changes at startup, and the results of waiting tasks that resumed.",
-                    f"  mv {q(str(args.data_dir))} {q(str(args.data_dir) + '.before-restore-' + stamp)}",
+                    "The current data goes into the backup's folder, outside the copy, so git can't pick it up.",
+                    f"  mv {q(str(args.data_dir))} {q(str(backup / ('data-before-restore-' + stamp)))}",
                     f"  cp -Rp {q(str(backup / 'data'))} {q(str(args.data_dir))}",
                 ]
             )
@@ -401,7 +412,14 @@ def update(args: argparse.Namespace) -> int:
     head, origin = fetch(args)
     target = resolve_target(args, head, origin)
     if head == target:
-        say(f"Already at {target[:7]}. Nothing to do.")
+        # An earlier update may have stopped part-way and left the app down.
+        if find_app(args) is None or not answers(args, "/"):
+            raise AppDown(
+                f"the copy is already at {target[:7]}, but the app doesn't answer on port {args.port}. If an "
+                f"earlier update failed, follow the steps it printed. Its backup is in {args.backup_dir}.",
+                manual_steps(args, head, None, False),
+            )
+        say(f"Already at {target[:7]}, and the app answers. Nothing to do.")
         return 0
     new_packages = packages_change(args, head, target)
 
@@ -410,42 +428,68 @@ def update(args: argparse.Namespace) -> int:
         waiting = check_tasks(args)
         if waiting:
             say(f"Waiting tasks (they go on after the restart): {describe(waiting)}")
-        say(f"Stopping the app (PID {pid})...")
-        stop_app(args, pid)
+        # Check again right before the signal: the port, the process and the tasks.
+        if find_app(args) != pid:
+            raise Refused("the app changed while the update was checking it. Run the update again.")
+        check_tasks(args)
 
-    def restart_old(reason: str) -> int:
-        if pid is not None and start_app(args) is None:
-            raise AppDown(f"{reason} Then the old app didn't start again.", manual_steps(args, head, None, False))
-        raise Refused(reason)
-
-    say("Backing up the data folder...")
+    # From the stop signal on, there are three ways out: the new app runs, the old app runs again
+    # (Refused), or "the app may be down" with the manual steps. Every error and Ctrl+C included.
+    backup: Path | None = None
+    code_changed = False
+    gave_up: str | None = None  # why it went back before the code changed
     try:
-        backup = make_backup(args, head, target)
-    except (OSError, sqlite3.Error) as exc:
-        return restart_old(f"the backup failed: {exc}.")
-    say(f"Backup: {backup}")
+        if pid is not None:
+            say(f"Stopping the app (PID {pid})...")
+            if not stop_app(args, pid):
+                raise AppDown(
+                    f"the app (PID {pid}) got the stop signal but hadn't exited after {STOP_SECONDS} seconds.",
+                    manual_steps(args, head, None, False),
+                )
 
-    merge = run(["git", "-C", str(args.dir), "merge", "--ff-only", "--no-overwrite-ignore", target])
-    if merge.returncode != 0:
-        return restart_old(f"the merge failed: {(merge.stderr or merge.stdout).strip()}")
+        say("Backing up the data folder...")
+        try:
+            backup = make_backup(args, head, target)
+        except (OSError, sqlite3.Error) as exc:
+            gave_up = f"the backup failed: {exc}."
+        else:
+            say(f"Backup: {backup}")
+            code_changed = True  # until git says the merge changed nothing
+            merge = run(["git", "-C", str(args.dir), "merge", "--ff-only", "--no-overwrite-ignore", target])
+            if merge.returncode != 0:
+                code_changed = False
+                gave_up = f"the merge failed: {(merge.stderr or merge.stdout).strip()}"
 
-    if new_packages:
-        say("Installing packages...")
-        pip = run([str(args.dir / ".venv" / "bin" / "pip"), "install", "-q", "-r", "requirements.txt"], cwd=args.dir)
-        if pip.returncode != 0:
-            raise AppDown(
-                f"pip install failed: {(pip.stderr or pip.stdout).strip()[-400:]}",
-                manual_steps(args, head, backup, True),
-            )
+        if gave_up is not None:
+            if pid is not None and start_app(args) is None:
+                raise AppDown(f"{gave_up} Then the old app didn't start again.", manual_steps(args, head, None, False))
+        else:
+            if new_packages:
+                say("Installing packages...")
+                pip = run(
+                    [str(args.dir / ".venv" / "bin" / "pip"), "install", "-q", "-r", "requirements.txt"], cwd=args.dir
+                )
+                if pip.returncode != 0:
+                    raise AppDown(
+                        f"pip install failed: {(pip.stderr or pip.stdout).strip()[-400:]}",
+                        manual_steps(args, head, backup, True),
+                    )
+            say("Starting the app...")
+            new_pid = start_app(args)
+            if new_pid is None:
+                raise AppDown(
+                    f"the new code ({target[:7]}) didn't start or didn't answer. It may have changed the database "
+                    "at startup.",
+                    manual_steps(args, head, backup, True),
+                )
+    except AppDown:
+        raise
+    except BaseException as exc:
+        reason = "it was stopped with Ctrl+C." if isinstance(exc, KeyboardInterrupt) else str(exc) or repr(exc)
+        raise AppDown(f"the update stopped part-way: {reason}", manual_steps(args, head, backup, code_changed)) from exc
+    if gave_up is not None:
+        raise Refused(gave_up)
 
-    say("Starting the app...")
-    new_pid = start_app(args)
-    if new_pid is None:
-        raise AppDown(
-            f"the new code ({target[:7]}) didn't start or didn't answer. It may have changed the database at "
-            "startup.",
-            manual_steps(args, head, backup, True),
-        )
     say("")
     say(f"Updated {head[:7]} -> {target[:7]}.")
     say(f"Backup: {backup}")

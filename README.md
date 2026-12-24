@@ -90,7 +90,7 @@ What it does:
 4. **Moves to the commit** (fast-forward only, never overwriting your local ignored files) and installs packages if `requirements.txt` changed.
 5. **Starts the app in the background** (log: `data/server.log`) without opening a new tab. Refresh your Tailorbird tab with **Cmd+Shift+R**: a normal refresh can keep the old CSS and JS.
 
-If it says **Refused**, nothing changed. If it says **the app may be down**, it prints the steps below with the real folder, port and commit. `--dir`, `--port`, `--data-dir` and `--backup-dir` point it at another copy, for example in the tests.
+If it says **Refused**, nothing changed, and an app it had stopped is running again. If it says **the app may be down**, it prints the steps below with the real folder, port and commit. This includes Ctrl+C after the stop, and a second run on the same commit while the app doesn't answer. `--dir`, `--port`, `--data-dir` and `--backup-dir` point it at another copy, for example in the tests.
 
 ### Stopping the app, or going back by hand
 
@@ -103,9 +103,9 @@ If it says **Refused**, nothing changed. If it says **the app may be down**, it 
    Run the first line again: it must show nothing. Never use a PID printed earlier.
 2. **Old code:** `git reset --keep <old commit>`. The old commit is in the backup's `info.txt`.
 3. **If packages changed or `.venv` is broken:** `rm -rf .venv`. Don't run `./run.sh` yet: it would start the app.
-4. **Only if the data must go back too.** This loses everything the app did since the update, including results of AI tasks that resumed on their own. Move the whole data folder aside and copy the backup's data folder into its place, as a whole. Never copy only `jobdesk.db`: an old `jobdesk.db-wal` next to it would damage the restored file.
+4. **Only if the data must go back too.** This loses everything the app did since the update, including results of AI tasks that resumed on their own. Move the whole data folder into the backup's folder, outside this copy so git can't pick it up. Then copy the backup's data folder into its place, as a whole. Never copy only `jobdesk.db`: an old `jobdesk.db-wal` next to it would damage the restored file.
    ```sh
-   mv data data.before-restore
+   mv data ../tailorbird-backups/<backup>/data-before-restore
    cp -Rp ../tailorbird-backups/<backup>/data data
    ```
 5. **Start:** `./run.sh` (it rebuilds `.venv` if needed), then refresh with Cmd+Shift+R.

@@ -46,6 +46,8 @@ VERSION = (Path(__file__).parent / "version.txt").read_text().strip()
 async def lifespan(app):
     if (DATA / "ignore-sigterm").exists():
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if (DATA / "start-delay").exists():
+        await asyncio.sleep(float((DATA / "start-delay").read_text()))
     info = {"version": VERSION, "pid": os.getpid(), "port": os.environ.get("JOBDESK_PORT"),
             "data_dir": os.environ["JOBDESK_DATA_DIR"], "no_browser": os.environ.get("JOBDESK_NO_BROWSER"),
             "no_workers": os.environ.get("JOBDESK_NO_WORKERS")}
@@ -330,6 +332,7 @@ def test_check_changes_nothing(world, capsys):
 
 
 def test_already_up_to_date(world, capsys):
+    world.start_app()
     assert update.main(world.args("--to", world.v1)) == 0
     assert "Nothing to do" in capsys.readouterr().out
 
@@ -423,13 +426,16 @@ def test_bad_task_answers_stop_it_without_a_signal(world, monkeypatch, files):
     assert alive(pid) and world.head() == world.v1
 
 
-def test_app_that_ignores_sigterm_stops_it_before_the_backup(world, monkeypatch, capsys):
+def test_app_that_doesnt_exit_gives_the_steps_before_the_backup(world, monkeypatch, capsys):
+    # The signal was sent, so it can't say "unchanged": the app may be on its way down.
     monkeypatch.setattr(update, "STOP_SECONDS", 2)
     (world.data / "ignore-sigterm").write_text("")
     pid = world.start_app()
     v2 = world.commit("v2")
-    assert update.main(world.args("--to", v2)) == 1
-    assert "didn't stop" in capsys.readouterr().out
+    assert update.main(world.args("--to", v2)) == 2
+    out = capsys.readouterr().out
+    assert "hadn't exited after 2 seconds" in out and "Manual steps" in out
+    assert "unchanged" not in out and "reset --keep" not in out
     assert alive(pid) and world.head() == world.v1 and world.backups_made() == []
 
 
@@ -542,4 +548,94 @@ def test_failed_pip_gives_safe_steps_for_this_copy(world, capsys):
     assert steps.index("reset --keep") < steps.index("rm -rf") < steps.index("cp -Rp") < start
     assert str(world.data.resolve()) in steps
     assert "8765" not in steps
+    assert update.listeners(world.port) == []
+
+
+# ------------------------------------------------------------------ never "unchanged" once the app was stopped
+
+
+@pytest.mark.parametrize("problem", ["pip-missing", "pip-not-executable", "run-sh-not-executable"])
+def test_a_program_that_cant_run_after_the_merge_gives_the_steps(world, capsys, problem):
+    world.start_app()
+    if problem == "run-sh-not-executable":
+        world.commit("v2")
+        (world.work / "run.sh").chmod(0o644)
+        sh(["git", "commit", "-q", "-am", "run.sh not executable"], cwd=world.work)
+        sh(["git", "push", "-q", "origin", "main"], cwd=world.work)
+        target = sh(["git", "rev-parse", "HEAD"], cwd=world.work)
+    else:
+        target = world.commit("v2", requirements="starlette\nsomething-new\n")
+        pip = world.copy / ".venv" / "bin" / "pip"
+        if problem == "pip-missing":
+            pip.unlink()
+        else:
+            pip.chmod(0o644)
+    assert update.main(world.args("--to", target)) == 2
+    out = capsys.readouterr().out
+    assert "The app may be down" in out and "unchanged" not in out
+    assert f"reset --keep {world.v1}" in out and "cp -Rp" in out
+    assert world.head() == target
+
+
+@pytest.mark.parametrize("where", ["make_backup", "start_app"])
+def test_ctrl_c_after_the_stop_gives_the_steps(world, monkeypatch, capsys, where):
+    world.start_app()
+    v2 = world.commit("v2")
+
+    def interrupted(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(update, where, interrupted)
+    assert update.main(world.args("--to", v2)) == 2
+    out = capsys.readouterr().out
+    assert "stopped with Ctrl+C" in out and "Manual steps" in out and "unchanged" not in out
+    if where == "make_backup":
+        assert world.head() == world.v1 and "reset --keep" not in out
+    else:
+        assert world.head() == v2 and f"reset --keep {world.v1}" in out and "cp -Rp" in out
+
+
+def test_restore_steps_keep_the_data_outside_the_copy(world, capsys):
+    world.start_app()
+    before = notes(world.data / "jobdesk.db")
+    v2 = world.commit("v2", broken=True)
+    assert update.main(world.args("--to", v2)) == 2
+    lines = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    mv = next(line for line in lines if line.startswith("mv "))
+    cp = next(line for line in lines if line.startswith("cp -Rp "))
+    [backup] = world.backups_made()
+    aside = Path(shlex.split(mv)[2])
+    assert backup.resolve() in aside.parents and world.copy.resolve() not in aside.parents
+
+    # Follow the two lines as printed, after something changed the data.
+    with closing(sqlite3.connect(world.data / "jobdesk.db")) as conn:
+        conn.execute("INSERT INTO library_entries (note) VALUES ('after the update')")
+        conn.commit()
+    subprocess.run(mv, shell=True, check=True)
+    subprocess.run(cp, shell=True, check=True)
+    assert notes(world.data / "jobdesk.db") == before
+    assert "after the update" in notes(aside / "jobdesk.db")
+    assert sh(["git", "status", "--porcelain", "--untracked-files=all"], cwd=world.copy) == ""
+
+
+def test_running_again_after_a_failure_doesnt_say_nothing_to_do(world, capsys):
+    world.start_app()
+    world.fake_pip(1)
+    v2 = world.commit("v2", requirements="starlette\nsomething-new\n")
+    assert update.main(world.args("--to", v2)) == 2
+    capsys.readouterr()
+    assert update.main(world.args("--to", v2)) == 2
+    out = capsys.readouterr().out
+    assert f"doesn't answer on port {world.port}" in out and "Manual steps" in out
+    assert "Nothing to do" not in out
+
+
+def test_app_that_starts_too_slowly_is_stopped_before_the_steps(world, monkeypatch, capsys):
+    monkeypatch.setattr(update, "START_SECONDS", 0.5)
+    world.start_app()
+    v2 = world.commit("v2")
+    (world.data / "start-delay").write_text("2")
+    assert update.main(world.args("--to", v2)) == 2
+    assert "Manual steps" in capsys.readouterr().out
+    time.sleep(3)  # past the delay: an app left running would be up by now, maybe in the middle of a restore
     assert update.listeners(world.port) == []

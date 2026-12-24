@@ -432,42 +432,81 @@ def test_old_database_gets_the_new_columns_and_loses_nothing(env):
 # ------------------------------------------------------------------ choosing a folder (osascript is never really run)
 
 
-class FakeRun:
-    def __init__(self, returncode=0, stdout="", stderr="", raises=None):
-        self.result = __import__("subprocess").CompletedProcess([], returncode, stdout, stderr)
-        self.raises = raises
-        self.cmd = None
+class FakeChooser:
+    """Stands in for the osascript chooser process."""
 
-    def __call__(self, cmd, **kwargs):
-        self.cmd = cmd
-        if self.raises:
-            raise self.raises
-        return self.result
+    made: list = []
+    result = (0, "/Users/you/Documents/course/\n", "")
+
+    def __init__(self, cmd, **kwargs):
+        self.cmd, self.input, self.returncode = cmd, None, None
+        self.stdin = self  # stop_chooser closes stdin
+        FakeChooser.made.append(self)
+
+    def poll(self):
+        return self.returncode
+
+    def close(self):
+        self.returncode = 0
+
+    def communicate(self, input=None, timeout=None):
+        self.input = input
+        self.returncode, out, err = FakeChooser.result
+        return out, err
 
 
-def test_choose_folder_returns_the_path_or_nothing_on_cancel(monkeypatch):
-    run = FakeRun(stdout="/Users/you/Documents/course/\n")
-    monkeypatch.setattr(projects.subprocess, "run", run)
+@pytest.fixture()
+def chooser(monkeypatch):
+    FakeChooser.made, FakeChooser.result = [], (0, "/Users/you/Documents/course/\n", "")
+    monkeypatch.setattr(projects, "_ready", None)
+    monkeypatch.setattr(projects.subprocess, "Popen", FakeChooser)
+    return FakeChooser
+
+
+def test_a_waiting_chooser_shows_at_once_and_a_new_one_waits(chooser):
+    projects.warm_chooser()
+    [waiting] = chooser.made
+    assert waiting.cmd[:3] == ["osascript", "-l", "JavaScript"] and "NSOpenPanel" in waiting.cmd[-1]
     assert projects.choose_folder() == "/Users/you/Documents/course"
-    assert run.cmd[:3] == ["osascript", "-l", "JavaScript"] and "NSOpenPanel" in run.cmd[-1]
-    assert "activate\n" not in run.cmd[-1]  # AppleScript's slow activate isn't used
-    monkeypatch.setattr(projects.subprocess, "run", FakeRun(stdout="\n"))  # Cancel
+    assert waiting.input == "go\n" and len(chooser.made) == 2  # it used the waiting one, and made the next
+    projects.stop_chooser()
+    assert chooser.made[1].returncode == 0 and projects._ready is None
+
+
+def test_the_chooser_never_shows_without_go():
+    # When its input closes without "go" (the app stopped or crashed), the script ends before showing the panel.
+    script = projects.CHOOSER
+    guard = script.index("availableData.length == 0) return")
+    assert guard < script.index("activateIgnoringOtherApps") < script.index("runModal")
+
+
+def test_choose_folder_cancel_errors_and_no_macos(chooser, monkeypatch):
+    chooser.result = (0, "\n", "")
     assert projects.choose_folder() == ""
-    monkeypatch.setattr(projects.subprocess, "run", FakeRun(1, stderr="execution error: something broke"))
+    chooser.result = (1, "", "execution error: something broke")
     with pytest.raises(RuntimeError, match="Type the folder's path"):
         projects.choose_folder()
-    monkeypatch.setattr(projects.subprocess, "run", FakeRun(raises=FileNotFoundError()))
+
+    def no_osascript(*args, **kwargs):
+        raise FileNotFoundError("osascript")
+
+    monkeypatch.setattr(projects.subprocess, "Popen", no_osascript)
+    monkeypatch.setattr(projects, "_ready", None)
+    projects.warm_chooser()  # quiet
     with pytest.raises(RuntimeError, match="needs macOS"):
         projects.choose_folder()
 
 
 def test_choose_folder_route_fills_the_path_and_refuses_other_sites(env, monkeypatch):
     monkeypatch.setattr(projects, "choose_folder", lambda: "/Users/you/Documents/course")
+    warmed = []
+    monkeypatch.setattr(projects, "warm_chooser", lambda: warmed.append(1))
     with TestClient(app) as client:
         assert client.post("/library/choose-folder").json() == {"path": "/Users/you/Documents/course"}
         assert client.post("/library/choose-folder", headers={"origin": "https://evil.example"}).status_code == 403
         page = client.get("/library").text
         assert 'class="btn primary" data-choose-folder="folder-path"' in page and 'class="btn primary">Add folder' in page
+        assert warmed  # opening the Library page gets a chooser ready
 
     def broken():
         raise RuntimeError("The folder chooser didn't open. Type the folder's path instead.")

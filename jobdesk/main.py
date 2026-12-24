@@ -40,6 +40,7 @@ async def lifespan(_app: FastAPI):
         except Exception:  # noqa: BLE001 - shown on the Library page instead
             logging.getLogger("jobdesk").exception("Base resume import failed")
     yield
+    projects.stop_chooser()
 
 
 class CheckedStaticFiles(StaticFiles):
@@ -194,6 +195,7 @@ def _pending(docs: list[dict[str, Any]]) -> set[int]:
 
 @app.get("/library")
 def library_page(request: Request) -> Any:
+    projects.warm_chooser()  # so "Choose folder…" opens at once
     docs = library.list_docs()
     return page(
         request,

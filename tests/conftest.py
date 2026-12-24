@@ -90,6 +90,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     db.set_setting("applications_dir", str(tmp_path / "applications"))
     fake = FakeEngine()
     ai_engine.set_engine_override(fake)
+    from jobdesk.services import projects  # never start the real macOS folder chooser in tests
+    monkeypatch.setattr(projects, "warm_chooser", lambda: None)
 
     def fake_pdf(docx: Path, pdf: Path, timeout: int = 120, force: bool = False) -> None:
         from pypdf import PdfWriter

@@ -73,11 +73,48 @@ Each AI step runs `claude -p --safe-mode --output-format json --json-schema … 
 | Generated files | `../applications/` (set in Settings) |
 | Chrome extension | `chrome-extension/` (it only talks to Tailorbird on this Mac, through `/api/jobs`) |
 
+## Updating the app
+
+After a change is merged into `main`, update the copy you run with `scripts/update.sh`:
+
+```sh
+scripts/update.sh --check          # shows the new commits and any busy AI task; changes nothing
+scripts/update.sh --to <commit>    # updates to that commit, which must be on origin/main
+```
+
+What it does:
+
+1. **Refuses while an AI task is running or queued.** Tasks waiting for the usage limit don't block it; they go on after the restart.
+2. **Stops the app,** but only the process on the port that runs `uvicorn jobdesk.main:app` from this folder.
+3. **Backs up the data folder** to `tailorbird-backups/` next to this folder, with SQLite's own backup, an integrity check and row counts. Backups are never deleted automatically.
+4. **Moves to the commit** (fast-forward only, never overwriting your local ignored files) and installs packages if `requirements.txt` changed.
+5. **Starts the app in the background** (log: `data/server.log`) without opening a new tab. Refresh your Tailorbird tab with **Cmd+Shift+R**: a normal refresh can keep the old CSS and JS.
+
+If it says **Refused**, nothing changed. If it says **the app may be down**, it prints the steps below with the real folder, port and commit. `--dir`, `--port`, `--data-dir` and `--backup-dir` point it at another copy, for example in the tests.
+
+### Stopping the app, or going back by hand
+
+1. **Stop the app** and check that it has exited. The port is 8765 unless you changed it.
+   ```sh
+   lsof -nP -iTCP:8765 -sTCP:LISTEN     # gives the PID
+   lsof -a -p <PID> -d cwd              # its folder must be this one, and its command uvicorn jobdesk.main:app
+   kill <PID>
+   ```
+   Run the first line again: it must show nothing. Never use a PID printed earlier.
+2. **Old code:** `git reset --keep <old commit>`. The old commit is in the backup's `info.txt`.
+3. **If packages changed or `.venv` is broken:** `rm -rf .venv`. Don't run `./run.sh` yet: it would start the app.
+4. **Only if the data must go back too.** This loses everything the app did since the update, including results of AI tasks that resumed on their own. Move the whole data folder aside and copy the backup's data folder into its place, as a whole. Never copy only `jobdesk.db`: an old `jobdesk.db-wal` next to it would damage the restored file.
+   ```sh
+   mv data data.before-restore
+   cp -Rp ../tailorbird-backups/<backup>/data data
+   ```
+5. **Start:** `./run.sh` (it rebuilds `.venv` if needed), then refresh with Cmd+Shift+R.
+
 ## Tests
 
 ```sh
 .venv/bin/python -m pytest -q
 ```
 
-The tests use a fake AI and a fake PDF step, so they don't call Claude or Word.
+The tests use a fake AI and a fake PDF step, so they don't call Claude or Word. The `update.sh` tests use a throwaway git copy and a stand-in app in a temp folder.
 GitHub runs the same tests on every push and pull request ([.github/workflows/tests.yml](.github/workflows/tests.yml)).

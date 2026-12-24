@@ -31,6 +31,9 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install packages
         run: python -m pip install -r requirements.txt
+      # The update.sh tests use lsof to find the app on its port.
+      - name: Install lsof if missing
+        run: command -v lsof || (sudo apt-get update && sudo apt-get install -y lsof)
       # -rs lists every skipped test with its reason, so a skip can't go unnoticed.
       - name: Run tests
         run: python -m pytest -q -rs

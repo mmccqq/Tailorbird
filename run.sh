@@ -9,5 +9,8 @@ if [ ! -x .venv/bin/python ]; then
 fi
 PORT="${JOBDESK_PORT:-8765}"
 echo "Job Desk: http://127.0.0.1:${PORT}"
-( sleep 1.5 && open "http://127.0.0.1:${PORT}" ) >/dev/null 2>&1 &
+# scripts/update.sh sets JOBDESK_NO_BROWSER=1: the user refreshes the tab they already have.
+if [ "${JOBDESK_NO_BROWSER:-}" != "1" ]; then
+  ( sleep 1.5 && open "http://127.0.0.1:${PORT}" ) >/dev/null 2>&1 &
+fi
 exec .venv/bin/uvicorn jobdesk.main:app --host 127.0.0.1 --port "${PORT}"

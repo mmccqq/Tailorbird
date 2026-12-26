@@ -50,7 +50,7 @@ Version history and reports live in the local SQLite database. Removing an appli
 ### The library and privacy
 
 - **Entries.** Each entry has a type: Work, Project, Course, Education, Other, or one of your own. The type decides which fields the form asks for and where the entry goes on the resume. An achievement is one plain text.
-- **Your own types.** **Settings → Entry types** lets you rename fields, add fields, and make a type such as "Volunteer work". The rules for the AI follow the resume section you choose, not the name. Removing a field from a type keeps the text in your entries, under *More fields*.
+- **Your own types.** **Settings → Entry types** lets you rename fields, add fields, and make a type such as "Volunteer work". A new type has only a title, and you add the fields you want. The rules for the AI follow the resume section you choose, not the name. Removing a field from a type keeps the text in your entries, under *More fields*.
 - **Who may see it.** Every field says who gets it: *All AI steps*, *Letter and interview only* or *Only me*. A field marked *Only me* is never in any prompt. If a change would show text you already saved to more AI steps, the app asks first.
 - **Source** is a field like any other: the folder, link or file an entry comes from. The app doesn't open it, and no AI step gets it.
 - **Skills.** The skills list is made from your confirmed entries, without AI. A skill counts the same in every entry, a course too. You add, edit and remove skills on the Skills page. That changes the entries they are in. A course itself appears on a resume only under "Relevant coursework", never as a job or a project.

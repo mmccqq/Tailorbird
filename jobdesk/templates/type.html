@@ -11,7 +11,7 @@
   <input type="hidden" name="field_id" value="{{ f.id }}">
   <div class="field">{% if built or used %}<span class="row-label">Field type</span><span class="cell">{{ field_types[f.field_type] }}</span><input type="hidden" name="field_type" value="{{ f.field_type }}">
     {% else %}<label><span class="row-label">Field type</span><select name="field_type" id="{{ key }}-type" data-redraw{{ attrs(errors, key ~ '-type') }}>
-      {% for value, text in field_types.items() %}{% set there = value != 'text' and value != f.field_type and value in v.fields|map(attribute='field_type')|list %}<option value="{{ value }}" {{ 'selected' if f.field_type == value }} {{ 'disabled' if there }}>{{ text }}{{ ' (already there)' if there }}</option>{% endfor %}</select></label>{% endif %}
+      {% for value, text in field_types.items() %}<option value="{{ value }}" {{ 'selected' if f.field_type == value }} data-text="{{ text }}">{{ text }}</option>{% endfor %}</select></label>{% endif %}
     {{ note(errors, key ~ '-type') }}</div>
   <div class="field"><label><span class="row-label">Name</span><input name="field_name" value="{{ f.name }}" placeholder="For example, Hours per week" data-name{{ attrs(errors, key ~ '-name') }}></label>{{ note(errors, key ~ '-name') }}</div>
   <div class="field">{% if f.id == 'title' or f.field_type == 'link' %}<span class="row-label">Who may see it</span><span class="cell">{{ 'All AI steps' if f.id == 'title' else 'No AI step' }}</span><input type="hidden" name="field_seen_by" value="{{ f.seen_by }}">

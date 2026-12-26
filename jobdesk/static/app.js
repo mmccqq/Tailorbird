@@ -209,6 +209,16 @@
       });
     };
 
+    // A type has at most one field of each field type other than plain text, so a choice that another row has is off.
+    const onlyOnce = () => {
+      const kinds = [...form.querySelectorAll("[name=field_type]")];
+      kinds.forEach((el) => [...(el.options || [])].forEach((option) => {
+        option.disabled = option.value !== "text" && kinds.some((other) => other !== el && other.value === option.value);
+        option.textContent = option.dataset.text + (option.disabled ? " (already there)" : "");
+      }));
+    };
+    const refresh = () => { number(); onlyOnce(); };
+
     // The app draws the form again with everything that was typed, for example with the fields of another type.
     const redraw = async (el) => {
       const data = new FormData(form), choices = () => [...form.querySelectorAll("[data-redraw]")], place = choices().indexOf(el);
@@ -224,7 +234,7 @@
       }
       form.replaceChildren(...fresh.childNodes);
       unsaved = true;
-      number();
+      refresh();
       choices()[place]?.focus();
     };
     form.addEventListener("change", (ev) => {
@@ -244,7 +254,7 @@
         const template = document.getElementById(add.dataset.add);
         const row = template.content.firstElementChild.cloneNode(true);
         template.before(row);
-        number();
+        refresh();
         row.querySelector("input:not([type=hidden]), select, textarea").focus();
         return;
       }
@@ -258,10 +268,10 @@
       const next = row.parentElement.querySelector("[data-add]");
       row.remove();
       unsaved = unsaved || Boolean(saved || typed);
-      number();
+      refresh();
       next.focus();
     });
-    number();
+    refresh();
     const wrong = form.querySelector("[aria-invalid=true]");
     if (wrong) wrong.focus();
   }

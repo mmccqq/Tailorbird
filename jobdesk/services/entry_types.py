@@ -82,10 +82,9 @@ def fit(fields: list[dict[str, Any]], entry_type: dict[str, Any], follow: set[st
 
 
 def blank() -> dict[str, Any]:
-    """New type: the fields most types need."""
-    start = {f["id"]: f for f in _BUILT_IN["work"]["fields"]}
+    """New type: only the title, which every entry needs. The user adds the other fields."""
     return {"name": "", "section": "", "show": True, "removed": [],
-            "fields": [start[key] for key in ("title", "organization", "dates", "summary", "achievements")]}
+            "fields": [f for f in _BUILT_IN["work"]["fields"] if f["id"] == "title"]}
 
 
 def from_type(entry_type: dict[str, Any]) -> dict[str, Any]:

@@ -162,8 +162,7 @@ def without_field(data: dict, name: str) -> dict:
 def test_make_a_type_and_use_it(client):
     page = client.get("/settings/types").text
     assert re.findall(r"<strong>(\w+)</strong></a>", page) == ["Work", "Project", "Course", "Education", "Other"]
-    data = with_field(type_form(client), "Hours per week", seen_by="letter")
-    assert data["field_name"] == ["Title", "Organization", "Dates", "Summary", "Achievements", "Hours per week"]
+    data = with_field(with_field(type_form(client), "Achievements", "achievements"), "Hours per week", seen_by="letter")
     r = save_type(client, "new", data)
     assert "Choose where it goes on the resume." in r.text and "Give this type a name." in r.text and "Hours per week" in r.text
     r = save_type(client, "new", {**data, "name": "Volunteer work", "section": "experience"})
@@ -180,7 +179,7 @@ def test_make_a_type_and_use_it(client):
 
 
 def test_a_known_name_gives_the_known_field(client):
-    data = with_field(with_field(without_field(without_field(type_form(client), "Organization"), "Dates"), "Organization"), "My links", "link")
+    data = with_field(with_field(type_form(client), "Organization"), "My links", "link")
     save_type(client, "new", {**data, "name": "Research", "section": "projects"})
     fields = {f["name"]: f for f in entry_types.get("research")["fields"]}
     assert fields["Organization"]["id"] == "organization"  # so it shows in lists and in the entry's first line
@@ -254,6 +253,28 @@ def test_who_may_see_a_field_changes_for_all_its_entries(client):
     assert "Let more AI steps see" in r.text
     save_type(client, "work", {**seen_by("all"), "sure": "Summary"})
     assert "I shipped APIs" in prompts.format_entries(library.confirmed_entries())
+
+
+def test_a_new_type_starts_with_only_the_title(client):
+    data = type_form(client)
+    assert data["field_name"] == ["Title"] and data["field_id"] == ["title"]
+    data = with_field(with_field(data, "Dates"), "", "achievements")  # the app knows these by name and by field type
+    save_type(client, "new", {**data, "name": "Award", "section": "backs"})
+    assert [(f["id"], f["name"]) for f in entry_types.get("award")["fields"]] == [
+        ("title", "Title"), ("dates", "Dates"), ("achievements", "Achievements")]
+
+
+def test_achievements_can_be_removed_from_a_type_and_added_again(client):
+    save_type(client, "new", {**with_field(type_form(client), "Achievements", "achievements"), "name": "Award", "section": "backs"})
+    data = type_form(client, "award")
+    # The server doesn't switch a field type off: the page does, from the rows that are there now.
+    assert "disabled" not in client.get("/settings/types/award").text and "already there" not in client.get("/settings/types/award").text
+    without = {key: value[:1] if isinstance(value, list) else value for key, value in data.items()}
+    r = save_type(client, "award", {**with_field(without, "Wins", "achievements"), "removed": "achievements"})
+    assert "Type saved." in r.text
+    assert [(f["id"], f["name"]) for f in entry_types.get("award")["fields"]] == [("title", "Title"), ("achievements", "Wins")]
+    twice = with_field(type_form(client, "award"), "More wins", "achievements")
+    assert "This type already has a field of the type Achievements." in save_type(client, "award", twice).text
 
 
 def test_a_type_in_use_keeps_its_section_and_cant_be_removed(client):

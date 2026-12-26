@@ -1,4 +1,4 @@
-"""Folders on this Mac: the folder chooser, and what an AI read of a project folder may see."""
+"""Folders on this Mac: the folder and file chooser, and what an AI read of a project folder may see."""
 
 from __future__ import annotations
 
@@ -86,9 +86,9 @@ def deny_rules(blocked: list[str]) -> tuple[str, ...]:
     return tuple(f"{tool}(./{path}{tail})" for path in blocked for tool in ("Read", "Grep") for tail in ("", "/**"))
 
 
-# The macOS folder panel, opened from osascript's JavaScript bridge. Creating the panel is the slow part
-# (about 0.7 s), so a chooser is started ahead of time: it creates the panel, waits for "go" on its input,
-# and only then shows it. If the app goes away first, its input closes and it ends without showing anything.
+# The macOS panel to choose a folder or a file, opened from osascript's JavaScript bridge. Creating the panel is the slow part
+# (about 0.7 s), so a chooser is started ahead of time: it creates the panel, waits for "go" (a folder) or
+# "file" and the file types on its input, and only then shows it. If the app goes away first, its input closes and it ends without showing anything.
 CHOOSER = """
 function run() {
   ObjC.import("AppKit");
@@ -100,7 +100,15 @@ function run() {
   panel.allowsMultipleSelection = false;
   panel.message = $("Choose the folder this entry comes from");
   panel.prompt = $("Choose");
-  if ($.NSFileHandle.fileHandleWithStandardInput.availableData.length == 0) return "";
+  var asked = $.NSFileHandle.fileHandleWithStandardInput.availableData;
+  if (asked.length == 0) return "";
+  var words = $.NSString.alloc.initWithDataEncoding(asked, $.NSUTF8StringEncoding).js.trim().split(" ");
+  if (words[0] == "file") {
+    panel.canChooseFiles = true;
+    panel.canChooseDirectories = false;
+    panel.allowedFileTypes = $(words.slice(1));
+    panel.message = $("Choose a file to read");
+  }
   app.activateIgnoringOtherApps(true);
   return panel.runModal == $.NSModalResponseOK ? panel.URL.path.js : "";
 }
@@ -115,14 +123,14 @@ def _start_chooser() -> subprocess.Popen:
 
 
 def warm_chooser() -> None:
-    """Have a chooser waiting, so the next "Choose folder…" shows the panel at once. Quiet if it can't start."""
+    """Have a chooser waiting, so the next "Choose folder…" or "Choose file…" shows the panel at once. Quiet if it can't start."""
     global _ready
     with _ready_lock:
         if _ready is None or _ready.poll() is not None:
             try:
                 _ready = _start_chooser()
             except OSError:
-                _ready = None  # not macOS; choose_folder says so
+                _ready = None  # not macOS; _choose says so
 
 
 def stop_chooser() -> None:
@@ -135,9 +143,17 @@ def stop_chooser() -> None:
 
 
 def choose_folder(timeout: int = 300) -> str:
-    """Open the macOS folder chooser on this Mac. Returns the chosen path, or "" if the user cancelled.
+    return _choose("folder", "go\n", timeout)
 
-    A web page can't see a folder's full path, but the app runs on this Mac, so it can ask macOS.
+
+def choose_file(types: set[str], timeout: int = 300) -> str:
+    return _choose("file", f"file {' '.join(sorted(t.lstrip('.') for t in types))}\n", timeout)
+
+
+def _choose(what: str, ask: str, timeout: int) -> str:
+    """Open the macOS chooser on this Mac. Returns the chosen path, or "" if the user cancelled.
+
+    A web page can't see a full path, but the app runs on this Mac, so it can ask macOS.
     """
     global _ready
     with _ready_lock:
@@ -145,17 +161,17 @@ def choose_folder(timeout: int = 300) -> str:
     try:
         proc = proc or _start_chooser()
     except OSError as exc:
-        raise RuntimeError("The folder chooser needs macOS. Type the folder's path instead.") from exc
+        raise RuntimeError(f"The {what} chooser needs macOS. Type the {what}'s path instead.") from exc
     try:
-        out, err = proc.communicate(input="go\n", timeout=timeout)
+        out, err = proc.communicate(input=ask, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         proc.kill()
         proc.communicate()
-        raise RuntimeError("The folder chooser was open too long and was closed. Try again, or type the path.") from exc
+        raise RuntimeError(f"The {what} chooser was open too long and was closed. Try again, or type the path.") from exc
     finally:
         warm_chooser()
     if proc.returncode != 0:
-        raise RuntimeError(f"The folder chooser didn't open ({err.strip()[-200:]}). Type the folder's path instead.")
+        raise RuntimeError(f"The {what} chooser didn't open ({err.strip()[-200:]}). Type the {what}'s path instead.")
     path = out.strip()
     return path.rstrip("/") or path
 

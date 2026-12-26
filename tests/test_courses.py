@@ -179,8 +179,21 @@ def test_a_waiting_chooser_shows_at_once_and_a_new_one_waits(chooser):
 def test_the_chooser_never_shows_without_go():
     # When its input closes without "go" (the app stopped or crashed), the script ends before showing the panel.
     script = projects.CHOOSER
-    guard = script.index("availableData.length == 0) return")
+    guard = script.index("asked.length == 0) return")
+    assert script.index("var asked = $.NSFileHandle.fileHandleWithStandardInput.availableData") < guard
     assert guard < script.index("activateIgnoringOtherApps") < script.index("runModal")
+
+
+def test_choose_file_asks_for_the_kinds_the_app_reads(env, chooser):
+    chooser.result = (0, "/Users/you/Documents/resume.docx\n", "")
+    with TestClient(app) as client:
+        assert client.post("/library/choose-file").json() == {"path": "/Users/you/Documents/resume.docx"}
+        assert [c.input for c in chooser.made if c.input] == ["file docx md pdf txt\n"]
+        assert client.post("/library/choose-file", headers={"origin": "https://evil.example"}).status_code == 403
+        chooser.result = (1, "", "something broke")
+        assert "The file chooser didn't open" in client.post("/library/choose-file").json()["error"]
+        page = client.get("/library/import").text
+    assert 'data-choose-file="lines"' in page and 'id="lines"' in page
 
 
 def test_choose_folder_cancel_errors_and_no_macos(chooser, monkeypatch):

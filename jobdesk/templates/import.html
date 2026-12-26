@@ -30,8 +30,9 @@
   <section class="card">
     <h2>Links, files or text</h2>
     <div class="stack">
-      {{ field(errors, 'lines', 'Links or files', lines, rows=4, hint='(one per line)',
+      {{ field(errors, 'lines', 'Links or files', lines, rows=4, hint='(one per line)', id='lines',
                help='A file (.docx, .pdf, .md, .txt), a Lark page or pasted text can give several entries: work, projects, courses, education and more.') }}
+      <div class="actions"><button class="btn small" type="button" data-choose-file="lines">Choose file…</button><span class="small" role="status"></span></div>
       <details {{ 'open' if text }}><summary class="small">Or paste text</summary>
         {{ field(errors, 'text', 'Text', text, rows=8, help='For a page the app can’t open. The new entries get no Source.') }}</details>
     </div>

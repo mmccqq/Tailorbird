@@ -235,6 +235,15 @@ def choose_folder() -> Any:
         return JSONResponse({"error": str(exc)})
 
 
+@app.post("/library/choose-file")
+def choose_file() -> Any:
+    """The same for one file to import: only the kinds of file that the app can read."""
+    try:
+        return JSONResponse({"path": projects.choose_file(courses.DOC_TYPES)})
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)})
+
+
 # Every form below follows the same steps. With "redraw", the page shows what was typed again, because a choice such as
 # the entry's type changes which fields the form has. With a problem, nothing is saved and what was typed stays.
 

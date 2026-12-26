@@ -168,19 +168,20 @@
     }));
   }
 
-  // "Choose folder…" asks the app to open the macOS folder chooser. A text box gets the folder as a new line, and a field
-  // for one folder gets it as its value.
+  // "Choose folder…" and "Choose file…" ask the app to open the macOS chooser. A text box gets the path as a new line, and
+  // a field for one folder gets it as its value.
   let choosing = false;  // a second click while the panel is open does nothing
-  async function chooseFolder(btn) {
+  async function choosePath(btn) {
     if (choosing) return;
+    const what = btn.dataset.chooseFile ? "file" : "folder";
     choosing = true;
     const note = btn.parentElement.querySelector("[role=status]");
     const say = (text, error) => { note.textContent = text; note.className = "small " + (error ? "bad-text" : "muted"); };
     say("", false);
     try {
-      const data = await (await fetch("/library/choose-folder", { method: "POST" })).json();
+      const data = await (await fetch(`/library/choose-${what}`, { method: "POST" })).json();
       if (data.path) {
-        const box = document.getElementById(btn.dataset.chooseFolder), chosen = box.closest("[data-chosen]");
+        const box = document.getElementById(btn.dataset.chooseFile || btn.dataset.chooseFolder), chosen = box.closest("[data-chosen]");
         const lines = box.matches("textarea") ? box.value.split("\n").map((x) => x.trim()).filter(Boolean) : [];
         if (!lines.includes(data.path)) box.value = [...lines, data.path].join("\n");
         box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -191,17 +192,17 @@
           chosen.querySelector(".primary").focus();
         }
       } else if (data.error) say(data.error, true);
-      else say("No folder chosen.", false);
+      else say(`No ${what} chosen.`, false);
     } catch (_) {
-      say("The folder chooser didn't answer. Type the folder's path instead.", true);
+      say(`The ${what} chooser didn't answer. Type the ${what}'s path instead.`, true);
     }
     choosing = false;
   }
 
   function choosers() {
     document.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-choose-folder]");
-      if (btn) chooseFolder(btn);
+      const btn = ev.target.closest("[data-choose-folder], [data-choose-file]");
+      if (btn) choosePath(btn);
     });
   }
 

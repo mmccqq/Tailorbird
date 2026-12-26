@@ -218,7 +218,8 @@ def test_removing_a_field_keeps_its_text_and_adding_it_again_brings_it_back(clie
     add_entry(title="Engineer", **{ident: "Four people"})
     add_entry(title="Helper")
     page = client.get("/settings/types/work").text
-    assert "Filled in 1 entry" in page and "1 entry keeps the text, under “More fields”." in page
+    assert "Filled in 1 entry" in page and "the text in your entries stays there, under “More fields”." in page
+    assert "Remove “" not in page  # nothing is lost, so removing a field from a type asks nothing
     save_type(client, "work", without_field(type_form(client, "work"), "Team size"))
     assert "More fields · 1 filled in" in client.get("/library/entries/1/edit").text
     assert "More fields" not in client.get("/library/entries/2/edit").text

@@ -263,7 +263,7 @@
       const row = btn.closest("[data-row]"), saved = row.dataset.saved, typed = typedIn(row);
       const name = row.querySelector("[data-name]");
       const question = row.dataset.row.replace("“{name}”", name && name.value.trim() ? `“${name.value.trim()}”` : "this field");
-      if ((saved || typed) && !confirm(question)) return;
+      if (question && (saved || typed) && !confirm(question)) return;  // no question: nothing is lost
       if (saved) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "removed", value: saved }));
       const next = row.parentElement.querySelector("[data-add]");
       row.remove();

@@ -14,7 +14,7 @@ from jobdesk import db, tasks
 from jobdesk.ai import prompts, schemas
 from jobdesk.main import app
 from jobdesk.services import applications, documents, jobs, library, resume_doc, reviews, scoring, versions
-from conftest import add_entry, add_two_entries
+from conftest import add_entry, add_two_entries, entry_form_data
 from test_flow import JOB_LINK, JD, MATCH, RESUME, extract
 
 REQ = [{"importance": "required", "text": "Python"}, {"importance": "preferred", "text": "Go"},
@@ -138,6 +138,17 @@ def test_an_edit_of_an_old_resume_keeps_what_came_from_entries_that_are_gone(sce
     after = resume()["content_data"]
     assert after["summary"] == "One new line." and _shown(resume()) == (["Relevant coursework: Networking"], ["https://example.org/code"])
     assert after["citations"] == before["citations"] and after["used_entry_ids"] == before["used_entry_ids"]
+
+
+def test_saving_the_resume_as_the_page_shows_it_changes_nothing(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    before = documents.get(ident, "resume")["content_data"]
+    c.post(f"{url}/resume/save", data=entry_form_data(c.get(url).text, "resume-form"))
+    after = documents.get(ident, "resume")
+    assert after["content_data"] == before and before["skills"] == RESUME["skills"]
+    assert "Python, Go" in resume_doc.docx_text(Path(after["docx_path"]))
 
 
 def test_an_edit_follows_the_library_for_entries_that_are_there(scenario):

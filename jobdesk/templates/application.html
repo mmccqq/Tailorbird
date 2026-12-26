@@ -83,7 +83,7 @@
     <form method="post" action="/applications/{{ app.id }}/resume/save" class="stack resume-form">
       <label>Summary <textarea name="summary" rows="3">{{ c.summary }}</textarea></label>
       <label>Skills (one line each: <code>Category: item, item</code>)
-        <textarea name="skills" rows="{{ (c.skills|length) + 1 }}">{% for s in c.skills %}{{ s.category }}: {{ s.items }}
+        <textarea name="skills" rows="{{ (c.skills|length) + 1 }}">{% for s in c.skills %}{{ s.category }}: {{ s['items'] }}
 {% endfor %}</textarea></label>
       <h3>Projects</h3>
       {% for p in c.projects %}

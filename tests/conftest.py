@@ -90,9 +90,9 @@ def add_two_entries(confirmed: bool = True) -> None:
               skills="Python", gaps="no results")
 
 
-def entry_form_data(page: str) -> dict[str, list[str]]:
-    """What a browser would send for the form on this page, before the user changes anything."""
-    form = re.sub(r"<template.*?</template>", "", page.split("data-form")[1].split("</form>")[0], flags=re.S)
+def entry_form_data(page: str, form: str = "data-form") -> dict[str, list[str]]:
+    """What a browser would send for the form on this page, before the user changes anything. form: a text in its tag."""
+    form = re.sub(r"<template.*?</template>", "", page.split(form)[1].split("</form>")[0], flags=re.S)
     data: dict[str, list[str]] = {}
     for m in re.finditer(r"<input([^>]*)>|<textarea([^>]*)>(.*?)</textarea>|<select([^>]*)>(.*?)</select>", form, re.S):
         attributes = m[1] or m[2] or m[4] or ""

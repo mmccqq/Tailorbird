@@ -61,6 +61,7 @@ code { background: var(--bg); padding: 1px 4px; border-radius: 4px; font-size: 1
   font-weight: 700; font-size: 20px; letter-spacing: -.025em; color: var(--text);
 }
 .brand img { border-radius: 9px; }
+.brand .tag { margin-left: -4px; padding: 1px 4px; }
 .sidebar nav a { display: block; padding: 7px 10px; border-radius: 7px; color: var(--text); margin-bottom: 2px; }
 .sidebar nav a:hover { background: var(--bg); text-decoration: none; }
 .sidebar nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

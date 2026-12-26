@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from jobdesk import db, tasks
-from jobdesk.main import app
+from jobdesk.main import app, templates
 from jobdesk.services import library
 
 JD = """Huawei Canada has an immediate Co-op opening for an Engineer.
@@ -269,3 +272,22 @@ def test_ai_test_on_settings_and_dashboard(env, client, monkeypatch):
     assert "Test AI connection" in page and "Connected: claude-opus-5-5" in page
     assert "chrome-extension" in page  # where to load the extension from
     assert "Connected: claude-opus-5-5" in client.get("/").text
+
+
+def test_copy_label_shows_in_sidebar_and_title(client, monkeypatch):
+    monkeypatch.setitem(templates.env.globals, "copy_label", "dev")
+    page = client.get("/library").text
+    assert "<title>Library · Tailorbird (dev)</title>" in page
+    assert '<span class="tag">dev</span>' in page.split("</aside>")[0]
+    monkeypatch.setitem(templates.env.globals, "copy_label", "")
+    page = client.get("/library").text
+    assert "<title>Library · Tailorbird</title>" in page
+    assert 'class="tag"' not in page.split("</aside>")[0]
+
+
+def test_copy_label_comes_from_the_environment():
+    show = [sys.executable, "-c", "from jobdesk import config; print(repr(config.COPY_LABEL))"]
+    env = {k: v for k, v in os.environ.items() if k != "JOBDESK_LABEL"}
+    root = Path(__file__).parent.parent
+    assert subprocess.check_output(show, env=env, cwd=root, text=True).strip() == "''"
+    assert subprocess.check_output(show, env={**env, "JOBDESK_LABEL": "test"}, cwd=root, text=True).strip() == "'test'"

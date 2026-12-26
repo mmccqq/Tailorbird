@@ -126,6 +126,7 @@ def days_until(value: str | None) -> int | None:
 templates.env.filters["fdate"] = fmt_date
 templates.env.globals["days_until"] = days_until
 templates.env.globals["STATUSES"] = applications.STATUSES
+templates.env.globals["copy_label"] = config.COPY_LABEL
 
 
 # --------------------------------------------------------------- dashboard

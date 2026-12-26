@@ -17,6 +17,7 @@ WORKSPACE_DIR = APP_DIR.parent  # .../Job_hunting
 DATA_DIR = Path(os.environ.get("JOBDESK_DATA_DIR", APP_DIR / "data"))
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("JOBDESK_PORT", "8765"))
+COPY_LABEL = os.environ.get("JOBDESK_LABEL", "").strip()  # tells a second copy, such as "dev", from the real app
 
 
 def db_path() -> Path:

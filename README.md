@@ -13,6 +13,12 @@ cd ~/Documents/projects/Job_hunting/Tailorbird
 
 Open **http://127.0.0.1:8765**. The app only accepts connections from this Mac.
 
+To run a second copy from another folder, give it its own port and a label. The label shows after the app's name, so you can tell the copies apart:
+
+```sh
+JOBDESK_PORT=8766 JOBDESK_LABEL=dev ./run.sh
+```
+
 ## First-time setup
 
 1. **Library.** On first start, the app reads your base Word resume (Settings → Base resume) and the AI turns it into library entries. Open **Library**, check each entry, and click **Confirm**. Only confirmed entries are used.

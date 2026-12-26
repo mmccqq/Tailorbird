@@ -41,7 +41,7 @@ JOBDESK_PORT=8766 JOBDESK_LABEL=dev ./run.sh
 
 The next startup adds database columns and tables.
 
-**The new library starts empty, once.** The first start after this update saves every text of your old library to `data/old-library-<date>.txt`, then takes the old entries, sources and proposed changes out of the app. Jobs, applications, versions, personal notes, settings and your profile summary stay. Old resumes keep their text. Entry numbers go on, so an old resume never points at the wrong new entry. If anything goes wrong, the change is undone and the app stops with the reason.
+**The new library starts empty, once.** The first start after this update saves every text of your old library to `data/old-library-<date>.txt`, then takes the old entries, sources and proposed changes out of the app. Jobs, applications, versions, personal notes, settings and your profile summary stay. Old resumes keep their text, and an edit keeps the coursework line, links and evidence that came from old entries. Entry numbers go on, so an old resume never points at the wrong new entry. If anything goes wrong, the change is undone and the app stops with the reason.
 
 The separate writing rules were removed: their default text now sits inside the resume, cover letter and interview answer prompts on the **Guide** page, where you can edit it. Use **Analyze again** on earlier postings to build a requirement list and content plan. Use **Save snapshot** to archive earlier application documents or external edits, then **Rebuild PDF from Word** for changes made in Word. The in-app text editor retains the last structured draft. Editing it generates a new Word file.
 

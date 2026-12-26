@@ -24,7 +24,7 @@ import urllib.request
 from contextlib import closing
 from pathlib import Path
 
-CORE_TABLES = ("settings", "tasks", "source_docs", "library_entries", "jobs", "applications")
+CORE_TABLES = ("settings", "tasks", "library_entries", "jobs", "applications")
 TASK_STATUSES = ("queued", "running", "waiting")
 NOT_BACKED_UP = {"jobdesk.db", "jobdesk.db-wal", "jobdesk.db-shm", "ai-scratch", "server.log"}
 APP_COMMAND = "uvicorn jobdesk.main:app"

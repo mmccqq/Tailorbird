@@ -138,6 +138,18 @@ def test_several_lines_go_on_when_one_fails(client, env, folder):
     assert "Old App" in client.get("/library/import/entries").text and len(library.list_entries()) == 3
 
 
+def test_an_import_is_saved_with_its_task_or_not_at_all(client, folder, monkeypatch):
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt  # the app stops at the second line
+    real = tasks.add
+    monkeypatch.setattr(tasks, "add", lambda conn, kind, label, *rest: stopped() if "notes" in label else real(conn, kind, label, *rest))
+    with pytest.raises(KeyboardInterrupt):
+        imports.start(f"{folder}\n/Users/you/notes.md", "")
+    assert not db.query("SELECT id FROM imports") and not db.query("SELECT id FROM tasks")
+    for path in ("/library", "/library/import", "/library/import/entries"):
+        assert client.get(path).status_code == 200
+
+
 def test_the_usage_limit_pauses_one_line(client, env, folder):
     env["fake"].responses["read_project"] = ai_engine.UsageLimitError("Claude plan usage limit reached.")
     page = bring_in(client, folder, text="I was a backend intern.")

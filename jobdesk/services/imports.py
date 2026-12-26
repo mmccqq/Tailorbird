@@ -43,10 +43,11 @@ def _start(rows: list[dict[str, Any]]) -> None:
     with db.tx() as conn:
         conn.execute("BEGIN IMMEDIATE")
         run = conn.execute("SELECT COALESCE(MAX(run), 0) FROM imports").fetchone()[0] + (0 if now and now["open"] else 1)
-        ids = [conn.execute("INSERT INTO imports (run, ref, text, course) VALUES (?, ?, ?, ?)",
-                            (run, r["ref"], r.get("text", ""), db.dumps(r.get("course", {})))).lastrowid for r in rows]
-    for ident, r in zip(ids, rows):
-        tasks.enqueue("import_entries", f"Import {sources.name(r['ref']) or 'pasted text'}", "import", ident)
+        for r in rows:
+            ident = conn.execute("INSERT INTO imports (run, ref, text, course) VALUES (?, ?, ?, ?)",
+                                 (run, r["ref"], r.get("text", ""), db.dumps(r.get("course", {})))).lastrowid
+            tasks.add(conn, "import_entries", f"Import {sources.name(r['ref']) or 'pasted text'}", "import", ident)
+    tasks.wake()
 
 
 def current() -> dict[str, Any] | None:

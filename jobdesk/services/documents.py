@@ -214,6 +214,27 @@ def _prepare(data, entries, job):
     return content
 
 
+def _keep_what_is_gone(content: dict[str, Any], old: dict[str, Any], selected: list[str]) -> None:
+    """The coursework line, the links and the citations are made from the library. Where an entry isn't in the library any
+    more, an edit keeps what the resume had, so it changes only what the user typed."""
+    everything = library.list_entries()
+    there = {e["id"] for e in everything}
+    if not {str(ident) for ident in there}.issuperset(selected):
+        content["layout"]["courses"] = old.get("layout", {}).get("courses", [])
+    linked = {e["title"].casefold() for e in everything if e["section"] == "projects" and e["link"].get("value")}
+    links = {p["name"].casefold(): p["link"] for p in old.get("projects", []) if p.get("link")}
+    for project in content["projects"]:
+        name = project["name"].casefold()
+        if content["layout"].get("links") == "on" and name in links and name not in linked:
+            project["link"] = links[name]
+    bullets = {c["bullet"] for c in content["citations"]}
+    before = [c for c in old.get("citations", []) if c["bullet"] in bullets]  # the same rows in the same order
+    for cite, was in zip(content["citations"], before, strict=True):
+        if not there.issuperset(was["entries"]):
+            cite.update(entries=was["entries"], achievements=was["achievements"])
+    content["used_entry_ids"] = [i for i in old.get("used_entry_ids", []) if i in content["used_entry_ids"] or i not in there]
+
+
 def queue_resume(app_id: int) -> int:
     return tasks.enqueue("tailor_resume", "Tailor resume", "application", app_id,
                          options={"expected": versions.capture(app_id, "resume") or 0})
@@ -236,6 +257,7 @@ def save_resume_edits(app_id: int, content: dict[str, Any]) -> None:
     job = jobs.get(app["job_id"])
     job["layout"] = layout(app, entries)
     content = _prepare({**old, **content}, entries, job)
+    _keep_what_is_gone(content, old, preferences(app).get("courses", []))
     warnings = fact_warnings(content, entries)
     result = export(app, "resume", content)
     if result["pages"] and result["pages"] > 1:

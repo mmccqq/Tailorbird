@@ -112,6 +112,22 @@ def test_the_new_library_starts_empty_and_keeps_the_rest(old_app):
     assert not db.query("PRAGMA foreign_key_check")
 
 
+def test_going_back_to_the_old_version_once_keeps_the_new_library(env):
+    ident = add_entry()
+    library.save_story("The outage", "I fixed it.", ident)
+    before = rows("library_entries"), rows("stories")
+    with closing(sqlite3.connect(config.db_path())) as conn:  # what the old version does when it starts
+        conn.executescript(re.sub(r"DROP TABLE \w+;", "", OLD_TABLES).replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS"))
+        for column in ("achievements", "links", "folder"):
+            conn.execute(f"ALTER TABLE library_entries ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    db.init_db()
+    [entry] = rows("library_entries")
+    assert {k: entry[k] for k in before[0][0]} == before[0][0] and rows("stories") == before[1]
+    assert not list(config.DATA_DIR.glob("old-library-*.txt"))
+    assert library.get_entry(add_entry("project", "Word Counter"))["title"] == "Word Counter"  # and it still takes new ones
+
+
 @pytest.mark.parametrize("problem", ["file", "check"])
 def test_a_failed_start_of_the_new_library_changes_nothing(old_app, monkeypatch, problem):
     before = {table: rows(table) for table in (*KEPT, "library_entries", "source_docs", "import_proposals", "tasks", "settings")}

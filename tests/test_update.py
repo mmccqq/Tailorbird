@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from jobdesk import config
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("tailorbird_update", ROOT / "scripts" / "update.py")
 update = importlib.util.module_from_spec(_spec)
@@ -254,6 +256,15 @@ def test_backup_includes_wal_rows_and_restores_as_a_whole_folder(tmp_path):
     shutil.copytree(backup / "data", data)
     assert notes(data / "jobdesk.db") == before_notes
     assert schema(data / "jobdesk.db") == before_schema
+
+
+def test_the_apps_own_database_can_be_updated(env, tmp_path):
+    """make_db builds its tables from CORE_TABLES, so only the app's real database shows a table that is gone."""
+    args = argparse.Namespace(dir=tmp_path / "copy", data_dir=config.DATA_DIR, backup_dir=tmp_path / "backups")
+    update.check_folders(args)
+    copy = tmp_path / "copy.db"
+    update.copy_database(config.db_path(), copy)
+    update.check_backup(config.db_path(), copy)
 
 
 def test_backup_with_wrong_row_counts_stops_before_the_merge(world, monkeypatch, capsys):

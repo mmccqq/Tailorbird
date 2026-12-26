@@ -105,6 +105,50 @@ def test_independent_review_and_revision(scenario):
     assert len(versions.history(ident, "resume")) == 3
 
 
+def _with_course_and_link(scenario):
+    """An application's resume with a coursework line and a project link. Returns a way to read it again."""
+    c, ident, url, _ = scenario
+    c.post(f"{url}/preferences", data={"section": "resume", "links": "on", "courses": "3"})
+    c.post(f"{url}/resume/generate")
+    finish()
+    return lambda: documents.get(ident, "resume")
+
+
+def _shown(doc):
+    """The coursework line and the links of the Word file."""
+    word = Document(doc["docx_path"])
+    return ([p.text for p in word.paragraphs if p.text.startswith("Relevant coursework")],
+            [link.url for p in word.paragraphs for link in p.hyperlinks])
+
+
+@pytest.mark.parametrize("imported_again", [False, True])
+def test_an_edit_of_an_old_resume_keeps_what_came_from_entries_that_are_gone(scenario, imported_again):
+    fake = scenario[3]
+    [cite] = fake.responses["tailor_resume"]["citations"]
+    fake.responses["tailor_resume"]["citations"] = [cite, {**cite, "entries": [2], "achievements": []}]  # one bullet, two rows
+    resume = _with_course_and_link(scenario)
+    before = resume()["content_data"]
+    assert _shown(resume()) == (["Relevant coursework: Networking"], ["https://example.org/code"]) and [c["entries"] for c in before["citations"]] == [[1], [2]]
+    for ident in (1, 2, 3):
+        library.delete_entry(ident)
+    if imported_again:  # new numbers, and an import never writes a link
+        add_entry("project", "Word Counter")
+        add_entry("course", "Networking")
+    documents.save_resume_edits(scenario[1], {"summary": "One new line."})
+    after = resume()["content_data"]
+    assert after["summary"] == "One new line." and _shown(resume()) == (["Relevant coursework: Networking"], ["https://example.org/code"])
+    assert after["citations"] == before["citations"] and after["used_entry_ids"] == before["used_entry_ids"]
+
+
+def test_an_edit_follows_the_library_for_entries_that_are_there(scenario):
+    resume = _with_course_and_link(scenario)
+    c, ident, url, _ = scenario
+    db.execute("UPDATE library_entries SET fields = replace(fields, '\"public\": true', '\"public\": false') WHERE id = 2")
+    c.post(f"{url}/preferences", data={"section": "resume", "links": "on"})  # the course isn't ticked any more
+    documents.save_resume_edits(ident, {"summary": "One new line."})
+    assert _shown(resume()) == ([], [])
+
+
 def test_letter_context_and_staleness(scenario):
     c, ident, url, fake = scenario
     for n, mode in enumerate(["private", "context", "include", "include"]):

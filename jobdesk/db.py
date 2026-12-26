@@ -288,7 +288,8 @@ def _start_new_library() -> None:
     if the file can't be written or a check fails, the database is as it was.
     """
     with tx() as conn:
-        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'source_docs'").fetchone():
+        # Not the table source_docs: the version before makes it again when it is started once more on the new library.
+        if "source_doc_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(library_entries)")}:
             return
         try:
             conn.execute("BEGIN IMMEDIATE")

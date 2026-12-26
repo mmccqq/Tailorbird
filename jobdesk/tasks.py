@@ -9,6 +9,7 @@ failing.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 import traceback
@@ -50,14 +51,26 @@ def enqueue(kind: str, label: str, ref_type: str = "", ref_id: int | None = None
     )
     if existing:
         return existing["id"]
+    with db.tx() as conn:
+        task_id = add(conn, kind, label, ref_type, ref_id, options)
+    wake()
+    return task_id
+
+
+def add(conn: sqlite3.Connection, kind: str, label: str, ref_type: str = "", ref_id: int | None = None,
+        options: dict | None = None) -> int:
+    """Queue a task in the same transaction as the row it is for, so there is never one without the other. Then call wake()."""
     stamp = db.now()
-    task_id = db.execute(
+    return conn.execute(
         "INSERT INTO tasks (kind, label, ref_type, ref_id, status, created_at, updated_at, options) "
         "VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
         (kind, label, ref_type, ref_id, stamp, stamp, db.dumps(options or {})),
-    )
+    ).lastrowid
+
+
+def wake() -> None:
+    """Look for queued tasks now, instead of a few seconds later."""
     _wake.set()
-    return task_id
 
 
 def get(task_id: int) -> dict[str, Any] | None:

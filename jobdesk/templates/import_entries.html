@@ -28,7 +28,8 @@
       {% elif t.status == 'running' %}Started <span class="elapsed" data-since="{{ t.updated_at }}">just now</span> ago{% if t.progress %} · {{ t.progress }}{% endif %}
       {% elif t.status in ('error', 'waiting') %}{{ t.error }}
         <form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button class="btn small">Try again</button></form>
-      {% else %}{{ n or 'No' }} new {{ 'entry' if n == 1 else 'entries' }}{% if r.already_list %} · already in your library: {% for e in r.already_list %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% elif not n %}. The AI found nothing about your experience there.{% endif %}{% endif %}</td>
+      {% else %}{{ n or 'No' }} new {{ 'entry' if n == 1 else 'entries' }}{% if r.already_list %} · already in your library: {% for e in r.already_list %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% elif not n %}. The AI found nothing about your experience there.{% endif %}
+        {% for e in r.already_list if e.left_out %}<div>New skills left out: <strong>{{ e.left_out|join(', ') }}</strong>. To add them, <a href="/library/entries/{{ e.id }}/edit">edit {{ e.title }}</a>.</div>{% endfor %}{% endif %}</td>
   </tr>
   {% endfor %}
 </table>
@@ -44,7 +45,7 @@
   <tr><th>Entry</th><th class="wide-only">Type</th><th>Status</th><th>Change</th></tr>
   {% for e in entries %}
   <tr data-href="/library/entries/{{ e.id }}">
-    <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}
+    <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% for fact in (e.organization, e.dates) if fact %} <span class="muted">· {{ fact }}</span>{% endfor %}
       {% set about = e.summary or e.fields_list|selectattr('id', 'equalto', 'topics')|map(attribute='value')|first %}{% if about %}<div class="muted small clamp">{{ about }}</div>{% endif %}</td>
     <td class="wide-only"><span class="tag">{{ e.type_name }}</span></td>
     <td>{{ entry_status(e) }}</td>

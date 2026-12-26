@@ -177,6 +177,32 @@ def test_same_title_at_another_place_is_another_entry(client, env):
     assert len(library.list_entries()) == 4  # the same role twice in one text, at different times, stays two entries
 
 
+def test_the_same_role_at_another_time_is_another_entry(client, env):
+    role = {**WORK, "title": "Teaching Assistant", "organization": "Example University", "stories": [], "gaps": []}
+    add_entry("work", "Teaching Assistant", organization="Example University", dates="Sep 2023 - Dec 2023")
+    env["fake"].responses["structure_document"] = {"entries": [
+        {**role, "dates": "Sep 2023 – Dec 2023"},  # the same time, written with a longer dash
+        {**role, "dates": "Sep 2024 - Dec 2024"}, {**role, "dates": ""}]}
+    page = visible(bring_in(client, text="x"))
+    assert "1 new entry · already in your library: Teaching Assistant" in page
+    assert "Teaching Assistant · Example University · Sep 2024 - Dec 2024" in page  # the dates tell the two apart
+    assert [e["dates"] for e in library.list_entries()] == ["Sep 2023 - Dec 2023", "Sep 2024 - Dec 2024"]
+
+
+def test_new_skills_of_an_entry_that_is_left_out_are_named(client, env):
+    known = add_entry("other", "Skills", skills="Python, Go")
+    add_entry("project", "Word Counter", skills="Redis")
+    skills = {"type": "other", "title": "Skills", "summary": "", "skills": ["python", "Docker, Rust", "Redis", "docker"], "stories": [], "gaps": []}
+    env["fake"].responses["structure_document"] = {"entries": [skills]}
+    page = bring_in(client, text="x")
+    assert "New skills left out: Docker, Rust. To add them, edit Skills." in visible(page).replace(" .", ".")  # Redis is in another entry
+    assert f'href="/library/entries/{known}/edit"' in page
+    assert library.get_entry(known)["skills_list"] == ["Python", "Go"]  # the import changes nothing in it
+    data = entry_form_data(client.get(f"/library/entries/{known}/edit").text)
+    client.post(f"/library/entries/{known}", data={**data, "field-skills": "Python, Go, docker"})
+    assert "New skills left out: Rust ." in visible(client.get("/library/import/entries").text)
+
+
 def test_a_new_import_joins_the_list_until_all_is_checked(client, env, folder):
     bring_in(client, folder)
     page = bring_in(client, text="I was a backend intern.")

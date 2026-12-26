@@ -3,6 +3,7 @@ user has confirmed them."""
 
 from __future__ import annotations
 
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -56,11 +57,14 @@ def current() -> dict[str, Any] | None:
     if not rows:
         return None
     by_id = {e["id"]: e for e in library.list_entries()}
+    skills = {name.casefold() for e in by_id.values() for name in e["skills_list"]}
     for r in rows:
         r["task"] = tasks.latest_for("import", r["id"])
         r["is_course"] = bool(db.loads(r["course"], {}).get("name"))
         r["added_ids"] = db.loads(r["added"], [])
-        r["already_list"] = [by_id[i] for i in db.loads(r["already"], []) if i in by_id]
+        left_out = db.loads(r["left_out"], {})
+        r["already_list"] = [{**by_id[i], "left_out": [s for s in left_out.get(str(i), []) if s.casefold() not in skills]}
+                             for i in db.loads(r["already"], []) if i in by_id]
     entries = [by_id[i] for r in rows for i in r["added_ids"] if i in by_id]
     reading = sum(r["task"]["status"] in tasks.ACTIVE for r in rows)
     waiting = [e["id"] for e in entries if not e["confirmed"]]
@@ -134,28 +138,35 @@ def _same(*texts: str) -> tuple[str, ...]:
     return tuple(" ".join(t.split()).casefold() for t in texts)
 
 
+def _dates(text: str) -> str:
+    return re.sub(r"\s*[-–—]\s*", "-", *_same(text))
+
+
 def _save(import_id: int, source: dict[str, Any] | None, items: list[dict[str, Any]]) -> None:
-    """Add the new entries, not confirmed. One the library has already (same type, title and organization) is left out,
-    and so is one that the AI returned twice."""
+    """Add the new entries, not confirmed. One the library has already (same type, title and organization, and no other
+    dates) is left out, but its skills are kept to show the new ones. One that the AI returned twice is left out too."""
     types = entry_types.all_types()
     with db.tx() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        there: dict[tuple[str, ...], int] = {}
-        already, added, seen = set(), [], set()
+        there: dict[tuple[str, ...], list[tuple[int, str]]] = {}
+        already, added, seen, left_out = set(), [], set(), {}
         for row in conn.execute("SELECT id, type, title, fields, sources FROM library_entries").fetchall():
-            organization = next((f["value"] for f in db.loads(row["fields"], []) if f["id"] == "organization"), "")
-            there[_same(row["type"], row["title"], organization)] = row["id"]
+            values = {f["id"]: f["value"] for f in db.loads(row["fields"], [])}
+            there.setdefault(_same(row["type"], row["title"], values.get("organization", "")), []).append(
+                (row["id"], _dates(values.get("dates", ""))))
             if source and any(s["ref"].rstrip("/") == source["ref"] for s in db.loads(row["sources"], [])):
                 already.add(row["id"])  # listed too, so the user notices one with another title
         for item in items:
             title = item.get("title", "").strip() or item.get("organization", "").strip() or "No title"
-            key = _same(item["type"], title, item.get("organization", ""))
-            if key in there:
-                already.add(there[key])
+            key, dates = _same(item["type"], title, item.get("organization", "")), _dates(item.get("dates", ""))
+            known = next((ident for ident, at in there.get(key, []) if at == dates or not at or not dates), None)
+            if known:
+                already.add(known)
+                left_out[known] = entry_form.split_skills(",".join([*left_out.get(known, []), *item.get("skills", [])]))
                 continue
-            if (*key, *_same(item.get("dates", ""))) in seen:
+            if (*key, dates) in seen:
                 continue
-            seen.add((*key, *_same(item.get("dates", ""))))
+            seen.add((*key, dates))
             stamp = db.now()
             ident = conn.execute(
                 "INSERT INTO library_entries (type, title, fields, sources, gaps, confirmed, created_at, updated_at) "
@@ -167,5 +178,5 @@ def _save(import_id: int, source: dict[str, Any] | None, items: list[dict[str, A
                               if s["text"].strip()])
             added.append(ident)
         # The pasted text isn't kept: the entries have what matters.
-        conn.execute("UPDATE imports SET added = ?, already = ?, text = '' WHERE id = ?",
-                     (db.dumps(added), db.dumps(sorted(already)), import_id))
+        conn.execute("UPDATE imports SET added = ?, already = ?, left_out = ?, text = '' WHERE id = ?",
+                     (db.dumps(added), db.dumps(sorted(already)), db.dumps(left_out), import_id))

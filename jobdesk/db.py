@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS imports (
     text TEXT NOT NULL DEFAULT '',
     course TEXT NOT NULL DEFAULT '{}',
     added TEXT NOT NULL DEFAULT '',
-    already TEXT NOT NULL DEFAULT '[]'
+    already TEXT NOT NULL DEFAULT '[]',
+    left_out TEXT NOT NULL DEFAULT '{}'
 );
 
 -- What a read of an entry's Source suggests. field: a field's id, "story" or "gap". found: whether the quote really is in

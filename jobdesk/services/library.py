@@ -310,16 +310,19 @@ def save_evidence(entry_id, data):
         return
     records = entry["achievements_list"]
     ident = data.get("id", "")
+    place = len(records)
     if ident:
-        records = [a for a in records if a["id"] != ident]
-        if len(records) == len(entry["achievements_list"]):
+        ids = [a["id"] for a in records]
+        if ident not in ids:
             raise ValueError("This achievement has changed. Refresh the entry.")
+        place = ids.index(ident)
+        records = [a for a in records if a["id"] != ident]
     if data.get("action") != "remove":
         item = _achievement(data)
         if not item["action"].strip() or not item["source"].strip():
             raise ValueError("Include the contribution and its source.")
         item.update(id=ident or item["id"], confirmed=data.get("confirmed") == "on")
-        records.append(item)
+        records.insert(place, item)
     db.execute("UPDATE library_entries SET achievements=?, updated_at=? WHERE id=?",
                (db.dumps(records), db.now(), entry_id))
 

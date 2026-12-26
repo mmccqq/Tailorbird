@@ -94,6 +94,18 @@ def test_stable_import_and_merge(env):
     assert len(library.list_entries()) == 2 and all(p["missing"] for p in library.proposals(doc_id))
 
 
+def test_saving_an_achievement_keeps_its_place(env):
+    doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
+    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
+    for action in ("First", "Second", "Third"):
+        library.save_evidence(1, {"action": action, "source": "notes"})
+    ids = [a["id"] for a in library.get_entry(1)["achievements_list"]]
+    library.save_evidence(1, {"id": ids[0], "action": "First, edited", "source": "notes", "confirmed": "on"})
+    saved = library.get_entry(1)["achievements_list"]
+    assert [a["id"] for a in saved] == ids
+    assert saved[0]["action"] == "First, edited" and saved[0]["confirmed"]
+
+
 def test_independent_review_and_revision(scenario):
     c, ident, url, fake = scenario
     c.post(f"{url}/resume/generate")

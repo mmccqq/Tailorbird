@@ -23,7 +23,7 @@ CHIP_LABELS = {"shorten_resume": "Shorten to one page", "rating_repair": "Fix mi
 
 FLOWS: list[dict[str, Any]] = [
     {"id": "setup", "tab": "Set up", "title": "Set up, once",
-     "caption": "Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template.",
+     "caption": "Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template. It tailors the Summary, Skills, Projects and Experience of your resume. Put any other section, such as Certificates, after Education: above it, the section gets lost for now.",
      "nodes": {
          "a": (0, "you", "Choose base resume|and applications folder"),
          "b": (1, "app", "Copy your resume into|a template (original kept)"),
@@ -41,15 +41,16 @@ FLOWS: list[dict[str, Any]] = [
      "nodes": {
          "a": (0, "you", "Write an entry, or import|folders, links and files"),
          "r": (1, "ai", "Read each one, and|write new entries", "opt"),
-         "c": (2, "you", "Is it true?|Confirm the entry", "gate"),
-         "s": (3, "app", "List the skills of your|confirmed entries"),
-         "p": (4, "ai", "Write your profile summary|from confirmed entries", "opt"),
-         "d": (5, "you", "Add stories, personal notes|and basic information", "opt"),
-         "e": (6, "you", "Later: edit an entry, or|click Read next to its Source"),
-         "u": (7, "ai", "Look for what is new|in its folder, page or file", "opt"),
-         "q": (8, "app", "Look up every quote; leave|out what you have or skipped"),
-         "k": (9, "you", "Tick what is true,|skip the rest", "end")},
-     "edges": [("a", "c", {"text": "by hand"}), ("a", "r", {"text": "import"}), ("r", "c", {"text": "not confirmed yet"}),
+         "n": (2, "app", "Leave out what you have,|but name its new skills"),
+         "c": (3, "you", "Is it true?|Confirm the entry", "gate"),
+         "s": (4, "app", "List the skills of your|confirmed entries"),
+         "p": (5, "ai", "Write your profile summary|from confirmed entries", "opt"),
+         "d": (6, "you", "Add stories, personal notes|and basic information", "opt"),
+         "e": (7, "you", "Later: edit an entry, or|click Read next to its Source"),
+         "u": (8, "ai", "Look for what is new|in its folder, page or file", "opt"),
+         "q": (9, "app", "Look up every quote; leave|out what you have or skipped"),
+         "k": (10, "you", "Tick what is true,|skip the rest", "end")},
+     "edges": [("a", "c", {"text": "by hand"}), ("a", "r", {"text": "import"}), ("r", "n", {"text": "new entries"}), ("n", "c", {"text": "not confirmed yet"}),
                ("c", "s", {"text": "confirmed"}), ("s", "p", {"text": "update profile"}), ("p", "d"),
                ("d", "e", {"text": "days later"}), ("e", "u", {"text": "Read"}), ("u", "q", {"text": "suggestions"}), ("q", "k")],
      "prompts": {

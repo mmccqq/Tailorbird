@@ -57,3 +57,14 @@ def test_every_prompt_tag_in_the_diagrams_is_described():
     tags = {key for page in PRODUCT.glob("*.html")
             for group in re.findall(r'data-prompts="([^"]*)"', page.read_text()) for key in group.split()}
     assert tags and tags <= set(prompt_data())
+
+
+def test_the_numbers_on_the_homepage_match_the_pages():
+    shown = {name: number for number, name in re.findall(r"<b>([^<]*)</b><span>([^<]*)</span>", (PRODUCT / "index.html").read_text())}
+    areas = [(PRODUCT / f"{name}.html").read_text() for name in ("library", "jobs", "application", "tracker", "setup")]
+    prompts = prompt_data()
+    assert int(shown["feature areas"]) == sum(page.count('<div class="card"><h3>') for page in areas)
+    assert int(shown["screens"]) == sum(page.split(">Screens<")[1].count("<tr><td>") for page in areas)
+    assert int(shown["AI prompts you can edit"]) == len(prompts)
+    assert int(shown["AI assists"]) == sum(not item["shared"] for item in prompts.values())
+    assert f"all {len(prompts)} prompts" in (PRODUCT / "setup.html").read_text()

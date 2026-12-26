@@ -14,6 +14,7 @@ from jobdesk.ai import engine as ai_engine
 from jobdesk.ai import prompts
 from jobdesk.main import app
 from jobdesk.services import courses, library, projects
+from conftest import add_read_achievement
 
 ROOT_SETUP = {"name": "CS 1000 Example Systems", "school": "Example University", "term": "Fall 2026"}
 
@@ -239,8 +240,8 @@ def blended_project(env, root: Path) -> int:
     doc_id = projects.add_folder(str(root))
     tasks.run_pending_sync()
     [old] = library.list_entries(doc_id)
-    aid = old["achievements_list"][0]["id"]
-    library.save_evidence(old["id"], {"id": aid, "action": "Built the store", "source": "hw1/README.md", "confirmed": "on"})
+    db.execute("UPDATE library_entries SET achievements = ? WHERE id = ?",
+               (db.dumps([{**a, "confirmed": True} for a in old["achievements_list"]]), old["id"]))
     library.set_confirmed(old["id"], True)
     return old["id"]
 
@@ -619,8 +620,7 @@ def test_a_skill_only_a_course_backs_is_flagged(env):
     assert not any('"Python"' in w for w in warnings)
     # A confirmed achievement of the course that shows hands-on use is enough.
     course = next(e for e in library.confirmed_entries() if e["type"] == "course")
-    library.save_evidence(course["id"], {"action": "Deployed the lab app on Kubernetes", "source": "hw1/README.md",
-                                         "confirmed": "on"})
+    add_read_achievement(course["id"], "Deployed the lab app on Kubernetes", "hw1/README.md")
     assert not documents.fact_warnings(content, library.confirmed_entries())
     for key in ("verify_resume", "review_letter"):
         assert "course entry shows only" in prompts.default(key)

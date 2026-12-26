@@ -72,7 +72,7 @@
     {% for field, before, after in proposal.changes %}
       <tr><td><label class="check"><input type="checkbox" name="{{ field }}">{{ field|replace('_',' ') }}</label></td>
       {% for value in [before, after] %}<td class="pre">{% if value is string %}{{ value or '—' }}{% else %}
-        {% for item in value %}{% if item is mapping %}{% for k,v in item.items() if v and k not in ['id','confirmed'] %}<b>{{ k }}</b> {{ v }}<br>{% endfor %}{% else %}{{ item }}<br>{% endif %}{% else %}—{% endfor %}
+        {% for item in value %}{% if field == 'achievements' %}<div>{{ item|achievement_text }}</div>{% elif item is mapping %}{% for k,v in item.items() if v and k not in ['id','confirmed'] %}<b>{{ k }}</b> {{ v }}<br>{% endfor %}{% else %}{{ item }}<br>{% endif %}{% else %}—{% endfor %}
       {% endif %}</td>{% endfor %}</tr>
     {% endfor %}
     </tbody></table></div>

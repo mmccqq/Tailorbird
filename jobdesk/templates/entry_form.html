@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% set name = (entry.title or '(untitled)') if entry else '' %}
+{% block title %}{{ 'Edit ' ~ (entry.title or 'entry') if entry else 'New entry' }}{% endblock %}
+{% set course = v.type == 'course' %}
+
+{% macro attrs(key, help='') %}{% if errors.get(key) %} aria-invalid="true" aria-describedby="note-{{ key }}"{% elif help %} aria-describedby="note-{{ key }}"{% endif %}{% endmacro %}
+{% macro note(key, help='') %}{% if errors.get(key) %}<div class="field-error" id="note-{{ key }}">{{ errors[key] }}</div>{% elif help %}<div class="help" id="note-{{ key }}">{{ help }}</div>{% endif %}{% endmacro %}
+
+{# rows > 0 makes a text box. for_course: what the label says when the type is a course. #}
+{% macro field(key, label, rows=0, for_course='', hint='', help='', required=False) %}
+<div class="field{{ ' wide' if rows }}">
+  <label><span>{% if for_course %}<span data-label="{{ label }}" data-label-course="{{ for_course }}">{{ for_course if course else label }}</span>{% else %}{{ label }}{% endif %}{{ ' ' ~ hint if hint }}{% if required %} <span class="req-mark">required</span>{% endif %}</span>
+    {% if rows %}<textarea name="{{ key }}" rows="{{ rows }}"{{ attrs(key, help) }}>{{ v[key] }}</textarea>
+    {% else %}<input name="{{ key }}" value="{{ v[key] }}"{{ attrs(key, help) }}>{% endif %}</label>
+  {{ note(key, help) }}
+</div>
+{% endmacro %}
+
+{% macro achievement(i, a) %}
+{% set key = 'achievement-' ~ i %}
+<div class="achievement" data-row="Remove this achievement? Saved resumes that cite it keep their text. It is gone when you save the entry.">
+  <input type="hidden" name="achievement_id" value="{{ a.id }}">
+  <label><span><span data-number="Achievement">Achievement</span>{% if a.draft %} <span class="status lib-draft">Draft</span>{% endif %}</span>
+    <textarea name="achievement_text" rows="3"{{ attrs(key) }}>{{ a.text }}</textarea></label>
+  {{ note(key) }}
+  {% if a.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ a.id }}" {{ 'checked' if a.ok }}> This achievement is true (confirm)</label>{% endif %}
+  <button class="btn small danger" type="button" data-remove-row>Remove…</button>
+</div>
+{% endmacro %}
+
+{% macro own_field(i, p) %}
+{% set key = 'property-' ~ i %}
+<div class="prop-row" data-row="Remove this field and its text? It is gone when you save the entry.">
+  <input type="hidden" name="property_id" value="{{ p.id }}">
+  <div class="field"><label>Name <input name="property_name" value="{{ p.name }}" placeholder="For example, Team size"{{ attrs(key ~ '-name') }}></label>{{ note(key ~ '-name') }}</div>
+  <div class="field"><label>Text <textarea name="property_value" rows="1"{{ attrs(key ~ '-value') }}>{{ p.value }}</textarea></label>{{ note(key ~ '-value') }}</div>
+  <div class="field"><label>Who may see it <select name="property_seen_by"{{ attrs(key ~ '-seen_by') }}>
+    {% for value, text in seen_by.items() %}<option value="{{ value }}" {{ 'selected' if p.seen_by == value }}>{{ text }}</option>{% endfor %}</select></label>{{ note(key ~ '-seen_by') }}</div>
+  <button class="btn small danger" type="button" data-remove-row>Remove…</button>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › {% if entry %}<a href="/library/entries/{{ entry.id }}">Entry #{{ entry.id }}</a> › Edit{% else %}New entry{% endif %}</span></div>
+<h1 class="break">{{ 'Edit ' ~ name if entry else 'New entry' }}</h1>
+
+<form method="post" action="/library/entries{{ '/' ~ entry.id if entry }}" novalidate data-entry-form {{ 'data-unsaved' if errors }}>
+  {% for ident in v.removed %}<input type="hidden" name="removed" value="{{ ident }}">{% endfor %}
+
+  <section class="card">
+    <h2>Basics</h2>
+    <div class="form-grid">
+      <div class="field"><label><span>Type <span class="req-mark">required</span></span>
+        <select name="type"{{ attrs('type') }}>
+          {% if not entry %}<option value="">Choose one</option>{% endif %}
+          {% for t in types %}<option value="{{ t }}" {{ 'selected' if t == v.type }}>{{ t|capitalize }}</option>{% endfor %}</select></label>{{ note('type') }}</div>
+      {{ field('title', 'Title', required=True) }}
+      {{ field('organization', 'Organization') }}
+      {{ field('location', 'Location') }}
+      {{ field('dates', 'Dates') }}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>What you did</h2>
+    <div class="form-grid">
+      {{ field('what_i_did', 'What I did', 5, 'Coursework', help='In your own words.') }}
+      {{ field('results', 'Results', 3, hint='(one per line)') }}
+      {{ field('skills', 'Skills and tools', 2, 'Topics studied', '(comma-separated)') }}
+      <div class="wide stack">
+        {% for a in v.achievements %}{{ achievement(loop.index0, a) }}{% endfor %}
+        <template id="new-achievement">{{ achievement('new', {'id': '', 'text': ''}) }}</template>
+        <div class="help"><span data-label="One plain text each. Say what you did yourself, and what the team did."
+          data-label-course="One plain text each. Say what you did yourself, and what the team did. Use one for an assignment you completed. Topics go under Topics studied.">{{ 'One plain text each. Say what you did yourself, and what the team did. Use one for an assignment you completed. Topics go under Topics studied.' if course else 'One plain text each. Say what you did yourself, and what the team did.' }}</span></div>
+        <div><button class="btn small" type="button" data-add="new-achievement">＋ Add an achievement</button></div>
+      </div>
+    </div>
+  </section>
+
+  {% set filled = [v.summary, v.gaps, v.repository, v.demo, v.documentation]|select|list|length %}
+  <details class="card" {{ 'open' if filled }}>
+    <summary>More fields{{ ' · ' ~ filled ~ ' filled in' if filled }}</summary>
+    <div class="form-grid more-fields">
+      {{ field('summary', 'Short summary', 2, help='One line for your lists. The AI doesn’t get it.') }}
+      {{ field('gaps', 'Missing information', 3, hint='(one per line)', help='Questions that are still open. Take one out when you have added the answer.') }}
+      {# Links are for projects. They still show on another type when they have text. #}
+      <div class="wide form-grid" data-project-only {{ 'hidden' if v.type != 'project' and not (v.repository or v.demo or v.documentation) }}>
+        {% for key in ('repository', 'demo', 'documentation') %}{{ field(key, key|capitalize ~ ' link') }}{% endfor %}
+        <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if v.public }}> These links are public and approved for export</label>
+      </div>
+    </div>
+  </details>
+
+  <section class="card">
+    <h2>Your own fields</h2>
+    <p class="help">Add anything the fields above don't cover. You choose who may see it.</p>
+    {% for p in v.properties %}{{ own_field(loop.index0, p) }}{% endfor %}
+    <template id="new-field">{{ own_field('new', {'id': '', 'name': '', 'value': '', 'seen_by': 'all'}) }}</template>
+    {{ note('properties') }}
+    <div><button class="btn small" type="button" data-add="new-field">＋ Add a field</button></div>
+  </section>
+
+  <label class="check"><input type="checkbox" name="confirmed" {{ 'checked' if v.confirmed }}> This entry is correct (confirmed)</label>
+  <div class="actions form-buttons">
+    <button class="btn primary">Save entry</button>
+    <a class="btn" href="/library{{ '/entries/' ~ entry.id if entry }}">Cancel</a>
+    {% if entry %}
+      {% set counts = [entry.achievements_list|length ~ ' achievement' ~ ('' if entry.achievements_list|length == 1 else 's')] if entry.achievements_list else [] %}
+      {% if entry.stories_list %}{% set counts = counts + [entry.stories_list|length ~ (' story' if entry.stories_list|length == 1 else ' stories')] %}{% endif %}
+      <button class="btn danger" form="remove-entry" data-confirm="Remove this entry{{ ' with its ' ~ counts|join(' and ') if counts }}? Saved resumes that cite it keep their text. This can't be undone.">Remove entry…</button>
+    {% endif %}
+  </div>
+</form>
+{% if entry %}<form id="remove-entry" method="post" action="/library/entries/{{ entry.id }}/delete"></form>{% endif %}
+{% endblock %}

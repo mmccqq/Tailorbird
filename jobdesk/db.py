@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS source_docs (
 
 CREATE TABLE IF NOT EXISTS library_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source_doc_id INTEGER NOT NULL REFERENCES source_docs(id) ON DELETE CASCADE,
+    source_doc_id INTEGER REFERENCES source_docs(id) ON DELETE SET NULL,
     type TEXT NOT NULL,
     title TEXT NOT NULL DEFAULT '',
     organization TEXT NOT NULL DEFAULT '',
@@ -208,7 +208,8 @@ CREATE TABLE IF NOT EXISTS reviews (
 # Existing installations keep their rows; these columns are added when missing.
 ADDITIONS = {
     # folder: the subfolder an entry was read from, relative to its source folder ("" for the folder itself).
-    "library_entries": {"achievements": "[]", "links": "{}", "folder": ""},
+    # properties: the user's own fields on an entry, a JSON list of {id, name, value, seen_by}.
+    "library_entries": {"achievements": "[]", "links": "{}", "folder": "", "properties": "[]"},
     # setup: a course folder's setup as JSON ("" for a plain project folder or a document).
     "source_docs": {"excerpt": "", "setup": ""},
     "jobs": {"requirements": "null", "requirement_warnings": "[]"},
@@ -260,6 +261,37 @@ def init_db() -> None:
         conn.execute("DROP TABLE IF EXISTS guide")
         for key, value in config.default_settings().items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
+    _let_entries_live_without_a_source()
+
+
+def _let_entries_live_without_a_source() -> None:
+    """In an older database, removing a source deletes its entries. Change that once: an entry's source becomes
+    optional, and removing the source only empties it. All or nothing: any problem leaves the table as it was."""
+    with tx() as conn:
+        rules = {r["from"]: r["on_delete"] for r in conn.execute("PRAGMA foreign_key_list(library_entries)").fetchall()}
+        if rules["source_doc_id"] == "SET NULL":
+            return
+        if sqlite3.sqlite_version_info < (3, 35):
+            raise RuntimeError(f"Tailorbird needs SQLite 3.35 or newer, and this Python has {sqlite3.sqlite_version}. "
+                               "Nothing in your library was changed. Install a newer Python, delete the .venv folder "
+                               "and start again.")
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("ALTER TABLE library_entries RENAME COLUMN source_doc_id TO old_source_doc_id")
+            conn.execute("ALTER TABLE library_entries ADD COLUMN source_doc_id INTEGER "
+                         "REFERENCES source_docs(id) ON DELETE SET NULL")
+            conn.execute("UPDATE library_entries SET source_doc_id = old_source_doc_id")
+            _check_sources_copied(conn)
+            conn.execute("ALTER TABLE library_entries DROP COLUMN old_source_doc_id")
+        except Exception as exc:
+            raise RuntimeError("Tailorbird couldn't prepare your library for entries without a source. The change was "
+                               f"undone, and your entries are as they were. Reason: {exc}") from exc
+
+
+def _check_sources_copied(conn: sqlite3.Connection) -> None:
+    wrong = conn.execute("SELECT COUNT(*) FROM library_entries WHERE source_doc_id IS NOT old_source_doc_id").fetchone()[0]
+    if wrong:
+        raise ValueError(f"{wrong} entries lost their source.")
 
 
 def query(sql: str, params: tuple | list = ()) -> list[dict[str, Any]]:

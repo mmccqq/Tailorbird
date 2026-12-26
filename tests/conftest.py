@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,37 @@ def make_resume(path: Path) -> Path:
     doc.add_paragraph("Example University")
     doc.save(str(path))
     return path
+
+
+def add_read_achievement(entry_id: int, action: str, source: str = "notes", confirmed: bool = True, **fields: str) -> str:
+    """An achievement as the AI reads it from a source, with its separate fields. Returns its id."""
+    from jobdesk.services import library
+
+    saved = db.loads(db.one("SELECT achievements FROM library_entries WHERE id = ?", (entry_id,))["achievements"], [])
+    item = {**library._achievement({"action": action, "source": source, **fields}), "confirmed": confirmed}
+    db.execute("UPDATE library_entries SET achievements = ? WHERE id = ?", (db.dumps([*saved, item]), entry_id))
+    return item["id"]
+
+
+def entry_form_data(page: str) -> dict[str, list[str]]:
+    """What a browser would send for the entry form on this page, before the user changes anything."""
+    form = re.sub(r"<template.*?</template>", "", page.split("data-entry-form")[1].split("</form>")[0], flags=re.S)
+    data: dict[str, list[str]] = {}
+    for m in re.finditer(r"<input([^>]*)>|<textarea([^>]*)>(.*?)</textarea>|<select([^>]*)>(.*?)</select>", form, re.S):
+        attributes = m[1] or m[2] or m[4] or ""
+        name = re.search(r'name="([^"]*)"', attributes)[1]
+        if m[1] is not None:
+            value = re.search(r'value="([^"]*)"', attributes)
+            if 'type="checkbox"' in attributes and "checked" not in attributes:
+                continue
+            value = value[1] if value else "on"
+        elif m[2] is not None:
+            value = m[3]
+        else:
+            chosen = re.search(r'<option value="([^"]*)" selected', m[5])
+            value = chosen[1] if chosen else re.search(r'<option value="([^"]*)"', m[5])[1]
+        data.setdefault(name, []).append(html.unescape(value))
+    return data
 
 
 class FakeEngine:

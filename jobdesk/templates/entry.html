@@ -2,7 +2,7 @@
 {% block title %}{{ entry.title or 'Entry' }}{% endblock %}
 {% block content %}
 <div class="crumbs">
-  <span><a href="/library">Library</a> › <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a> › Entry #{{ entry.id }}</span>
+  <span><a href="/library">Library</a> › Entry #{{ entry.id }}</span>
   <span class="pager">
     {% if prev_id %}<a href="/library/entries/{{ prev_id }}">← Previous</a>{% endif %}
     <span class="muted">{{ position[0] }} of {{ position[1] }}</span>
@@ -13,21 +13,20 @@
 <div class="page-head">
   <div>
     <span class="tag">{{ entry.type }}</span>
-    <h1 class="inline">{{ entry.title or '(untitled)' }}</h1>
+    <h1 class="inline break">{{ entry.title or '(untitled)' }}</h1>
     {% set facts = [entry.organization, entry.location, entry.dates]|select|list %}
     {% if facts %}<div class="muted">{{ facts|join(' · ') }}</div>{% endif %}
   </div>
   <div class="actions">
-    <form method="post" action="/library/entries/{{ entry.id }}/confirm">
-      <input type="hidden" name="value" value="{{ '0' if entry.confirmed else '1' }}">
-      <button class="btn {{ '' if entry.confirmed else 'primary' }}">{{ 'Confirmed ✓' if entry.confirmed else 'Confirm' }}</button>
-    </form>
-    <a class="btn" href="#edit">Edit</a>
+    {% if entry.confirmed %}<span class="status lib-ok">Confirmed</span>
+    {% else %}<span class="status lib-draft">Not confirmed</span>
+      <form method="post" action="/library/entries/{{ entry.id }}/confirm"><button class="btn primary" name="value" value="1">Confirm</button></form>{% endif %}
+    <a class="btn" href="/library/entries/{{ entry.id }}/edit">Edit</a>
   </div>
 </div>
 
 {% if pending %}
-  <div class="callout warn">A re-read of this source proposed changes to this entry. <a href="/library/docs/{{ entry.source_doc_id }}#imports">Review the changes →</a></div>
+  <div class="callout warn">A re-read of this source proposed changes to this entry. <a href="/library/docs/{{ source.id }}#imports">Review the changes →</a></div>
 {% endif %}
 {% if not entry.confirmed %}
   <div class="callout warn">Not confirmed yet. The AI won't use this entry until you confirm it.</div>
@@ -54,7 +53,7 @@
   {% endif %}
   {% if entry.gaps_list %}
     <h3>Missing information</h3>
-    <p class="muted small">Answer these in an achievement below or in Edit, so the AI has the facts.</p>
+    <p class="muted small">Add the answers in Edit, so the AI has the facts.</p>
     <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
   {% endif %}
   {% if not (entry.summary or entry.what_i_did or entry.results_list or entry.skills_list or links or entry.gaps_list) %}
@@ -64,10 +63,23 @@
     <p>{% if course %}Projects from this course:{% else %}Part of the course{% endif %}
       {% for r in related %}<a href="/library/entries/{{ r.id }}">{{ r.title or '(untitled)' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
   {% endif %}
-  <p class="muted small">From <a href="/library/docs/{{ entry.source_doc_id }}">{{ entry.source_title }}</a>{% if entry.folder %}, folder <code>{{ entry.folder }}/</code>{% endif %}. The AI uses exactly what's saved here; re-reads appear as proposed changes.</p>
+  {% if source %}<p class="muted small">From: <a href="/library/docs/{{ source.id }}">{{ source.title }}</a>{% if entry.folder %}, folder <code>{{ entry.folder }}/</code>{% endif %}. A re-read only proposes changes.</p>{% endif %}
 </section>
 
-{% include "achievements.html" %}
+<section class="card detail" id="achievements">
+  <h2>Achievements</h2>
+  {% if entry.achievements_list %}
+    <ul>{% for a in entry.achievements_list %}<li><span class="pre">{{ a|achievement_text }}</span>{% if not a.confirmed %} <span class="status lib-draft">Draft</span>{% endif %}</li>{% endfor %}</ul>
+    {% if entry.achievements_list|rejectattr('confirmed')|list %}<p class="muted small">The AI doesn't use a draft until you confirm it in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
+  {% else %}<p class="muted">No achievements yet. Add one in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
+</section>
+
+{% if entry.properties_list %}
+<section class="card">
+  <h2>Your own fields</h2>
+  <dl class="props">{% for p in entry.properties_list %}<dt>{{ p.name }}<br><span class="seen">{{ seen_by[p.seen_by] }}</span></dt><dd>{{ p.value }}</dd>{% endfor %}</dl>
+</section>
+{% endif %}
 
 {% if entry.stories_list %}
   <section class="card"><h2>Stories</h2>
@@ -75,27 +87,4 @@
   </section>
 {% endif %}
 
-<details class="card" id="edit">
-  <summary>Edit entry</summary>
-  <p class="muted small">Fix anything the AI got wrong.</p>
-  <form method="post" action="/library/entries/{{ entry.id }}" class="form-grid">
-    <label>Type
-      <select name="type">{% for t in types %}<option {{ 'selected' if t == entry.type }}>{{ t }}</option>{% endfor %}</select></label>
-    <label>Title <input name="title" value="{{ entry.title }}"></label>
-    <label>Organization <input name="organization" value="{{ entry.organization }}"></label>
-    <label>Location <input name="location" value="{{ entry.location }}"></label>
-    <label>Dates <input name="dates" value="{{ entry.dates }}"></label>
-    <label class="wide">Summary <textarea name="summary" rows="2">{{ entry.summary }}</textarea></label>
-    <label class="wide">{{ 'Coursework' if entry.type == 'course' else 'What I did' }} <textarea name="what_i_did" rows="5">{{ entry.what_i_did }}</textarea></label>
-    <label class="wide">Results (one per line) <textarea name="results" rows="4">{{ entry.results_list|join('\n') }}</textarea></label>
-    <label class="wide">{{ 'Topics studied' if entry.type == 'course' else 'Skills and tools' }} (comma-separated) <textarea name="skills" rows="2">{{ entry.skills_list|join(', ') }}</textarea></label>
-    {% if entry.type == 'project' %}
-      {% for field in ['repository','demo','documentation'] %}<label>{{ field|capitalize }} URL <input type="url" name="{{ field }}" value="{{ entry.links_data.get(field,'') }}"></label>{% endfor %}
-      <label class="check wide"><input type="checkbox" name="public" {{ 'checked' if entry.links_data.public }}> These links are public and approved for export</label>
-    {% endif %}
-    <label class="check wide"><input type="checkbox" name="confirmed" {{ 'checked' if entry.confirmed }}> This entry is correct (confirmed)</label>
-    <div class="wide actions"><button class="btn primary">Save</button></div>
-  </form>
-  <form method="post" action="/library/entries/{{ entry.id }}/delete" onsubmit="return confirm('Delete this entry?')"><button class="btn ghost small">Delete entry</button></form>
-</details>
 {% endblock %}

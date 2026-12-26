@@ -66,9 +66,9 @@ def latest(ident):
     return {**db.loads(row["report"], {}), "review_id": row["id"]} if row else {}
 
 
-def _save(ident, report, entries, job):
+def _save(ident, report, entries, job, letter=False):
     report.update(model=db.get_setting("model"), rubric=RUBRIC_VERSION, effort=db.get_setting("effort"),
-                  library_hash=library.content_hash(prompts.format_entries(entries)),
+                  library_hash=library.content_hash(prompts.format_entries(entries, letter)),
                   posting_hash=library.content_hash(prompts._job_block(job)), reviewed=db.now())
     db.execute("INSERT INTO reviews(version_id,report,created_at) VALUES (?,?,?)",
                (ident, db.dumps(report), db.now()))
@@ -227,7 +227,7 @@ def review_letter(task):
     scoring.score(report, [], info["text"], "letter")
     report.update(resume_id=resume["id"], context_hash=library.content_hash(db.dumps(context)), inspection=info)
     db.execute("UPDATE versions SET approved_at=NULL WHERE id=?", (version["id"],))
-    _save(version["id"], report, entries, job)
+    _save(version["id"], report, entries, job, letter=True)
 
 
 def comparison(app_id, ident, other):
@@ -256,7 +256,8 @@ def workspace(app, resume, cover):
         active = next((v for v in history if v["publication"] == "published"), None)
         modified = versions.changed(doc, active)
         report = latest(active["id"]) if active else {}
-        stale = modified or (report and _stale(report, job, digest))
+        seen = digest if kind == "resume" else library.content_hash(prompts.format_entries(entries, letter=True))
+        stale = modified or (report and _stale(report, job, seen))
         if kind == "cover_letter" and report:
             stale = stale or report["context_hash"] != library.content_hash(db.dumps(documents.letter_context(app)))
         state[kind] = {"history": history, "current": active, "report": report, "modified": modified,

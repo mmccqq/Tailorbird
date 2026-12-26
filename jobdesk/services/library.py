@@ -22,6 +22,12 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def lines(text: str) -> list[str]:
+    """One item per line, without the bullet signs people paste."""
+    return [ln.strip().removeprefix("- ").removeprefix("• ").removeprefix("* ").strip()
+            for ln in text.splitlines() if ln.strip()]
+
+
 # ---------------------------------------------------------------- source docs
 
 
@@ -49,6 +55,7 @@ def _doc_details(d: dict[str, Any]) -> dict[str, Any]:
     d["active_task"] = (tasks.active_for("source_doc", d["id"]) or [None])[-1]
     d["last_task"] = tasks.latest_for("source_doc", d["id"])
     d["proposals"] = proposals(d["id"])
+    d["removal_question"] = removal_question(d)
     return d
 
 
@@ -108,7 +115,31 @@ def queue_processing(doc_id: int) -> int:
     return tasks.enqueue(kind, f"{verb}: {doc['title']}", "source_doc", doc_id)
 
 
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def removal_question(doc: dict[str, Any]) -> str:
+    """What the page asks before it removes a source: what stays, and what goes with it."""
+    parts = ["Remove this source?"]
+    if doc["entry_count"]:
+        parts.append(_plural(doc["entry_count"], "entry stays", "entries stay") + " in your library.")
+    lost = []
+    if doc["setup_data"]:
+        entries = list_entries(doc["id"])
+        linked = [e for e in entries if e["type"] != "course" and e["folder"]]
+        if linked and any(e["type"] == "course" for e in entries):
+            lost.append("the links between the course and its " + _plural(len(linked), "project", "projects"))
+    if doc["proposals"]:
+        lost.append(_plural(len(doc["proposals"]), "change that waits for you", "changes that wait for you"))
+    if lost:
+        text = " and ".join(lost)
+        parts.append(f"{text[0].upper()}{text[1:]} will be removed.")
+    return " ".join([*parts, "Your files are not touched. This can't be undone."])
+
+
 def delete_doc(doc_id: int) -> None:
+    """Remove a source. The database empties the source of its entries, and keeps them."""
     db.execute("DELETE FROM source_docs WHERE id = ?", (doc_id,))
 
 
@@ -119,29 +150,28 @@ def _doc_failed(task: dict[str, Any], message: str) -> None:
 # -------------------------------------------------------------------- entries
 
 
-def _decorate(entry: dict[str, Any]) -> dict[str, Any]:
+def decorate(entry: dict[str, Any]) -> dict[str, Any]:
     entry["links_data"] = db.loads(entry.get("links"), {})
     entry["achievements_list"] = db.loads(entry.get("achievements"), [])
     entry["results_list"] = db.loads(entry["results"], [])
     entry["skills_list"] = db.loads(entry["skills"], [])
     entry["stories_list"] = db.loads(entry["stories"], [])
     entry["gaps_list"] = db.loads(entry["gaps"], [])
+    entry["properties_list"] = db.loads(entry.get("properties"), [])
     return entry
 
 
 def list_entries(doc_id: int | None = None, confirmed_only: bool = False) -> list[dict[str, Any]]:
-    sql = (
-        "SELECT e.*, d.kind AS source_kind, d.title AS source_title, d.url AS source_url, d.ref AS source_ref "
-        "FROM library_entries e JOIN source_docs d ON d.id = e.source_doc_id WHERE 1 = 1"
-    )
+    """Entries stand on their own: an entry may have no source, so this never looks at sources."""
+    sql = "SELECT * FROM library_entries WHERE 1 = 1"
     params: list[Any] = []
     if doc_id is not None:
-        sql += " AND e.source_doc_id = ?"
+        sql += " AND source_doc_id = ?"
         params.append(doc_id)
     if confirmed_only:
-        sql += " AND e.confirmed = 1"
-    sql += " ORDER BY CASE e.type WHEN 'work' THEN 0 WHEN 'project' THEN 1 WHEN 'education' THEN 2 WHEN 'course' THEN 3 ELSE 4 END, e.id"
-    return [_decorate(e) for e in db.query(sql, params)]
+        sql += " AND confirmed = 1"
+    sql += " ORDER BY CASE type WHEN 'work' THEN 0 WHEN 'project' THEN 1 WHEN 'education' THEN 2 WHEN 'course' THEN 3 ELSE 4 END, id"
+    return [decorate(e) for e in db.query(sql, params)]
 
 
 def confirmed_entries() -> list[dict[str, Any]]:
@@ -149,12 +179,8 @@ def confirmed_entries() -> list[dict[str, Any]]:
 
 
 def get_entry(entry_id: int) -> dict[str, Any] | None:
-    rows = db.query(
-        "SELECT e.*, d.kind AS source_kind, d.title AS source_title, d.url AS source_url, d.ref AS source_ref "
-        "FROM library_entries e JOIN source_docs d ON d.id = e.source_doc_id WHERE e.id = ?",
-        (entry_id,),
-    )
-    return _decorate(rows[0]) if rows else None
+    row = db.one("SELECT * FROM library_entries WHERE id = ?", (entry_id,))
+    return decorate(row) if row else None
 
 
 ENTRY_FIELDS = ("type", "title", "organization", "location", "dates", "what_i_did",
@@ -171,6 +197,17 @@ def _values(item: dict) -> dict:
             value = db.loads(value, [])
         values[key] = value
     return values
+
+
+def achievement_text(a: dict) -> str:
+    """An achievement as one text. One the user wrote or edited is a plain text. One the AI read from a source keeps
+    its separate fields until the user edits it, and shows all of them."""
+    if "text" in a:
+        return a["text"]
+    named = (("Problem", "problem"), ("Approach", "approach"), ("Result", "result"), ("Skills", "skills"),
+             ("Ownership", "ownership"), ("Source", "source"))
+    parts = [a.get("action", ""), *(f"{name}: {a[key]}" for name, key in named if a.get(key, "").strip())]
+    return "\n".join(p.strip() for p in parts if p.strip()).replace("\r\n", "\n")
 
 
 def _achievement(item: dict) -> dict:
@@ -231,7 +268,7 @@ def replace_entries(doc_id: int, entries: list[dict[str, Any]], by_folder: bool 
                         continue
                     # A revised result for the same sourced contribution retains its identity.
                     related = [x for x in previous["achievements"] if a["action"] and a["source"]
-                               and x["source"] == a["source"] and x["action"] == a["action"]]
+                               and x.get("source") == a["source"] and x.get("action") == a["action"]]
                     if len(related) == 1:
                         a["id"] = related[0]["id"]
                 if previous == incoming:
@@ -293,8 +330,10 @@ def resolve(proposal_id, data):
                         by_id = {a["id"]: a for a in current[key]}
                         for a in incoming[key]:
                             saved = by_id.get(a["id"])
-                            if saved and all(saved[k] == a[k] for k in ACHIEVEMENT_FIELDS):
+                            if saved and all(saved.get(k) == a[k] for k in ACHIEVEMENT_FIELDS):
                                 continue
+                            if saved and "text" in saved:  # the user rewrote it: keep theirs, add this one next to it
+                                a = {**a, "id": uuid.uuid4().hex[:12]}
                             by_id[a["id"]] = {**a, "confirmed": False}
                         current[key] = list(by_id.values())
                     else:
@@ -302,32 +341,6 @@ def resolve(proposal_id, data):
                 incoming = current
             _store_entry(conn, row["doc_id"], incoming, row["entry_id"])
         conn.execute("DELETE FROM import_proposals WHERE id=?", (proposal_id,))
-
-
-def save_evidence(entry_id, data):
-    entry = get_entry(entry_id)
-    if not entry:
-        return
-    records = entry["achievements_list"]
-    ident = data.get("id", "")
-    place = len(records)
-    if ident:
-        ids = [a["id"] for a in records]
-        if ident not in ids:
-            raise ValueError("This achievement has changed. Refresh the entry.")
-        place = ids.index(ident)
-        records = [a for a in records if a["id"] != ident]
-    saved = None
-    if data.get("action") != "remove":
-        item = _achievement(data)
-        if not item["action"].strip() or not item["source"].strip():
-            raise ValueError("Include the contribution and its source.")
-        item.update(id=ident or item["id"], confirmed=data.get("confirmed") == "on")
-        records.insert(place, item)
-        saved = item["id"]
-    db.execute("UPDATE library_entries SET achievements=?, updated_at=? WHERE id=?",
-               (db.dumps(records), db.now(), entry_id))
-    return saved
 
 
 def personal_notes():
@@ -351,26 +364,6 @@ def save_personal(data):
         db.execute("UPDATE personal_notes SET topic=?,body=?,sharing=? WHERE id=?", (*values, ident))
     else:
         db.execute("INSERT INTO personal_notes(topic,body,sharing) VALUES (?,?,?)", values)
-
-
-def update_entry(entry_id: int, fields: dict[str, Any]) -> None:
-    db.execute(
-        "UPDATE library_entries SET type = ?, title = ?, organization = ?, location = ?, dates = ?, what_i_did = ?, "
-        "results = ?, skills = ?, summary = ?, updated_at = ? WHERE id = ?",
-        (
-            fields["type"] if fields.get("type") in ENTRY_TYPES else "other",
-            fields.get("title", ""),
-            fields.get("organization", ""),
-            fields.get("location", ""),
-            fields.get("dates", ""),
-            fields.get("what_i_did", ""),
-            db.dumps(fields.get("results", [])),
-            db.dumps(fields.get("skills", [])),
-            fields.get("summary", ""),
-            db.now(),
-            entry_id,
-        ),
-    )
 
 
 def set_confirmed(entry_id: int, confirmed: bool) -> None:

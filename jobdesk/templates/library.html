@@ -5,6 +5,7 @@
 <div class="page-head">
   <h1>Library</h1>
   <div class="actions">
+    <a class="btn primary" href="/library/entries/new">＋ New entry</a>
     <a class="btn" href="#add">＋ Add a source</a>
     <form method="post" action="/library/sync"><button class="btn">Sync all sources</button></form>
   </div>
@@ -32,7 +33,7 @@
 {% if entries %}
   {{ entry_table(entries, pending) }}
 {% else %}
-  <p class="muted">No entries yet. Add a source below, or set your base resume in <a href="/settings">Settings</a>.</p>
+  <p class="muted">No entries yet. <a href="/library/entries/new">Create one</a>, add a source below, or set your base resume in <a href="/settings">Settings</a>.</p>
 {% endif %}
 
 <h2 id="sources">Sources <span class="muted">· {{ docs|length }}</span></h2>

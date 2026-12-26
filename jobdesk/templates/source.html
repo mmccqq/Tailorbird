@@ -26,7 +26,7 @@
     {% endif %}
     <form method="post" action="/library/docs/{{ d.id }}/process"><button class="btn">Re-read</button></form>
     {% if d.kind != 'resume' %}
-      <form method="post" action="/library/docs/{{ d.id }}/delete"><button class="btn danger" data-confirm="Remove this source and its {{ d.entry_count }} entr{{ 'y' if d.entry_count == 1 else 'ies' }} from the library? Your files are not touched. This can't be undone.">Remove…</button></form>
+      <form method="post" action="/library/docs/{{ d.id }}/delete"><button class="btn danger" data-confirm="{{ d.removal_question }}">Remove…</button></form>
     {% endif %}
   </div>
 </div>
@@ -55,7 +55,7 @@
 
 <h2>Entries from this source <span class="muted">· {{ entries|length }}</span></h2>
 {% if entries %}
-  {{ entry_table(entries, pending, show_source=False) }}
+  {{ entry_table(entries, pending) }}
 {% elif not d.active_task %}
   <p class="muted">No entries yet. Use Re-read to try again.</p>
 {% endif %}

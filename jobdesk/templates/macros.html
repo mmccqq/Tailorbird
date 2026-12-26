@@ -68,10 +68,10 @@
   </div>
 {% endmacro %}
 
-{% macro entry_table(entries, pending=(), show_source=True) %}
+{% macro entry_table(entries, pending=()) %}
 <div class="list-scroll">
 <table class="card list">
-  <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th>{% if show_source %}<th class="wide-only">Source</th>{% endif %}<th class="wide-only">Achievements</th><th>Status</th></tr>
+  <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
   {% for e in entries %}
     {% set achieved = e.achievements_list|selectattr('confirmed')|list|length %}
     <tr data-href="/library/entries/{{ e.id }}">
@@ -79,7 +79,6 @@
         {% if e.summary %}<div class="muted small clamp">{{ e.summary }}</div>{% endif %}</td>
       <td><span class="tag">{{ e.type }}</span></td>
       <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
-      {% if show_source %}<td class="small wide-only source-cell"><a class="clamp" href="/library/docs/{{ e.source_doc_id }}" title="{{ e.source_title }}">{{ e.source_title }}</a></td>{% endif %}
       <td class="small wide-only">{% if e.achievements_list %}{{ achieved }} of {{ e.achievements_list|length }} confirmed{% else %}<span class="muted">None</span>{% endif %}</td>
       <td>{% if e.id in pending %}<span class="status lib-review">Import change</span>
         {% elif e.confirmed %}<span class="status lib-ok">Confirmed</span>

@@ -197,19 +197,64 @@
       el.addEventListener("click", (ev) => { if (!confirm(el.dataset.confirm)) ev.preventDefault(); }));
   }
 
-  // A saved achievement reloads the page where it was, so "Saved." shows next to the button just clicked.
-  function keepScroll() {
-    document.querySelectorAll("form[data-keep-scroll]").forEach((f) =>
-      f.addEventListener("submit", () => sessionStorage.setItem("keepScroll", String(window.scrollY))));
-    const y = sessionStorage.getItem("keepScroll");
-    sessionStorage.removeItem("keepScroll");
-    const saved = document.querySelector("[data-saved]");
-    if (!saved) return;
-    if (y !== null) window.scrollTo(0, Number(y));
-    else saved.scrollIntoView({ block: "center" });
-    const url = new URL(location.href);
-    url.searchParams.delete("saved");  // a reload is a new page: no "Saved." and no jump
-    history.replaceState(null, "", url);
+  // New entry and Edit: add and remove rows, labels that fit the type, and a question before typed text is lost.
+  // A removed row that was saved before is named in "removed", so the app deletes only what the user removed.
+  function entryForm() {
+    const form = document.querySelector("form[data-entry-form]");
+    if (!form) return;
+    let unsaved = form.hasAttribute("data-unsaved");
+    form.addEventListener("input", () => { unsaved = true; });
+    document.addEventListener("submit", () => { unsaved = false; });
+    window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
+
+    const type = form.elements.type;
+    const projectOnly = form.querySelector("[data-project-only]");
+    const fitType = () => {
+      const course = type.value === "course";
+      form.querySelectorAll("[data-label]").forEach((el) => {
+        el.textContent = course ? el.dataset.labelCourse : el.dataset.label;
+      });
+      const filled = [...projectOnly.querySelectorAll("input:not([type=checkbox])")].some((el) => el.value.trim());
+      projectOnly.hidden = type.value !== "project" && !filled;
+    };
+    type.addEventListener("change", fitType);
+
+    const number = () => {
+      const rows = [...form.querySelectorAll(".achievement")];
+      rows.forEach((row, i) => {
+        const label = row.querySelector("[data-number]");
+        label.textContent = label.dataset.number + (rows.length > 1 ? ` ${i + 1}` : "");
+        row.querySelector("[data-remove-row]").hidden = rows.length === 1 && !row.querySelector("[type=hidden]").value;
+      });
+    };
+    form.querySelectorAll("[data-add]").forEach((btn) => btn.addEventListener("click", () => {
+      const template = document.getElementById(btn.dataset.add);
+      const row = template.content.firstElementChild.cloneNode(true);
+      template.before(row);
+      number();
+      row.querySelector("input:not([type=hidden]), textarea").focus();
+    }));
+    form.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-remove-row]");
+      if (!btn) return;
+      const row = btn.closest("[data-row]");
+      const saved = row.querySelector("[type=hidden]").value;
+      const typed = [...row.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox])")]
+        .some((el) => el.value.trim());
+      if ((saved || typed) && !confirm(row.dataset.row)) return;
+      if (saved) {
+        const mark = Object.assign(document.createElement("input"), { type: "hidden", name: "removed", value: saved });
+        form.append(mark);
+      }
+      const add = row.parentElement.querySelector("[data-add]");
+      row.remove();
+      unsaved = unsaved || Boolean(saved || typed);
+      number();
+      add.focus();
+    });
+    number();
+    const wrong = form.querySelector("[aria-invalid=true]");
+    if (wrong) wrong.focus();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -220,7 +265,7 @@
     expanders();
     guide();
     openTarget();
-    keepScroll();
+    entryForm();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>
       a.addEventListener("click", () => setTimeout(openTarget, 0)));

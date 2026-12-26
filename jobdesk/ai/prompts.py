@@ -248,8 +248,13 @@ def render(key: str, **values: Any) -> str:
 # ------------------------------------------------------- data shown to the AI
 
 
-def format_entries(entries: list[dict[str, Any]]) -> str:
-    """Render library entries as text the AI can cite by id."""
+def format_entries(entries: list[dict[str, Any]], letter: bool = False) -> str:
+    """Render library entries as text the AI can cite by id.
+
+    The only place that decides who sees the user's own fields. letter: the cover letter and interview steps, which
+    also get the fields marked "letter". A field marked "me" is never in any prompt.
+    """
+    allowed = ("all", "letter") if letter else ("all",)
     if not entries:
         return "(The library has no confirmed entries yet.)"
     blocks = []
@@ -271,6 +276,9 @@ def format_entries(entries: list[dict[str, Any]]) -> str:
         skills = db.loads(e.get("skills"), [])
         if skills:
             lines.append(("Topics studied: " if course else "Skills and tools: ") + ", ".join(skills))
+        for p in db.loads(e.get("properties"), []):
+            if p["seen_by"] in allowed:
+                lines.append(f"{p['name']}: {p['value']}")
         for story in db.loads(e.get("stories"), []):
             lines.append(
                 f"Story — {story.get('title', '')}: Situation: {story.get('situation', '')} "
@@ -278,6 +286,8 @@ def format_entries(entries: list[dict[str, Any]]) -> str:
             )
         for a in e.get("achievements_list", []):
             if a["confirmed"]:
+                if "text" in a:  # on one line, so a quote across two lines can still be found in this text
+                    a = {**a, "text": " ".join(a["text"].split())}
                 lines.append("Achievement " + db.dumps(a))
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
@@ -345,7 +355,7 @@ def shorten_resume(content: dict[str, Any], pages: int, budget: dict[str, int], 
 
 def cover_letter(job, entries, name, today, approved, context):
     return render("cover_letter", name=name, today=today, job=_job_block(job), resume=approved,
-                  library=format_entries(entries), context=db.dumps(context))
+                  library=format_entries(entries, letter=True), context=db.dumps(context))
 
 
 def review_resume(job, text):
@@ -357,17 +367,17 @@ def verify_resume(text, entries, citations):
 
 
 def review_letter(job, text, resume, context, entries):
-    return render("review_letter", job=_job_block(job), resume=resume, library=format_entries(entries),
+    return render("review_letter", job=_job_block(job), resume=resume, library=format_entries(entries, letter=True),
                   context=db.dumps(context), letter=text)
 
 
 def draft_answer(question: str, kind: str, job: dict[str, Any], entries: list[dict[str, Any]]) -> str:
-    return render("draft_answer", kind=kind, question=question, library=format_entries(entries),
+    return render("draft_answer", kind=kind, question=question, library=format_entries(entries, letter=True),
                   job=_job_block(job))
 
 
 def suggest_questions(job: dict[str, Any], entries: list[dict[str, Any]]) -> str:
-    return render("suggest_questions", library=format_entries(entries), job=_job_block(job))
+    return render("suggest_questions", library=format_entries(entries, letter=True), job=_job_block(job))
 
 
 def connection_test() -> str:

@@ -19,8 +19,8 @@ from fastapi.templating import Jinja2Templates
 from . import config, db, tasks, workflows
 from .ai import engine as ai_engine
 from .ai import prompts
-from .services import (ai_check, applications, courses, documents, interview, jobs, lark, library, projects, resume_doc,
-                       reviews, versions)
+from .services import (ai_check, applications, courses, documents, entry_form, interview, jobs, lark, library, projects,
+                       resume_doc, reviews, versions)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -100,11 +100,6 @@ async def form(request: Request) -> dict[str, str]:
     return {k: str(v) for k, v in data.items()}
 
 
-def lines(text: str) -> list[str]:
-    return [ln.strip().removeprefix("- ").removeprefix("• ").removeprefix("* ").strip()
-            for ln in text.splitlines() if ln.strip()]
-
-
 def fmt_date(value: str | None) -> str:
     if not value:
         return ""
@@ -124,6 +119,7 @@ def days_until(value: str | None) -> int | None:
 
 
 templates.env.filters["fdate"] = fmt_date
+templates.env.filters["achievement_text"] = library.achievement_text
 templates.env.globals["days_until"] = days_until
 templates.env.globals["STATUSES"] = applications.STATUSES
 templates.env.globals["copy_label"] = config.COPY_LABEL
@@ -392,13 +388,34 @@ def confirm_doc(doc_id: int) -> Any:
 @app.post("/library/docs/{doc_id}/delete")
 def delete_doc(doc_id: int) -> Any:
     projects.remove_folder(doc_id)
-    return go("/library", msg="Source removed from the library.")
+    return go("/library", msg="Source removed. Its entries stay in your library.")
 
 
 @app.post("/library/profile")
 def refresh_profile() -> Any:
     library.queue_profile()
     return go("/library/profile", msg="Updating the profile summary.")
+
+
+def _entry_form(request: Request, values: dict[str, Any], entry: dict[str, Any] | None = None,
+                errors: dict[str, str] | None = None) -> Any:
+    return page(request, "entry_form.html", nav="library", v=values, entry=entry, errors=errors or {},
+                types=library.ENTRY_TYPES, seen_by=entry_form.SEEN_BY,
+                err="Nothing is saved yet. Fix the parts marked in red." if errors else "")
+
+
+@app.get("/library/entries/new")
+def new_entry_page(request: Request) -> Any:
+    return _entry_form(request, entry_form.blank())
+
+
+@app.post("/library/entries")
+async def create_entry(request: Request) -> Any:
+    values = entry_form.from_form(await request.form())
+    errors = entry_form.problems(values)
+    if errors:
+        return _entry_form(request, values, errors=errors)
+    return go(f"/library/entries/{entry_form.save(values)}", msg="Entry saved.")
 
 
 @app.get("/library/entries/{entry_id}")
@@ -408,9 +425,11 @@ def entry_page(request: Request, entry_id: int) -> Any:
         raise HTTPException(404)
     order = [e["id"] for e in library.list_entries()]  # same order as the list page
     at = order.index(entry_id)
+    # The source is extra information: an entry may have none.
+    source = library.get_doc(entry["source_doc_id"]) if entry["source_doc_id"] else None
     related = []  # in a course folder: a ticked project links to its course, the course to its ticked projects
-    if library.setup_of(library.get_doc(entry["source_doc_id"]) or {}) and (entry["type"] == "course" or entry["folder"]):
-        others = library.list_entries(entry["source_doc_id"])
+    if source and library.setup_of(source) and (entry["type"] == "course" or entry["folder"]):
+        others = library.list_entries(source["id"])
         if entry["type"] == "course":
             related = [e for e in others if e["type"] != "course" and e["folder"]]
         else:
@@ -420,36 +439,35 @@ def entry_page(request: Request, entry_id: int) -> Any:
         "entry.html",
         nav="library",
         entry=entry,
-        types=library.ENTRY_TYPES,
-        fields=library.ACHIEVEMENT_FIELDS,
+        source=source,
+        seen_by=entry_form.SEEN_BY,
         prev_id=order[at - 1] if at > 0 else None,
         next_id=order[at + 1] if at + 1 < len(order) else None,
         position=(at + 1, len(order)),
-        pending=any(p["entry_id"] == entry_id for p in library.proposals(entry["source_doc_id"])),
+        pending=bool(source) and any(p["entry_id"] == entry_id for p in library.proposals(source["id"])),
         related=related,
-        saved=request.query_params.get("saved", ""),
     )
+
+
+@app.get("/library/entries/{entry_id}/edit")
+def edit_entry_page(request: Request, entry_id: int) -> Any:
+    entry = library.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(404)
+    return _entry_form(request, entry_form.from_entry(entry), entry)
 
 
 @app.post("/library/entries/{entry_id}")
 async def save_entry(request: Request, entry_id: int) -> Any:
-    data = await form(request)
-    links = {k: data.get(k, "").strip() for k in ("repository", "demo", "documentation")}
-    if any(value and (not value.startswith(("https://", "http://")) or not jobs.clean_url(value))
-           for value in links.values()):
-        return go(f"/library/entries/{entry_id}", err="Use full http(s) URLs for project links.")
-    if "repository" in data:
-        db.execute("UPDATE library_entries SET links=? WHERE id=?",
-                   (db.dumps({**links, "public": data.get("public") == "on"}), entry_id))
-    library.update_entry(
-        entry_id,
-        {
-            **data,
-            "results": lines(data.get("results", "")),
-            "skills": [s.strip() for s in data.get("skills", "").replace("\n", ",").split(",") if s.strip()],
-        },
-    )
-    library.set_confirmed(entry_id, data.get("confirmed") == "on")
+    entry = library.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(404)
+    values = entry_form.from_form(await request.form(), entry)
+    errors = entry_form.problems(values)
+    if errors:
+        return _entry_form(request, values, entry, errors)
+    if entry_form.save(values, entry_id) is None:
+        raise HTTPException(404)
     return go(f"/library/entries/{entry_id}", msg="Entry saved.")
 
 
@@ -467,7 +485,7 @@ async def toggle_entry(request: Request, entry_id: int) -> Any:
 @app.post("/library/entries/{entry_id}/delete")
 def delete_entry(entry_id: int) -> Any:
     library.delete_entry(entry_id)
-    return go("/library", msg="Entry deleted.")
+    return go("/library", msg="Entry removed.")
 
 
 # --------------------------------------------------------------------- jobs
@@ -660,7 +678,7 @@ async def save_resume(request: Request, app_id: int) -> Any:
         while f"{prefix}-{i}-bullets" in data:
             if data.get(f"{prefix}-{i}-remove") != "on":
                 item = {f: data.get(f"{prefix}-{i}-{f}", "") for f in fields}
-                item["bullets"] = lines(data.get(f"{prefix}-{i}-bullets", ""))
+                item["bullets"] = library.lines(data.get(f"{prefix}-{i}-bullets", ""))
                 content[key].append(item)
             i += 1
     try:
@@ -986,18 +1004,6 @@ async def resolve_proposal(ident: int, request: Request):
                 "keep": "Entry kept as it is.", "reject": "Skipped. Nothing changed."}
     return go(f"/library/docs/{doc_id}" if doc_id else "/library",
               msg=messages.get(data.get("action", ""), "Import reviewed. Confirm any changed entries before use."))
-
-
-@app.post("/library/entries/{entry_id}/evidence")
-async def edit_evidence(entry_id: int, request: Request):
-    url = f"/library/entries/{entry_id}#evidence"
-    try:
-        saved = library.save_evidence(entry_id, await form(request))
-    except ValueError as exc:
-        return go(url, err=str(exc))
-    if saved:  # "Saved." shows next to its buttons; a message at the top would be out of view
-        return go(f"/library/entries/{entry_id}?saved={saved}")
-    return go(url, msg="Achievement removed.")
 
 
 @app.post("/library/docs/{doc_id}/excerpt")

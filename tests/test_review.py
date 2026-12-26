@@ -14,6 +14,7 @@ from jobdesk import db, tasks
 from jobdesk.ai import prompts, schemas
 from jobdesk.main import app
 from jobdesk.services import applications, documents, jobs, library, resume_doc, reviews, scoring, versions
+from conftest import add_read_achievement, entry_form_data
 from test_flow import ENTRIES, JOB_LINK, JD, MATCH, RESUME, extract
 
 REQ = [{"importance": "required", "text": "Python"}, {"importance": "preferred", "text": "Go"},
@@ -36,8 +37,7 @@ def scenario(env):
     doc_id, _ = library.upsert_doc("manual", "notes", "notes", "Personal notes")
     library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]) + [{"type": "course", "title": "Networking"}])
     library.confirm_doc(doc_id)
-    library.save_evidence(1, {"action": "Library-only detail", "source": "proof", "confirmed": "on"})
-    aid = library.get_entry(1)["achievements_list"][0]["id"]
+    aid = add_read_achievement(1, "Library-only detail", "proof")
     source = {"entries": [1, 999], "achievements": [aid, "bogus"], "requirements": ["R1", "R7"]}
     fake.responses.update({
         "extract_job": {**extract(""), "requirements": REQ},
@@ -76,7 +76,8 @@ def test_stable_import_and_merge(env):
     original = library.get_entry(1)
     assert "Draft-only claim" not in prompts.format_entries(library.confirmed_entries())
     aid = original["achievements_list"][0]["id"]
-    library.save_evidence(1, {"id": aid, "action": "Draft-only claim", "source": "notes", "confirmed": "on"})
+    db.execute("UPDATE library_entries SET achievements = ? WHERE id = 1",
+               (db.dumps([{**original["achievements_list"][0], "confirmed": True}]),))
     db.execute("UPDATE library_entries SET summary='Edited by me' WHERE id=1")
     items[0]["dates"] = "New dates"
     library.replace_entries(doc_id, items)
@@ -97,35 +98,41 @@ def test_stable_import_and_merge(env):
 def test_saving_an_achievement_keeps_its_place(env):
     doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
     library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
-    for action in ("First", "Second", "Third"):
-        library.save_evidence(1, {"action": action, "source": "notes"})
-    ids = [a["id"] for a in library.get_entry(1)["achievements_list"]]
-    library.save_evidence(1, {"id": ids[0], "action": "First, edited", "source": "notes", "confirmed": "on"})
+    ids = [add_read_achievement(1, action, confirmed=False) for action in ("First", "Second", "Third")]
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        data = entry_form_data(client.get("/library/entries/1/edit").text)
+        assert data["achievement_id"] == ids
+        data["achievement_text"][0] = "First, edited"
+        data["achievement_ok"] = [ids[0]]
+        client.post("/library/entries/1", data=data)
     saved = library.get_entry(1)["achievements_list"]
     assert [a["id"] for a in saved] == ids
-    assert saved[0]["action"] == "First, edited" and saved[0]["confirmed"]
+    assert saved[0] == {"id": ids[0], "confirmed": True, "text": "First, edited"}
+    assert [a["action"] for a in saved[1:]] == ["Second", "Third"] and not any(a["confirmed"] for a in saved[1:])
 
 
-def test_saved_achievement_says_saved_next_to_its_buttons(env):
+def test_saving_achievements_says_saved_and_shows_them(env):
     doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
     library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
-    library.save_evidence(1, {"action": "First", "source": "notes"})
-    first = library.get_entry(1)["achievements_list"][0]["id"]
+    first = add_read_achievement(1, "First", confirmed=False)
     with TestClient(app, base_url="http://127.0.0.1:8765") as client:
-        r = client.post("/library/entries/1/evidence", follow_redirects=False,
-                        data={"id": first, "action": "First", "source": "notes", "confirmed": "on"})
-        assert r.headers["location"] == f"/library/entries/1?saved={first}"
-        r = client.post("/library/entries/1/evidence", data={"action": "Second", "source": "notes"})
-        second = library.get_entry(1)["achievements_list"][1]["id"]
-        assert str(r.url).endswith(f"/library/entries/1?saved={second}")
-        cards = {c.split("</summary>")[0]: c for c in r.text.split("<details")[1:]}
-        assert [k for k, c in cards.items() if "Saved." in c] == [next(k for k in cards if "Second" in k)]
-        assert "Achievement updated." not in r.text
-        page = client.get(f"/library/entries/1?saved={first}").text
-        confirmed = next(c for c in page.split("<details")[1:] if "First" in c.split("</summary>")[0])
-        assert confirmed.split(">")[0].endswith("open") and "Saved." in confirmed
-        r = client.post("/library/entries/1/evidence", data={"id": second, "action": "remove"})
-        assert "Achievement removed." in r.text and "Saved." not in r.text
+        data = entry_form_data(client.get("/library/entries/1/edit").text)
+        data["achievement_ok"] = [first]
+        data["achievement_id"].append("")
+        data["achievement_text"].append("Second")
+        r = client.post("/library/entries/1", data=data, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/library/entries/1?")
+        page = client.get(r.headers["location"]).text
+        assert "Entry saved." in page
+        shown = page.split('id="achievements"')[1].split("</section>")[0]
+        assert "First" in shown and "Second" in shown and "Draft" not in shown  # both are confirmed now
+        second = library.get_entry(1)["achievements_list"][1]
+        assert second["text"] == "Second" and second["confirmed"]
+        data = entry_form_data(client.get("/library/entries/1/edit").text)
+        data["achievement_id"].pop()
+        data["achievement_text"].pop()
+        client.post("/library/entries/1", data={**data, "removed": [second["id"]]})
+    assert [a["id"] for a in library.get_entry(1)["achievements_list"]] == [first]
 
 
 def test_independent_review_and_revision(scenario):

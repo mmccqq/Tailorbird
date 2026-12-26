@@ -23,7 +23,7 @@ CHIP_LABELS = {"shorten_resume": "Shorten to one page", "rating_repair": "Fix mi
 
 FLOWS: list[dict[str, Any]] = [
     {"id": "setup", "tab": "Set up", "title": "Set up, once",
-     "caption": "Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template. It tailors the Summary, Skills, Projects and Experience of your resume. Put any other section, such as Certificates, after Education: above it, the section gets lost for now.",
+     "caption": "Setup touches the AI once, for a tiny test prompt. The rest is you choosing files and the app preparing your Word template. It tailors the Summary, Skills, Projects and Experience of your resume. Put any other section, such as Certificates, right after Education, before the next of these headings. Anywhere else, it can get lost for now.",
      "nodes": {
          "a": (0, "you", "Choose base resume|and applications folder"),
          "b": (1, "app", "Copy your resume into|a template (original kept)"),

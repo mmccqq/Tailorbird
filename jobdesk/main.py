@@ -426,6 +426,7 @@ def entry_page(request: Request, entry_id: int) -> Any:
         position=(at + 1, len(order)),
         pending=any(p["entry_id"] == entry_id for p in library.proposals(entry["source_doc_id"])),
         related=related,
+        saved=request.query_params.get("saved", ""),
     )
 
 
@@ -990,10 +991,12 @@ async def resolve_proposal(ident: int, request: Request):
 async def edit_evidence(entry_id: int, request: Request):
     url = f"/library/entries/{entry_id}#evidence"
     try:
-        library.save_evidence(entry_id, await form(request))
+        saved = library.save_evidence(entry_id, await form(request))
     except ValueError as exc:
         return go(url, err=str(exc))
-    return go(url, msg="Achievement updated.")
+    if saved:  # "Saved." shows next to its buttons; a message at the top would be out of view
+        return go(f"/library/entries/{entry_id}?saved={saved}")
+    return go(url, msg="Achievement removed.")
 
 
 @app.post("/library/docs/{doc_id}/excerpt")

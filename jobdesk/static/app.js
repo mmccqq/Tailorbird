@@ -197,6 +197,21 @@
       el.addEventListener("click", (ev) => { if (!confirm(el.dataset.confirm)) ev.preventDefault(); }));
   }
 
+  // A saved achievement reloads the page where it was, so "Saved." shows next to the button just clicked.
+  function keepScroll() {
+    document.querySelectorAll("form[data-keep-scroll]").forEach((f) =>
+      f.addEventListener("submit", () => sessionStorage.setItem("keepScroll", String(window.scrollY))));
+    const y = sessionStorage.getItem("keepScroll");
+    sessionStorage.removeItem("keepScroll");
+    const saved = document.querySelector("[data-saved]");
+    if (!saved) return;
+    if (y !== null) window.scrollTo(0, Number(y));
+    else saved.scrollIntoView({ block: "center" });
+    const url = new URL(location.href);
+    url.searchParams.delete("saved");  // a reload is a new page: no "Saved." and no jump
+    history.replaceState(null, "", url);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     rows();
     courseSetup();
@@ -205,6 +220,7 @@
     expanders();
     guide();
     openTarget();
+    keepScroll();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>
       a.addEventListener("click", () => setTimeout(openTarget, 0)));

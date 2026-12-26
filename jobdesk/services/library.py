@@ -317,14 +317,17 @@ def save_evidence(entry_id, data):
             raise ValueError("This achievement has changed. Refresh the entry.")
         place = ids.index(ident)
         records = [a for a in records if a["id"] != ident]
+    saved = None
     if data.get("action") != "remove":
         item = _achievement(data)
         if not item["action"].strip() or not item["source"].strip():
             raise ValueError("Include the contribution and its source.")
         item.update(id=ident or item["id"], confirmed=data.get("confirmed") == "on")
         records.insert(place, item)
+        saved = item["id"]
     db.execute("UPDATE library_entries SET achievements=?, updated_at=? WHERE id=?",
                (db.dumps(records), db.now(), entry_id))
+    return saved
 
 
 def personal_notes():

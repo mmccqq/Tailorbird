@@ -106,6 +106,28 @@ def test_saving_an_achievement_keeps_its_place(env):
     assert saved[0]["action"] == "First, edited" and saved[0]["confirmed"]
 
 
+def test_saved_achievement_says_saved_next_to_its_buttons(env):
+    doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
+    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
+    library.save_evidence(1, {"action": "First", "source": "notes"})
+    first = library.get_entry(1)["achievements_list"][0]["id"]
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        r = client.post("/library/entries/1/evidence", follow_redirects=False,
+                        data={"id": first, "action": "First", "source": "notes", "confirmed": "on"})
+        assert r.headers["location"] == f"/library/entries/1?saved={first}"
+        r = client.post("/library/entries/1/evidence", data={"action": "Second", "source": "notes"})
+        second = library.get_entry(1)["achievements_list"][1]["id"]
+        assert str(r.url).endswith(f"/library/entries/1?saved={second}")
+        cards = {c.split("</summary>")[0]: c for c in r.text.split("<details")[1:]}
+        assert [k for k, c in cards.items() if "Saved." in c] == [next(k for k in cards if "Second" in k)]
+        assert "Achievement updated." not in r.text
+        page = client.get(f"/library/entries/1?saved={first}").text
+        confirmed = next(c for c in page.split("<details")[1:] if "First" in c.split("</summary>")[0])
+        assert confirmed.split(">")[0].endswith("open") and "Saved." in confirmed
+        r = client.post("/library/entries/1/evidence", data={"id": second, "action": "remove"})
+        assert "Achievement removed." in r.text and "Saved." not in r.text
+
+
 def test_independent_review_and_revision(scenario):
     c, ident, url, fake = scenario
     c.post(f"{url}/resume/generate")

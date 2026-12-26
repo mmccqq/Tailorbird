@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import json
 from pathlib import Path
 
@@ -273,6 +274,13 @@ def test_ai_connection_test_reports_problems(env, monkeypatch):
 
 
 # ----------------------------------------------------------------- projects
+
+
+@pytest.mark.parametrize("pattern", projects.SECRET_PATTERNS)
+def test_every_secret_file_that_is_skipped_is_blocked_too(pattern):
+    """The list of skipped files is only shown. The rule is what stops the AI from opening one."""
+    name = pattern.replace("*", "x")
+    assert any(fnmatch.fnmatch(name, rule.removeprefix("Read(**/").removesuffix(")")) for rule in ai_engine.SECRET_RULES)
 
 
 def test_project_scan_skips_secrets_and_deps(tmp_path):

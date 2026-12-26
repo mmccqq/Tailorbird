@@ -7,6 +7,7 @@
     const initial = el.dataset.status;
     if (!ACTIVE.has(initial)) return;
     const timer = setInterval(async () => {
+      if (!el.isConnected) { clearInterval(timer); return; }  // the page was swapped in place
       try {
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
@@ -14,12 +15,15 @@
         if (task.status !== initial || (task.status === "running" && task.progress !== el.dataset.progress)) {
           if (!ACTIVE.has(task.status) || task.status !== initial) {
             clearInterval(timer);
+            if (el.dataset.next && !ACTIVE.has(task.status)) history.replaceState(null, "", el.dataset.next);
             location.reload();
           }
         }
       } catch (_) { /* server restarting; try again */ }
     }, 2500);
   }
+
+  const watchAll = () => document.querySelectorAll("[data-task-id]").forEach(watch);
 
   function elapsed() {
     document.querySelectorAll(".elapsed[data-since]").forEach((el) => {
@@ -48,13 +52,12 @@
 
   // List rows open their detail page. Links and buttons inside a row keep working.
   function rows() {
-    document.querySelectorAll("tr[data-href]").forEach((tr) => {
-      tr.addEventListener("click", (event) => {
-        if (event.target.closest("a, button, input, select, textarea, label, form")) return;
-        if (String(window.getSelection() || "")) return; // the person is selecting text
-        if (event.metaKey || event.ctrlKey) window.open(tr.dataset.href, "_blank");
-        else location.href = tr.dataset.href;
-      });
+    document.addEventListener("click", (event) => {
+      const tr = event.target.closest("tr[data-href]");
+      if (!tr || event.target.closest("a, button, input, select, textarea, label, form")) return;
+      if (String(window.getSelection() || "")) return; // the person is selecting text
+      if (event.metaKey || event.ctrlKey) window.open(tr.dataset.href, "_blank");
+      else location.href = tr.dataset.href;
     });
   }
 
@@ -165,7 +168,8 @@
     }));
   }
 
-  // "Choose folder…" asks the app to open the macOS folder chooser, and adds the folder as a new line.
+  // "Choose folder…" asks the app to open the macOS folder chooser. A text box gets the folder as a new line, and a field
+  // for one folder gets it as its value.
   let choosing = false;  // a second click while the panel is open does nothing
   async function chooseFolder(btn) {
     if (choosing) return;
@@ -177,9 +181,10 @@
       const data = await (await fetch("/library/choose-folder", { method: "POST" })).json();
       if (data.path) {
         const box = document.getElementById(btn.dataset.chooseFolder);
-        const lines = box.value.split("\n").map((x) => x.trim()).filter(Boolean);
+        const lines = box.matches("textarea") ? box.value.split("\n").map((x) => x.trim()).filter(Boolean) : [];
         if (!lines.includes(data.path)) box.value = [...lines, data.path].join("\n");
         box.dispatchEvent(new Event("input", { bubbles: true }));
+        box.dispatchEvent(new Event("change", { bubbles: true }));
       } else if (data.error) say(data.error, true);
       else say("No folder chosen.", false);
     } catch (_) {
@@ -276,6 +281,21 @@
     if (wrong) wrong.focus();
   }
 
+  // A main button that says what it will do with the ticks on the page.
+  function buttonTexts() {
+    const some = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    document.addEventListener("change", (ev) => {
+      const form = ev.target.form, count = form?.querySelector("[data-count]"), decide = form?.querySelector("[data-decide]");
+      const ticked = form ? [...form.querySelectorAll("input[type=checkbox]:checked")] : [];
+      if (count) count.textContent = `Read and create ${some(ticked.length + 1, "entry", "entries")}`;
+      if (!decide) return;
+      const n = (action) => ticked.filter((el) => el.dataset.tick === action).length;
+      const skip = form.querySelectorAll("[data-tick]").length - ticked.length;
+      const text = [n("add") && `add ${n("add")}`, n("change") && `change ${n("change")}`, skip && `skip ${skip}`].filter(Boolean).join(", ");
+      decide.textContent = ticked.length ? text[0].toUpperCase() + text.slice(1) : skip === 1 ? "Skip it" : `Skip all ${skip}`;
+    });
+  }
+
   // A page that changes in place: its own links and forms load the next version of the page, and only the part next to
   // the menu is swapped. So a change in a long list doesn't move the page back to the top.
   function inPlace() {
@@ -298,13 +318,20 @@
         return;
       }
       const before = scrollY && el.closest("table") ? tableTop() : undefined;
+      const tables = () => [...main.querySelectorAll("table")];
+      const table = tables().indexOf(el.closest("table")), row = el.closest("tr")?.rowIndex ?? 1;
       main.replaceChildren(...fresh.childNodes);
       if (before !== undefined && tableTop() !== undefined) scrollBy(0, tableTop() - before);
       unsaved = main.querySelector("form[data-unsaved]");
       const next = main.querySelector("[aria-invalid=true]") || main.querySelector("[autofocus]");
-      next?.focus();
+      if (next) next.focus();
+      else {  // the button that was used may be gone: stay at its row, so the Tab key goes on from there
+        const rows = tables().at(table)?.rows;
+        rows?.[Math.min(row, rows.length - 1)].querySelector("a, button")?.focus({ preventScroll: true });
+      }
       if (next?.matches("input")) next.select();
       history.replaceState(null, "", location.pathname);
+      watchAll();
     };
     main.addEventListener("input", (ev) => { unsaved = ev.target.form; });
     main.addEventListener("click", (ev) => {
@@ -332,7 +359,8 @@
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>
       a.addEventListener("click", () => setTimeout(openTarget, 0)));
-    document.querySelectorAll("[data-task-id]").forEach(watch);
+    buttonTexts();
+    watchAll();
     elapsed();
     setInterval(elapsed, 1000);
     sidebar();

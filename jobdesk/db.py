@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS entry_types (
 );
 
 -- fields: every text of an entry in one JSON list of {id, field_type, name, value, seen_by}.
--- sources: the folders, links or files it comes from, a JSON list of {ref}.
+-- sources: the folders, links or files it comes from, a JSON list of {ref}. A line that was read also has
+-- {read_at, fingerprint, files, skipped}.
 CREATE TABLE IF NOT EXISTS library_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     type TEXT NOT NULL REFERENCES entry_types(key),
@@ -40,11 +41,43 @@ CREATE TABLE IF NOT EXISTS library_entries (
     updated_at TEXT NOT NULL
 );
 
+-- draft: 1 for one that an import wrote, until the user confirms its entry or saves the story.
 CREATE TABLE IF NOT EXISTS stories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     text TEXT NOT NULL DEFAULT '',
+    draft INTEGER NOT NULL DEFAULT 0,
     entry_id INTEGER REFERENCES library_entries(id) ON DELETE SET NULL
+);
+
+-- What the user chose to import: a row for each folder, link, file or pasted text (then ref is empty). run: the rows that
+-- New entries shows together. course: a course folder's setup. added, already: the new entries, and the ones that were
+-- there before, as JSON lists of ids. added is empty until the row was read.
+CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run INTEGER NOT NULL,
+    ref TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    course TEXT NOT NULL DEFAULT '{}',
+    added TEXT NOT NULL DEFAULT '',
+    already TEXT NOT NULL DEFAULT '[]'
+);
+
+-- What a read of an entry's Source suggests. field: a field's id, "story" or "gap". found: whether the quote really is in
+-- the source. skipped_at: empty while the suggestion waits. One the user accepted is deleted, because it is in the entry.
+CREATE TABLE IF NOT EXISTS suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry_id INTEGER NOT NULL REFERENCES library_entries(id) ON DELETE CASCADE,
+    ref TEXT NOT NULL,
+    action TEXT NOT NULL,
+    field TEXT NOT NULL,
+    old TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    quote TEXT NOT NULL DEFAULT '',
+    place TEXT NOT NULL DEFAULT '',
+    found INTEGER NOT NULL DEFAULT 0,
+    skipped_at TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS jobs (

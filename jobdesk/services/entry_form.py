@@ -181,21 +181,24 @@ def save(values: dict[str, Any], entry_id: int | None = None) -> int | None:
     """Save checked values as a new entry, or into an existing one. Returns its number (None if it is gone)."""
     with db.tx() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        saved = []
+        saved, read = [], {}
         if entry_id is not None:
-            old = conn.execute("SELECT fields FROM library_entries WHERE id = ?", (entry_id,)).fetchone()
+            old = conn.execute("SELECT fields, sources FROM library_entries WHERE id = ?", (entry_id,)).fetchone()
             if old is None:
                 return None
             saved = db.loads(old["fields"], [])
+            read = {s["ref"]: s for s in db.loads(old["sources"], [])}  # a line that stays keeps when it was read
         row = {
             "type": values["type"], "title": values["title"], "confirmed": int(values["confirmed"]),
             "fields": db.dumps(_fields(saved, values, entry_types.get(values["type"]))),
-            "sources": db.dumps([{"ref": line.strip()} for line in values["sources"].splitlines() if line.strip()]),
+            "sources": db.dumps([read.get(ref, {"ref": ref}) for ref in dict.fromkeys(library.lines(values["sources"]))]),
             "gaps": db.dumps(library.lines(values["gaps"])), "updated_at": db.now(),
         }
         if entry_id is not None:
             conn.execute(f"UPDATE library_entries SET {', '.join(f'{key} = ?' for key in row)} WHERE id = ?",
                          (*row.values(), entry_id))
+            if values["confirmed"]:
+                conn.execute("UPDATE stories SET draft = 0 WHERE entry_id = ?", (entry_id,))
             return entry_id
         row["created_at"] = row["updated_at"]
         return conn.execute(f"INSERT INTO library_entries ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",

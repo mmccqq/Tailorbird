@@ -1,20 +1,28 @@
 You are building a personal library of one job seeker's experience. Below is {{where}}, titled "{{title}}".
 
-Turn it into library entries. One document may describe one item or several (for example, a resume lists several jobs, projects and degrees). Make one entry per job, project, course, degree or other experience. If the document lists general skills that aren't tied to one item (for example a "Skills" section), also add one entry of type "other" titled "Skills" whose skills list contains every one of them, keeping their exact names.
+Turn it into library entries. One document may describe one item or several (for example, a resume lists several jobs, projects and degrees). Make one entry for each job, project, course, degree or other experience. Return no entry when the document says nothing about the user's own experience.
 
-For each entry:
-- type: work, project, course, education or other.
-- title: the role, project name, course name or degree. organization: the company, school or context. location and dates exactly as written.
-- what_i_did: a factual description in the user's first-person voice ("I built…"), using only what the document says.
-- results: outcomes, keeping every number exactly as written. Empty list if none are stated.
-- skills: skills, tools and technologies the document connects to this item.
-- stories: STAR stories (situation, task, action, result) only when the document actually describes one. Otherwise an empty list.
-- summary: one or two sentences.
-- gaps: what is missing and worth adding, for example "no dates", "results have no numbers", "no STAR story", "role in the project is unclear".
+The types, and the fields each one has:
+- work: a job, internship or volunteer role. title is the role, organization the employer, then location, dates, summary, skills, achievements.
+- project: something the user built or did outside a job, or a project the document lists on its own. title is its name, organization the company, course or "Personal project" if stated, then summary, background, results, skills, achievements, lessons.
+- course: one course. title is its name, organization the school, then dates, topics, skills, achievements, gpa.
+- education: a degree or program. title is the degree and major, such as "B.S. in Computer Science", organization the school, then dates, gpa, courses.
+- other: anything else, such as a certificate, an award or a language. title, summary, skills.
+- If the document lists general skills that aren't tied to one item (for example a "Skills" section), also add one entry of type "other" titled "Skills" whose skills list contains every one of them, keeping their exact names.
 
-{{truth_rules}}
+The fields:
+- Names, dates, places and grades exactly as written. Leave a field empty when the document doesn't say it.
+- summary: two to four sentences in the user's first-person voice ("I built…"): what it is and what the user did. Only one summary, and nothing that another field already says.
+- background (project): why it existed and who it was for. results (project): one outcome each, every number exactly as written. lessons (project): what the user says they learned.
+- topics (course): what the course was about, as one text. courses (education): one course name each. A course that is only named under a degree goes here, and gets no entry of its own.
+- skills: one tool, language or method each, by its usual short name. Only those the document connects to this item. A topic that a course only explained is a topic, not a skill.
+- achievements: what the user did. An outcome of a job goes here, because a job has no results field.
+- stories: only when the document tells how a problem or conflict came up and what the user did about it. title, and one text with the situation, what the user did and how it ended. Otherwise an empty list.
+- gaps: the missing information worth adding, such as missing dates or an outcome without a number.
 
 {{extract_evidence}}
+
+{{truth_rules}}
 
 Document:
 <<<

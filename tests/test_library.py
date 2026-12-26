@@ -423,7 +423,7 @@ def test_stories(client):
     assert "Write a title" in r.text and "Typed text" in r.text and library.list_stories() == []
     r = client.post("/library/stories/new", data={"title": "The outage", "text": "It broke.\r\nI fixed it.", "entry": "1"})
     assert "Story saved." in r.text and "Every AI step reads the story together with this entry." in r.text
-    assert library.get_story(1) == {"id": 1, "title": "The outage", "text": "It broke.\nI fixed it.", "entry_id": 1}
+    assert library.get_story(1) == {"id": 1, "title": "The outage", "text": "It broke.\nI fixed it.", "draft": 0, "entry_id": 1}
     assert "The outage" in client.get("/library/entries/1").text and "The outage" in client.get("/library").text
     client.post("/library/stories/1", data={"title": "The outage", "text": "Short.", "entry": ""})
     assert library.get_story(1)["entry_id"] is None and "It never reaches the match or the resume." in client.get("/library/stories/1").text

@@ -48,15 +48,19 @@ GROUPS = {
 PROMPTS = {p.key: p for p in [
     Prompt("connection_test", "Test the AI connection", "setup", "You click Test AI connection in Settings."),
     Prompt("structure_document", "Organize a document", "library",
-           "Not used yet: reading comes with the next step. Turns a resume, a Lark page or notes into library entries.",
+           "You import a file, a Lark page or pasted text. Writes new entries, which wait for you to confirm them.",
            ("where", "title", "document")),
     Prompt("read_project", "Read a project folder", "library",
-           "Not used yet: reading comes with the next step. The AI opens files in a project folder (read-only) and "
-           "writes one entry.",
-           ("folder", "excerpt")),
+           "You import a project folder. The AI opens its files (read-only) and writes one new entry.", ("folder",)),
     Prompt("read_course", "Read a course folder", "library",
-           "Not used yet: reading comes with the next step. Writes a course's entry from its documents; no file tools.",
+           "You import a course folder. Writes the course's entry from its documents; no file tools.",
            ("course", "projects", "documents")),
+    Prompt("suggest_from_text", "Suggest from a page or file", "library",
+           "You click Read on an entry whose Source is a file, a Lark page or a course folder. Only suggests; you choose.",
+           ("title", "entry", "before", "document")),
+    Prompt("suggest_from_folder", "Suggest from a project folder", "library",
+           "You click Read on an entry whose Source is a folder. The AI opens its files (read-only). Only suggests; you choose.",
+           ("folder", "entry", "before")),
     Prompt("profile_summary", "Write the profile summary", "library",
            "You click Update on the profile page.", ("library",)),
     Prompt("extract_job", "Read a job posting", "evaluate",
@@ -90,17 +94,19 @@ PROMPTS = {p.key: p for p in [
     Prompt("draft_answer", "Draft an interview answer", "apply",
            "You ask the AI to draft an answer to one question.", ("kind", "question", "library", "job")),
     Prompt("truth_rules", "Truth rules", "shared", "Included wherever {{truth_rules}} appears."),
-    Prompt("extract_evidence", "How to record achievements", "shared", "Included wherever {{extract_evidence}} appears."),
+    Prompt("extract_evidence", "How to write achievements", "shared", "Included wherever {{extract_evidence}} appears."),
+    Prompt("suggestion_rules", "What to suggest for an entry", "shared", "Included wherever {{suggestion_rules}} appears."),
     Prompt("evidence_scale", "Evidence rating scale (0–4)", "shared", "Included wherever {{evidence_scale}} appears."),
 ]}
 SHARED = tuple(k for k, p in PROMPTS.items() if p.group == "shared")
 
 VARIABLES = {
     "where": "What kind of document it is, for example \"a page from the user's Lark Wiki\".",
-    "title": "The document's title.",
+    "title": "The title of the document or page.",
     "document": "The document's full text.",
     "folder": "The project folder's name.",
-    "excerpt": "The development conversation you saved for this project (may be empty).",
+    "entry": "This entry, field by field (JSON). Without the fields for the letter and interview only or for you only.",
+    "before": "Suggestions this entry already had: the ones you skipped and the ones that still wait (JSON).",
     "course": "The course name, school and term from the course setup.",
     "projects": "The ticked project folders, which are read separately.",
     "documents": "The course's documents outside the ticked folders: .md, .txt, .pdf and .docx text, at most 60,000 characters.",
@@ -131,13 +137,6 @@ VARIABLES = {
     "kind": "The question type, for example behavioral or technical.",
     "question": "The interview question.",
 }
-
-SOURCE_KINDS = {
-    "lark": "a page from the user's Lark Wiki",
-    "resume": "the user's current resume",
-    "manual": "notes the user pasted",
-}
-
 
 class PromptError(RuntimeError):
     """A saved prompt can't be filled in (for example, it has an unknown placeholder)."""
@@ -252,17 +251,22 @@ def render(key: str, **values: Any) -> str:
 SECTION_WORD = {"experience": "work", "projects": "project", "coursework": "course", "education": "education", "backs": "other"}
 
 
-def format_entries(entries: list[dict[str, Any]], letter: bool = False) -> str:
-    """Render library entries as text the AI can cite by id.
-
-    The only place that decides who sees which field. letter: the cover letter and interview steps, which also get the
-    fields marked "letter" and the stories about no entry. A field marked "me" and a link are never in any prompt, and
-    neither are missing information, sources and achievements that aren't confirmed.
-    """
+def visible_fields(entry: dict[str, Any], letter: bool = False) -> list[dict[str, Any]]:
+    """The only place that decides who sees which field. letter: the cover letter and interview steps, which also get
+    the fields marked "letter". A field marked "me" and a link are never in any prompt."""
     allowed = ("all", "letter") if letter else ("all",)
+    return [f for f in entry["fields_list"] if f["seen_by"] in allowed and f["field_type"] != "link"]
+
+
+def format_entries(entries: list[dict[str, Any]], letter: bool = False) -> str:
+    """Render library entries as text the AI can cite by id, with the fields that this step may see.
+
+    letter: also the stories about no entry. Missing information, sources and achievements that aren't confirmed are in
+    none of these prompts.
+    """
     blocks = []
     for e in entries:
-        fields = {f["id"]: f for f in e["fields_list"] if f["seen_by"] in allowed and f["field_type"] != "link"}
+        fields = {f["id"]: f for f in visible_fields(e, letter)}
         head = {key: fields.pop(key)["value"] for key in ("organization", "location", "dates") if key in fields}
         word = SECTION_WORD[e["section"]] + ("" if e["built_in"] else f" ({e['type_name']})")
         line = f"[Entry {e['id']}] {word}: {e['title']}"
@@ -307,18 +311,30 @@ def _job_block(job: dict[str, Any]) -> str:
 # ------------------------------------------------------------ prompt builders
 
 
-def structure_document(kind: str, title: str, text: str) -> str:
-    return render("structure_document", where=SOURCE_KINDS.get(kind, "a document about the user"),
-                  title=title, document=text)
+def structure_document(where: str, title: str, text: str) -> str:
+    return render("structure_document", where=where, title=title, document=text)
 
 
-def read_project(folder_name: str, excerpt: str = "") -> str:
-    return render("read_project", folder=folder_name, excerpt=excerpt)
+def read_project(folder_name: str) -> str:
+    return render("read_project", folder=folder_name)
 
 
 def read_course(course: str, projects: list[str], documents: str) -> str:
     return render("read_course", course=course, projects=", ".join(f"{p}/" for p in projects) or "none",
                   documents=documents)
+
+
+def _lines(values: list[dict[str, Any]]) -> str:
+    """One JSON object per line, so the AI sees each text exactly as it is saved."""
+    return "\n".join(db.dumps(v) for v in values) or "(nothing)"
+
+
+def suggest_from_text(title: str, entry: list[dict[str, Any]], before: list[dict[str, Any]], text: str) -> str:
+    return render("suggest_from_text", title=title, entry=_lines(entry), before=_lines(before), document=text)
+
+
+def suggest_from_folder(folder_name: str, entry: list[dict[str, Any]], before: list[dict[str, Any]]) -> str:
+    return render("suggest_from_folder", folder=folder_name, entry=_lines(entry), before=_lines(before))
 
 
 def profile_summary(entries: list[dict[str, Any]]) -> str:

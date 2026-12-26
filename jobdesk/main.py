@@ -19,8 +19,8 @@ from fastapi.templating import Jinja2Templates
 from . import config, db, tasks, workflows
 from .ai import engine as ai_engine
 from .ai import prompts
-from .services import (ai_check, applications, basics, documents, entry_form, entry_types, interview, jobs, lark, library,
-                       projects, resume_doc, reviews, skills, versions)
+from .services import (ai_check, applications, basics, courses, documents, entry_form, entry_types, imports, interview, jobs,
+                       lark, library, projects, resume_doc, reviews, skills, sources, suggestions, versions)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -120,6 +120,7 @@ templates.env.globals["STATUSES"] = applications.STATUSES
 templates.env.globals["SEEN_BY"] = entry_types.SEEN_BY
 templates.env.globals["SEEN_HELP"] = entry_types.SEEN_HELP
 templates.env.globals["PER_LINE"] = config.PER_LINE
+templates.env.tests["readable"] = sources.can_read
 templates.env.globals["copy_label"] = config.COPY_LABEL
 
 
@@ -183,6 +184,7 @@ def setup_checks() -> list[dict[str, Any]]:
 # ------------------------------------------------------------------ library
 
 NOT_SAVED = "Nothing is saved yet. Fix the parts marked in red."
+NOT_STARTED = "Nothing was read yet. Fix the parts marked in red."
 
 
 @app.get("/library")
@@ -201,6 +203,7 @@ def library_page(request: Request) -> Any:
         stories=library.list_stories(),
         basics=lines,
         basics_checked=checked,
+        importing=imports.current(),
     )
 
 
@@ -225,7 +228,7 @@ def refresh_profile() -> Any:
 
 @app.post("/library/choose-folder")
 def choose_folder() -> Any:
-    """Open the macOS folder chooser for an entry's Source (blocks until the user picks or cancels)."""
+    """Open the macOS folder chooser for a Source or an import (blocks until the user picks or cancels)."""
     try:
         return JSONResponse({"path": projects.choose_folder()})
     except RuntimeError as exc:
@@ -263,20 +266,30 @@ async def create_entry(request: Request) -> Any:
 
 
 @app.get("/library/entries/{entry_id}")
-def entry_page(request: Request, entry_id: int) -> Any:
+def entry_page(request: Request, entry_id: int, read: bool = False) -> Any:
     entry = library.get_entry(entry_id)
     if entry is None:  # an old resume can still name it
         return go("/library", err=f"Entry #{entry_id} is not in your library any more.")
-    order = [e["id"] for e in library.list_entries()]  # same order as the list page
+    importing = imports.current()
+    new = [e["id"] for e in importing["entries"]] if importing and importing["open"] else []
+    order = new if entry_id in new else [e["id"] for e in library.list_entries()]  # same order as the list page
     at = order.index(entry_id)
+    task = tasks.latest_for("entry", entry_id, "read_entry")
+    if task and task["status"] == "error" and task["updated_at"] < entry["updated_at"]:
+        task = None  # the entry was saved after the read failed, maybe with another Source
     return page(
         request,
         "entry.html",
         nav="library",
         entry=entry,
+        new=entry_id in new,
         prev_id=order[at - 1] if at > 0 else None,
         next_id=order[at + 1] if at + 1 < len(order) else None,
         position=(at + 1, len(order)),
+        read_task=task if task and task["status"] != "done" else None,
+        waiting=len(suggestions.waiting(entry)),
+        skipped=len(suggestions.skipped(entry)),
+        **({"msg": task["progress"]} if read and task and task["status"] == "done" else {}),
     )
 
 
@@ -310,16 +323,153 @@ async def toggle_entry(request: Request, entry_id: int) -> Any:
     data = await form(request)
     confirmed = data.get("value") == "1"
     library.set_confirmed(entry_id, confirmed)
-    if library.get_entry(entry_id) is None:
+    entry = library.get_entry(entry_id)
+    if entry is None:
         return go("/library")
+    if data.get("list"):
+        return go(NEW_ENTRIES, msg=f"{entry['title']} confirmed. The AI can use it now.")
     return go(f"/library/entries/{entry_id}",
               msg="Entry confirmed. The AI can use it now." if confirmed else "Entry set back to not confirmed.")
 
 
 @app.post("/library/entries/{entry_id}/delete")
-def delete_entry(entry_id: int) -> Any:
+async def delete_entry(request: Request, entry_id: int) -> Any:
+    data = await form(request)
     library.delete_entry(entry_id)
-    return go("/library", msg="Entry removed.")
+    return go(NEW_ENTRIES if data.get("list") else "/library", msg="Entry removed.")
+
+
+# Read on an entry: suggestions from its Source
+
+
+@app.post("/library/entries/{entry_id}/read")
+def read_entry(entry_id: int) -> Any:
+    entry = library.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(404)
+    suggestions.queue(entry)
+    return go(f"/library/entries/{entry_id}")
+
+
+@app.get("/library/entries/{entry_id}/suggestions")
+def suggestions_page(request: Request, entry_id: int) -> Any:
+    entry = library.get_entry(entry_id)
+    if entry is None:
+        return go("/library", err=f"Entry #{entry_id} is not in your library any more.")
+    return page(request, "suggestions.html", nav="library", entry=entry, left_out=suggestions.left_out(entry_id),
+                waiting=[suggestions.shown(s, entry) for s in suggestions.waiting(entry)], skipped=suggestions.skipped(entry))
+
+
+def _decided(count: dict[str, int] | None) -> str:
+    if count is None:
+        raise HTTPException(404)
+    text = ", ".join(f"{what} {count[what]}" for what in ("added", "changed", "skipped") if count[what])
+    unused = count["unused"]
+    return " ".join(filter(None, (text and f"{text[0].upper()}{text[1:]}.", unused and
+                                  f"{unused} no longer {'fits' if unused == 1 else 'fit'} your entry, so nothing was changed there.")))
+
+
+@app.post("/library/entries/{entry_id}/suggestions")
+async def decide_suggestions(request: Request, entry_id: int) -> Any:
+    data = await request.form()
+    seen, ticked = ({int(x) for x in data.getlist(key) if x.isdigit()} for key in ("seen", "tick"))
+    return go(f"/library/entries/{entry_id}", msg=_decided(suggestions.decide(entry_id, seen, ticked & seen)))
+
+
+@app.post("/library/entries/{entry_id}/suggestions/{ident}/use")
+def use_skipped_suggestion(entry_id: int, ident: int) -> Any:
+    return go(f"/library/entries/{entry_id}/suggestions", msg=_decided(suggestions.decide(entry_id, {ident}, {ident})))
+
+
+# Import: new entries from folders, links, files and pasted text
+
+NEW_ENTRIES = "/library/import/entries"
+
+
+def _import_form(request: Request, lines: str = "", text: str = "", error: str = "") -> Any:
+    projects.warm_chooser()  # so "Choose folder…" opens at once
+    return page(request, "import.html", nav="library", lines=lines, text=text, errors={"lines": error} if error else {},
+                importing=imports.current(), err=NOT_STARTED if error else "")
+
+
+@app.get("/library/import")
+def import_page(request: Request) -> Any:
+    return _import_form(request)
+
+
+@app.post("/library/import")
+async def import_entries(request: Request) -> Any:
+    data = await form(request)
+    lines, text = data.get("lines", ""), data.get("text", "")
+    error = imports.problem(lines, text)
+    if error:
+        return _import_form(request, lines, text, error)
+    imports.start(lines, text)
+    return go(NEW_ENTRIES)
+
+
+def _course_form(request: Request, values: dict[str, str], ticked: list[str] | None = None,
+                 errors: dict[str, str] | None = None) -> Any:
+    """ticked: None for a folder that was just chosen. Then the folders with a tailorbird.md file are ticked."""
+    projects.warm_chooser()
+    root = Path(values.get("folder", "")).expanduser() if values.get("folder", "").startswith(("/", "~")) else None
+    tree = courses.subfolders(root) if root and root.is_dir() else None
+    rows = [row for top in tree or [] for row in (top, *top["children"])]
+    if ticked is None:
+        ticked = [row["path"] for row in rows if row["marker"]]
+    return page(request, "import_course.html", nav="library", v=values, tree=tree, errors=errors or {},
+                ticked=[row["path"] for row in rows if row["path"] in ticked], err=NOT_STARTED if errors else "")
+
+
+@app.get("/library/import/course")
+def course_page(request: Request) -> Any:
+    return _course_form(request, {})
+
+
+@app.post("/library/import/course")
+async def import_course(request: Request) -> Any:
+    data = await request.form()
+    values = {key: str(data.get(key, "")).strip() for key in ("folder", "name", "school", "dates")}
+    folder = Path(values["folder"]).expanduser()
+    there = values["folder"].startswith(("/", "~")) and folder.is_dir()
+    ticked = data.getlist("projects") if data.get("shown") == values["folder"] else None
+    if data.get("redraw"):
+        if ticked is None and there and values["name"] in ("", Path(str(data.get("shown", ""))).name):
+            values["name"] = folder.name
+        return _course_form(request, values, ticked)
+    errors = {}
+    if not there:
+        errors["folder"] = f"This folder isn’t there: {values['folder']}. Check the path." if values["folder"] else "Choose the course’s folder."
+    if not values["name"]:
+        errors["name"] = "Write the course’s name."
+    if not errors:
+        if ticked is None:  # the folder was typed and sent at once, so its subfolders were never shown
+            errors["projects"] = "These are the subfolders of this folder. Tick the projects."
+        else:
+            try:
+                imports.start_course(folder, courses.parse_setup(folder, values, ticked))
+                return go(NEW_ENTRIES)
+            except ValueError as exc:
+                errors["projects"] = str(exc)
+    return _course_form(request, values, ticked, errors)
+
+
+@app.get("/library/import/entries")
+def new_entries_page(request: Request) -> Any:
+    importing = imports.current()
+    return page(request, "import_entries.html", nav="library", importing=importing) if importing else go("/library/import")
+
+
+@app.post("/library/import/confirm")
+async def confirm_new_entries(request: Request) -> Any:
+    """Confirm all: only the ones the page showed, not one that a read added since."""
+    data = await request.form()
+    seen = {int(x) for x in data.getlist("entry") if x.isdigit()}
+    now = imports.current()
+    chosen = [ident for ident in (now["waiting"] if now else []) if ident in seen]
+    for ident in chosen:
+        library.set_confirmed(ident, True)
+    return go(NEW_ENTRIES, msg=f"{_count(chosen)} confirmed. The AI can use them now.")
 
 
 def _count(entries: list[Any] | int) -> str:

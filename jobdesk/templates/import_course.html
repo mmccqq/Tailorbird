@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "macros.html" import attrs, note, required, field %}
+{% block title %}Import a course folder{% endblock %}
+{% macro folder_row(row) %}
+<label class="check"><input type="checkbox" name="projects" value="{{ row.path }}" {{ 'checked' if row.path in ticked }}>
+  <span class="path-text">{{ row.name }}/ <span class="muted">· {{ row.files }} file{{ '' if row.files == 1 else 's' }}{{ ', with a tailorbird.md' if row.marker }}</span></span></label>
+{% endmacro %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library/import">Import entries</a> › Course folder</span></div>
+<h1>Import a course folder</h1>
+
+<form method="post" action="/library/import/course" novalidate data-form {{ 'data-unsaved' if v.folder }}>
+  <input type="hidden" name="shown" value="{{ v.folder if tree is not none }}">
+  <section class="card">
+    <h2>The course</h2>
+    <div class="form-grid">
+      <div class="wide stack">
+        <div class="field"><label><span>Folder{{ required() }}</span>
+          <input name="folder" id="folder" value="{{ v.folder }}" placeholder="/Users/you/courses/databases" data-redraw{{ attrs(errors, 'folder') }}></label>{{ note(errors, 'folder') }}</div>
+        <div class="actions"><button class="btn small" type="button" data-choose-folder="folder">Choose folder…</button><span class="small" role="status"></span></div>
+      </div>
+      {{ field(errors, 'name', 'Course name', v.name, help='Printed as written after “Relevant coursework:”.', must=True, css='wide') }}
+      {{ field(errors, 'school', 'University', v.school) }}
+      {{ field(errors, 'dates', 'Dates', v.dates, placeholder='For example, Fall 2025') }}
+    </div>
+  </section>
+
+  {% if tree is not none %}
+  <section class="card">
+    <h2>Which subfolders are projects?</h2>
+    {% if tree %}
+    <p>Each ticked one becomes a project entry. The rest, such as homework and the syllabus, is read for the course entry: only its documents, never its code.</p>
+    {{ note(errors, 'projects') }}
+    <ul class="ticks-list">
+      {% for top in tree %}
+      <li>{{ folder_row(top) }}
+        {% if top.children %}<details {{ 'open' if top.children|selectattr('path', 'in', ticked)|list }}><summary class="small muted">Folders inside · {{ top.children|length }}</summary>
+          <ul class="ticks-list">{% for child in top.children %}<li>{{ folder_row(child) }}</li>{% endfor %}</ul></details>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">This folder has no subfolders, so there are no projects to tick. The course still gets its entry.</p>{% endif %}
+  </section>
+  {% endif %}
+  <div class="actions form-end"><button class="btn primary" data-count="projects">Read and create {{ ticked|length + 1 }} {{ 'entries' if ticked else 'entry' }}</button>
+    <a class="btn" href="/library/import">Cancel</a></div>
+</form>
+{% endblock %}

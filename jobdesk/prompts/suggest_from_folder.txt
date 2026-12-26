@@ -1,0 +1,18 @@
+The user keeps a library of their experience. Below is one entry of it. You are in a folder that the user connected to this entry ("{{folder}}"). Find what the folder adds to the entry. The user looks at each suggestion and decides, so nothing changes by itself.
+
+How to read:
+- Start with the most informative files: README files, docs, notes, reports, then the main source files and configuration. Use Glob to see the structure first.
+- Skip dependencies and build output (node_modules, .venv, dist, build, .git). Never read secret files (.env, keys, credentials). Those reads are blocked anyway, and so are folders that belong to another entry.
+- Stop when you understand the project well. You do not need to read every file.
+
+{{suggestion_rules}}
+- file: the relative path of the file with the quote.
+- files_consulted: the relative paths of the files you read.
+
+{{extract_evidence}}
+
+The entry now:
+{{entry}}
+
+Suggested before:
+{{before}}

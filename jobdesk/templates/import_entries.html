@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros.html" import entry_status, task_word, stories_after %}
+{% block title %}New entries{% endblock %}
+{% block main_class %}in-place{% endblock %}
+{% block content %}
+{% set entries, waiting, rows = importing.entries, importing.waiting, importing.rows %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library/import">Import entries</a> › New entries</span></div>
+<div class="page-head">
+  <h1>New entries</h1>
+  <div class="actions"><a class="btn" href="/library/import">Import more</a></div>
+</div>
+<p class="muted">{% if importing.reading %}The AI is reading. You can leave this page and come back.
+  {% elif waiting %}Open each entry and check the text. Confirm it if it is all true.
+  {% elif entries %}All done. The AI can use these entries now.
+  {% else %}No new entries.{% endif %}</p>
+
+<div class="section-head"><h2>What was read <span class="muted">· {{ rows|length - importing.reading }} of {{ rows|length }}</span></h2></div>
+<div class="list-scroll">
+<table class="card">
+  <tr><th>Read</th><th>Status</th><th>Result</th></tr>
+  {% for r in rows %}
+  {% set t, n = r.task, r.added_ids|length %}
+  <tr>
+    <td class="path-text">{{ r.ref or 'Pasted text' }}{% if r.is_course %} <span class="muted">· the course</span>{% endif %}</td>
+    <td>{{ task_word(t) }}</td>
+    <td class="small path-text">
+      {% if t.status == 'queued' %}Waits for its turn
+      {% elif t.status == 'running' %}Started <span class="elapsed" data-since="{{ t.updated_at }}">just now</span> ago{% if t.progress %} · {{ t.progress }}{% endif %}
+      {% elif t.status in ('error', 'waiting') %}{{ t.error }}
+        <form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button class="btn small">Try again</button></form>
+      {% else %}{{ n or 'No' }} new {{ 'entry' if n == 1 else 'entries' }}{% if r.already_list %} · already in your library: {% for e in r.already_list %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% elif not n %}. The AI found nothing about your experience there.{% endif %}{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+{% if entries %}
+<div class="section-head"><h2>New entries <span class="muted">· {{ entries|length - waiting|length }} of {{ entries|length }} confirmed</span></h2>
+  <div class="actions">{% if waiting|length > 1 %}<form method="post" action="/library/import/confirm">
+    {% for ident in waiting %}<input type="hidden" name="entry" value="{{ ident }}">{% endfor %}
+    <button class="btn small" data-confirm="Confirm all {{ waiting|length }} entries? The AI can use them right away, so confirm only text you have checked.">Confirm all {{ waiting|length }}…</button></form>{% endif %}</div></div>
+<div class="list-scroll">
+<table class="card list">
+  <tr><th>Entry</th><th class="wide-only">Type</th><th>Status</th><th>Change</th></tr>
+  {% for e in entries %}
+  <tr data-href="/library/entries/{{ e.id }}">
+    <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}
+      {% set about = e.summary or e.fields_list|selectattr('id', 'equalto', 'topics')|map(attribute='value')|first %}{% if about %}<div class="muted small clamp">{{ about }}</div>{% endif %}</td>
+    <td class="wide-only"><span class="tag">{{ e.type_name }}</span></td>
+    <td>{{ entry_status(e) }}</td>
+    <td><div class="actions">
+      {% if not e.confirmed %}<form method="post" action="/library/entries/{{ e.id }}/confirm"><input type="hidden" name="list" value="1"><input type="hidden" name="value" value="1"><button class="btn small" aria-label="Confirm {{ e.title }}">Confirm</button></form>{% endif %}
+      <form method="post" action="/library/entries/{{ e.id }}/delete"><input type="hidden" name="list" value="1"><button class="btn small danger" aria-label="Remove {{ e.title }}" data-confirm="Remove {{ e.title }}? {{ stories_after(e) }}Your files stay as they are. You can’t undo this, but you can import it again.">Remove…</button></form>
+    </div></td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,6 +1,7 @@
-{% macro task_status(t, done_text='') %}
+{# next: the address to show when the task has finished, if it isn't this one. #}
+{% macro task_status(t, done_text='', next='') %}
   {% if t %}
-    <div class="task task-{{ t.status }}" data-task-id="{{ t.id }}" data-status="{{ t.status }}">
+    <div class="task task-{{ t.status }}" data-task-id="{{ t.id }}" data-status="{{ t.status }}"{% if next %} data-next="{{ next }}"{% endif %}>
       {% if t.status in ('queued', 'running') %}<span class="spinner"></span>{% endif %}
       <div class="task-body">
         <strong>{{ t.label }}</strong>
@@ -18,6 +19,9 @@
     </div>
   {% endif %}
 {% endmacro %}
+
+{# A task as one word, for a table with a task in each row. #}
+{% macro task_word(t) %}{% set looks = {'queued': ('Queued', ''), 'running': ('Working', 'lib-busy'), 'waiting': ('Paused', 'lib-draft'), 'done': ('Done', 'lib-ok'), 'error': ('Failed', 'lib-failed')}[t.status] %}<span class="status {{ looks[1] }}" data-task-id="{{ t.id }}" data-status="{{ t.status }}">{{ looks[0] }}</span>{% endmacro %}
 
 {% macro score_badge(score) %}
   {% if score is not none %}
@@ -69,6 +73,11 @@
 {% endmacro %}
 
 {% macro entry_status(e) %}{% if e.confirmed %}<span class="status lib-ok">Confirmed</span>{% else %}<span class="status lib-draft">Not confirmed</span>{% endif %}{% endmacro %}
+
+{# What happens to an entry's stories when it is removed, for the question. #}
+{% macro stories_after(e) %}{% set gone = e.stories_list|selectattr('draft')|list|length %}{% set n = e.stories_list|length - gone %}
+{%- if gone %}{{ 'The story' if gone == 1 else 'The ' ~ gone ~ ' stories' }} that came with it {{ 'goes' if gone == 1 else 'go' }} too. {% endif %}
+{%- if n %}Its {{ 'story stays' if n == 1 else n ~ ' stories stay' }} in Behavioral stories. {% endif %}{% endmacro %}
 
 {# The Skills page with this skill open for editing. #}
 {% macro skill_url(name) %}/library/skills?edit={{ name|urlencode }}{% endmacro %}

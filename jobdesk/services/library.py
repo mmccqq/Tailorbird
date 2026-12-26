@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from docx import Document
+from docx.table import Table
 
 from .. import db, tasks
 from ..ai import prompts, schemas
@@ -27,8 +28,19 @@ def lines(text: str) -> list[str]:
 
 
 def docx_text(path: Path) -> str:
-    doc = Document(str(path))
-    return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    """All text of a Word file in its order, also in tables, which many resumes and syllabuses use."""
+
+    def texts(part: Any) -> list[str]:
+        found = []
+        for block in part.iter_inner_content():
+            if isinstance(block, Table):
+                cells = {id(c._tc): c for row in block.rows for c in row.cells}  # a merged cell comes back once for each column
+                found += [text for c in cells.values() for text in texts(c)]
+            elif block.text.strip():
+                found.append(block.text)
+        return found
+
+    return "\n".join(texts(Document(str(path))))
 
 
 # -------------------------------------------------------------------- entries
@@ -72,12 +84,19 @@ def get_entry(entry_id: int) -> dict[str, Any] | None:
 
 
 def set_confirmed(entry_id: int, confirmed: bool) -> None:
-    db.execute("UPDATE library_entries SET confirmed = ?, updated_at = ? WHERE id = ?", (int(confirmed), db.now(), entry_id))
+    """Confirm covers the whole entry, also the stories that an import wrote for it."""
+    with db.tx() as conn:
+        conn.execute("UPDATE library_entries SET confirmed = ?, updated_at = ? WHERE id = ?", (int(confirmed), db.now(), entry_id))
+        if confirmed:
+            conn.execute("UPDATE stories SET draft = 0 WHERE entry_id = ?", (entry_id,))
 
 
 def delete_entry(entry_id: int) -> None:
-    """Remove an entry. Its stories stay, about no entry."""
-    db.execute("DELETE FROM library_entries WHERE id = ?", (entry_id,))
+    """Remove an entry. Its stories stay, about no entry. Only the drafts go with it: without an entry, a letter or an
+    interview answer would use a story that nobody confirmed."""
+    with db.tx() as conn:
+        conn.execute("DELETE FROM stories WHERE entry_id = ? AND draft = 1", (entry_id,))
+        conn.execute("DELETE FROM library_entries WHERE id = ?", (entry_id,))
 
 
 def stats() -> dict[str, int]:
@@ -98,7 +117,7 @@ def get_story(story_id: int) -> dict[str, Any] | None:
 
 def save_story(title: str, text: str, entry_id: int | None, story_id: int | None = None) -> int:
     if story_id:
-        db.execute("UPDATE stories SET title = ?, text = ?, entry_id = ? WHERE id = ?", (title, text, entry_id, story_id))
+        db.execute("UPDATE stories SET title = ?, text = ?, entry_id = ?, draft = 0 WHERE id = ?", (title, text, entry_id, story_id))
         return story_id
     return db.execute("INSERT INTO stories (title, text, entry_id) VALUES (?, ?, ?)", (title, text, entry_id))
 

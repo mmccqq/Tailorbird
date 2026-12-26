@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "macros.html" import entry_status %}
+{% from "macros.html" import entry_status, task_status %}
 {% block title %}{{ entry.title }}{% endblock %}
 {% block content %}
 <div class="crumbs">
-  <span><a href="/library">Library</a> › Entry #{{ entry.id }}</span>
+  <span><a href="/library">Library</a> › {% if new %}<a href="/library/import/entries">New entries</a> › {% endif %}Entry #{{ entry.id }}</span>
   <span class="pager">
     {% if prev_id %}<a href="/library/entries/{{ prev_id }}">← Previous</a>{% endif %}
-    <span class="muted">{{ position[0] }} of {{ position[1] }}</span>
+    <span class="muted">{{ position[0] }} of {{ position[1] }}{{ ' new' if new }}</span>
     {% if next_id %}<a href="/library/entries/{{ next_id }}">Next →</a>{% endif %}
   </span>
 </div>
@@ -25,8 +25,13 @@
   </div>
 </div>
 
+{{ task_status(read_task, next='/library/entries/%d?read=1'|format(entry.id)) }}
+{% if waiting %}
+  <div class="callout warn"><strong>{{ waiting }} suggestion{{ '' if waiting == 1 else 's' }} for this entry.</strong> Nothing changes until you choose.
+    <a class="btn small" href="/library/entries/{{ entry.id }}/suggestions">See the suggestion{{ '' if waiting == 1 else 's' }}</a></div>
+{% endif %}
 {% if not entry.confirmed %}
-  <div class="callout warn">Not confirmed yet. The AI won’t use this entry until you confirm it.</div>
+  <div class="callout warn"><strong>Not confirmed yet.</strong> Check the text below, also the achievements{{ ' and stories' if entry.stories_list }}. If it is all true, click Confirm. Then the AI can use it.</div>
 {% endif %}
 
 {% set shown = entry.fields_list|rejectattr('id', 'in', ['organization', 'location', 'dates', 'gpa'])|rejectattr('id', 'in', entry.own_list|map(attribute='id')|list)|list %}
@@ -44,10 +49,9 @@
     {% else %}<p class="pre">{{ f.value }}</p>{% endif %}
     {% if f.field_type != 'link' and SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
   {% endfor %}
-  {% if entry.sources_list %}<h3>Source</h3>{% for s in entry.sources_list %}<p>{{ s.ref }}</p>{% endfor %}{% endif %}
   {% if entry.section == 'coursework' %}<h3>On a resume</h3><p>Under Relevant coursework, when you tick this entry in an application.</p>
   {% elif entry.section == 'education' %}<h3>On a resume</h3><p>The Education section comes from your Word file, so a change here doesn’t change it. The AI reads this entry.</p>
-  {% elif not shown and not entry.sources_list %}<p class="muted">No details yet. Use Edit to add them.</p>{% endif %}
+  {% elif not shown %}<p class="muted">No details yet. Use Edit to add them.</p>{% endif %}
 </section>
 
 {% if entry.own_list %}
@@ -59,7 +63,7 @@
 
 {% if entry.stories_list %}
 <section class="card detail"><h2>Behavioral stories</h2>
-  <ul>{% for s in entry.stories_list %}<li><a href="/library/stories/{{ s.id }}">{{ s.title }}</a></li>{% endfor %}</ul>
+  <ul>{% for s in entry.stories_list %}<li><a href="/library/stories/{{ s.id }}">{{ s.title }}</a>{% if s.draft %} <span class="status lib-draft">Draft</span><br><span class="pre">{{ s.text }}</span>{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 
@@ -68,4 +72,23 @@
   <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
+
+{% set readable = entry.sources_list|selectattr('ref', 'readable')|list %}
+<section class="card">
+  <div class="section-head in-card"><h2>Source</h2>
+    {% if readable %}{% set busy = read_task and read_task.status in ('queued', 'running', 'waiting') %}
+    <form method="post" action="/library/entries/{{ entry.id }}/read" class="actions">{% if busy %}<span class="muted small" id="reading">{{ 'Paused.' if read_task.status == 'waiting' else 'Reading now.' }}</span>{% endif %}<button class="btn small" {{ 'disabled aria-describedby=reading' if busy }}>Read</button></form>{% endif %}</div>
+  {% for s in entry.sources_list %}
+  <div class="row-item"><div class="path-text">{{ s.ref }}
+    {% if s.ref is not readable %}<div class="muted small">The app can’t read this{{ ' link' if '://' in s.ref }}. It is only saved here.</div>
+    {% elif not s.read_at %}<div class="muted small">Not read yet.</div>
+    {% elif s.files|length + s.skipped|length > 1 %}
+    <details class="small"><summary class="muted">Last read {{ s.read_at|fdate }} · {{ s.files|length }} file{{ '' if s.files|length == 1 else 's' }} read{% if s.skipped %} · {{ s.skipped|length }} skipped{% endif %}</summary>
+      <ul>{% for f in s.files %}<li>{{ f }}</li>{% endfor %}</ul>
+      {% if s.skipped %}<p>Skipped:</p><ul>{% for f in s.skipped %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}</details>
+    {% else %}<div class="muted small">Last read {{ s.read_at|fdate }}</div>{% endif %}
+  </div></div>
+  {% else %}<p class="muted">No Source. Add a folder, link or file in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endfor %}
+  {% if readable %}<p class="help">Read looks for something new in these places. It only suggests: your text stays until you choose.{% if skipped %} <a href="/library/entries/{{ entry.id }}/suggestions">{{ skipped }} skipped suggestion{{ '' if skipped == 1 else 's' }}</a>{% endif %}</p>{% endif %}
+</section>
 {% endblock %}

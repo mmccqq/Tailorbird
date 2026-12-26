@@ -26,7 +26,7 @@ def _hidden_or_skipped(path: Path) -> bool:
     return path.name.startswith(".") or path.name in projects.SKIP_DIRS or path.is_symlink()
 
 
-def _secret(name: str) -> bool:
+def is_secret(name: str) -> bool:
     return any(fnmatch.fnmatch(name.lower(), pat) for pat in projects.SECRET_PATTERNS)
 
 
@@ -34,7 +34,7 @@ def safe_subfolder(root: Path, rel: str) -> Path | None:
     """The ticked folder, if it is a real subfolder of the course: no link anywhere in its path, not hidden, not a
     dependency or secret folder, at most two levels down, and really inside the course. Otherwise None."""
     parts = PurePosixPath(rel).parts
-    if not parts or len(parts) > 2 or any(p in ("..", ".") or p.startswith(".") or p in projects.SKIP_DIRS or _secret(p)
+    if not parts or len(parts) > 2 or any(p in ("..", ".") or p.startswith(".") or p in projects.SKIP_DIRS or is_secret(p)
                                          for p in parts):
         return None
     path = root
@@ -54,11 +54,11 @@ def _count_files(folder: Path) -> int:
 
 
 def subfolders(root: Path) -> list[dict[str, Any]]:
-    """The folders the setup page offers: two levels, without hidden, dependency or linked folders."""
+    """The folders the setup page offers: two levels, without hidden, dependency, linked or secret folders."""
 
     def kids(folder: Path) -> list[Path]:
         try:
-            found = [p for p in folder.iterdir() if p.is_dir() and not _hidden_or_skipped(p)]
+            found = [p for p in folder.iterdir() if p.is_dir() and not _hidden_or_skipped(p) and not is_secret(p.name)]
         except OSError:
             return []
         return sorted(found, key=lambda p: p.name.lower())
@@ -83,7 +83,7 @@ def parse_setup(root: Path, form: dict[str, str], ticked: list[str]) -> dict[str
         inner = next((p for p in picked if p.startswith(outer + "/")), None)
         if inner:
             raise ValueError(f"{inner}/ is inside {outer}/, which is also ticked. Untick one of them.")
-    return {"name": name, "school": form.get("school", "").strip(), "term": form.get("term", "").strip(),
+    return {"name": name, "school": form.get("school", "").strip(), "dates": form.get("dates", "").strip(),
             "projects": picked}
 
 
@@ -97,16 +97,16 @@ def course_files(root: Path, ticked: list[str]) -> tuple[list[Path], list[str]]:
     for here, dirs, files in os.walk(root):
         here_path = Path(here)
         for d in dirs:
-            if _secret(d) and not _hidden_or_skipped(here_path / d):
+            if is_secret(d) and not _hidden_or_skipped(here_path / d):
                 left_out.append(f"{(here_path / d).relative_to(root).as_posix()}/ (secret folder)")
-        dirs[:] = sorted(d for d in dirs if not _hidden_or_skipped(here_path / d) and not _secret(d)
+        dirs[:] = sorted(d for d in dirs if not _hidden_or_skipped(here_path / d) and not is_secret(d)
                          and here_path / d not in blocked)
         for name in sorted(files):
             path = here_path / name
             rel = path.relative_to(root).as_posix()
             if path.suffix.lower() not in DOC_TYPES or name.startswith(".") or path.is_symlink():
                 continue
-            if _secret(name):
+            if is_secret(name):
                 left_out.append(f"{rel} (secret)")
                 continue
             try:
@@ -121,7 +121,8 @@ def course_files(root: Path, ticked: list[str]) -> tuple[list[Path], list[str]]:
     return found, left_out
 
 
-def _text(path: Path) -> str | None:
+def file_text(path: Path) -> str | None:
+    """The text of a .pdf, .docx, .md or .txt file, or of any other text file. None if it can't be opened."""
     try:
         if path.suffix.lower() == ".pdf":
             text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
@@ -129,10 +130,19 @@ def _text(path: Path) -> str | None:
             text = library.docx_text(path)
         else:
             text = path.read_text(encoding="utf-8", errors="replace")
-    except Exception:  # noqa: BLE001 - a broken file is listed as skipped, not fatal
+    except Exception:  # noqa: BLE001 - the caller says that this file couldn't be read
         return None
     # PDF text can hold stray halves of characters ("surrogates") that can't be sent; replace them.
     return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def fingerprint(root: Path, paths: list[Path]) -> str:
+    """Changes when one of the course's documents does."""
+    lines = []
+    for path in paths:
+        stat = path.stat()
+        lines.append(f"{path.relative_to(root).as_posix()}:{stat.st_size}:{int(stat.st_mtime)}")
+    return library.content_hash("\n".join(lines))
 
 
 def course_text(root: Path, paths: list[Path]) -> dict[str, Any]:
@@ -140,7 +150,7 @@ def course_text(root: Path, paths: list[Path]) -> dict[str, Any]:
     blocks, included, left_out, used = [], [], [], 0
     for path in paths:
         rel = path.relative_to(root).as_posix()
-        text = _text(path)
+        text = file_text(path)
         if text is None:
             left_out.append(f"{rel} (couldn't be read)")
             continue

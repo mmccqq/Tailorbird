@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from jobdesk.main import app
 from jobdesk.services import courses, projects
 
-ROOT_SETUP = {"name": "CS 1000 Example Systems", "school": "Example University", "term": "Fall 2026"}
+ROOT_SETUP = {"name": "CS 1000 Example Systems", "school": "Example University", "dates": "Fall 2026"}
 
 
 def make_course(tmp: Path, projects_: tuple[str, ...] = ("proj-a", "proj-b")) -> Path:
@@ -53,8 +53,8 @@ def test_course_read_sees_only_course_documents(env):
     # A project read runs inside its own folder, with every link blocked.
     (root / "proj-a" / "docs-link").symlink_to(env["tmp"] / "outside", target_is_directory=True)
     info = projects.scan(root / "proj-a")
-    assert "docs-link" in info["links"] and "Read(./docs-link/**)" in projects.deny_rules(info["links"])
-    assert "Read(./linked.md)" in projects.deny_rules(projects.scan(root)["links"])
+    assert "docs-link" in info["blocked"] and "Read(./docs-link/**)" in projects.deny_rules(info["blocked"])
+    assert "Read(./linked.md)" in projects.deny_rules(projects.scan(root)["blocked"])
 
 
 def test_course_text_has_a_limit_and_lists_what_it_left_out(env, monkeypatch):
@@ -125,8 +125,9 @@ def test_the_setup_offers_two_levels_of_folders_and_knows_the_marker(env):
     root = make_course(env["tmp"])
     (root / "hw1" / "part").mkdir()
     (root / "proj-a" / courses.MARKER).write_text("made up")
+    (root / "credentials").mkdir()
     tree = {row["name"]: row for row in courses.subfolders(root)}
-    assert list(tree) == ["hw1", "proj-a", "proj-b"]  # no hidden, dependency or linked folder
+    assert list(tree) == ["hw1", "proj-a", "proj-b"]  # no hidden, dependency, linked or secret folder
     assert [c["path"] for c in tree["hw1"]["children"]] == ["hw1/part"] and tree["hw1"]["files"] == 2
     assert tree["proj-a"]["marker"] and not tree["proj-b"]["marker"]
 

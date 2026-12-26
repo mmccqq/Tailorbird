@@ -8,9 +8,14 @@
 {% block content %}
 <div class="page-head">
   <h1>Library</h1>
-  <div class="actions"><a class="btn primary" href="/library/entries/new">＋ New entry</a></div>
+  <div class="actions"><a class="btn primary" href="/library/entries/new">＋ New entry</a>
+    <a class="btn" href="/library/import">Import entries</a></div>
 </div>
 <p class="muted">Everything about you, in one place. The AI uses an entry for matching, resumes, cover letters and interview answers only when it is <strong>confirmed</strong>. Click a row to open its details.</p>
+{% if importing and importing.open %}
+<div class="callout warn"><strong>{% if importing.reading %}The AI is reading for new entries.{% else %}{{ importing.waiting|length }} new {{ 'entry' if importing.waiting|length == 1 else 'entries' }} to check.{% endif %}</strong>
+  <a class="btn small" href="/library/import/entries">See the new entries</a></div>
+{% endif %}
 
 {% set any = basics|selectattr('value')|list|length > 0 %}
 {% call heading('basics', 'Basic information') %}
@@ -48,13 +53,13 @@
       <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}</td>
       <td><span class="tag">{{ e.type_name }}</span></td>
       <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
-      <td class="small wide-only">{% if e.achievements_list %}{{ e.achievements_list|selectattr('confirmed')|list|length }} of {{ e.achievements_list|length }} confirmed{% else %}—{% endif %}</td>
+      <td class="small wide-only">{% set drafts = e.achievements_list|rejectattr('confirmed')|list|length %}{{ e.achievements_list|length or '—' }}{% if drafts %} · {{ drafts }} draft{{ '' if drafts == 1 else 's' }}{% endif %}</td>
       <td>{{ entry_status(e) }}</td>
     </tr>
   {% endfor %}
 </table>
 </div>
-{% else %}<p class="muted">No entries yet. <a href="/library/entries/new">Create one</a>.</p>{% endif %}
+{% else %}<p class="muted">No entries yet. <a href="/library/import">Import them</a> from your folders, links and files, or <a href="/library/entries/new">create one</a>.</p>{% endif %}
 
 {% call heading('stories', 'Behavioral stories', stories|length) %}
   {% if stories %}<a class="btn small" href="/library/stories/new">＋ New story</a>{% endif %}
@@ -65,7 +70,7 @@
   <tr><th>Story</th><th class="wide-only">Entry</th></tr>
   {% for s in stories %}
     <tr data-href="/library/stories/{{ s.id }}">
-      <td><a href="/library/stories/{{ s.id }}"><strong>{{ s.title }}</strong></a>{% if s.text %}<div class="muted small clamp">{{ s.text }}</div>{% endif %}</td>
+      <td><a href="/library/stories/{{ s.id }}"><strong>{{ s.title }}</strong></a>{% if s.draft %} <span class="status lib-draft">Draft</span>{% endif %}{% if s.text %}<div class="muted small clamp">{{ s.text }}</div>{% endif %}</td>
       <td class="small wide-only">{% if s.entry_id %}<a href="/library/entries/{{ s.entry_id }}">{{ by_id[s.entry_id].title }}</a>{% else %}<span class="muted">No entry</span>{% endif %}</td>
     </tr>
   {% endfor %}

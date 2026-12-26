@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Suggestions for {{ entry.title }}{% endblock %}
+{% macro marked(text, sign) %}{{ text.start }}<mark class="{{ sign }}">{{ text.mark }}</mark>{{ text.end }}{% endmacro %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library/entries/{{ entry.id }}">Entry #{{ entry.id }}</a> › Suggestions</span></div>
+<h1 class="break">Suggestions for {{ entry.title }}</h1>
+
+{% if waiting %}
+{% set n = waiting|length %}
+<form method="post" action="/library/entries/{{ entry.id }}/suggestions" data-form>
+  <section class="card">
+    <h2>{{ n }} suggestion{{ '' if n == 1 else 's' }}</h2>
+    <p>Tick only what is true. The rest is skipped. Nothing is ever removed from your entry.</p>
+    {% for s in waiting %}
+    <div class="suggest">
+      <input type="hidden" name="seen" value="{{ s.id }}">
+      <input type="checkbox" name="tick" value="{{ s.id }}" id="s-{{ s.id }}" data-tick="{{ s.action }}">
+      <label class="what" for="s-{{ s.id }}">{{ s.action|capitalize }} · {{ s.name }}</label>
+      <div class="now"><h4>In your entry now</h4>
+        {% if s.before %}<p class="pre">{{ marked(s.before, 'old') }}</p>
+        {% else %}{% for text in s.now %}<p class="pre">{{ text }}</p>{% else %}<p class="muted">Nothing yet</p>{% endfor %}{% endif %}</div>
+      <div class="new"><h4>{{ 'Change it to' if s.before else 'Add this' }}</h4>
+        <p class="pre">{% if s.before %}{{ marked(s.after, 'new') }}{% else %}{% if s.title %}{{ s.title }}: {% endif %}{{ s.text }}{% endif %}</p>
+        {% if s.found %}<p class="muted small">“{{ s.quote }}”<br>{{ s.place }}</p>
+        {% elif s.field == 'gap' %}<p class="muted small">A question for you, from {{ s.place }}.</p>
+        {% else %}<p class="small"><span class="status lib-draft">Quote not found</span> <span class="muted">{{ s.place }}. Tick it only if you know it is true.</span></p>{% endif %}</div>
+    </div>
+    {% endfor %}
+    <div class="actions form-end"><button class="btn primary" data-decide>{{ 'Skip it' if n == 1 else 'Skip all ' ~ n }}</button>
+      <a class="btn" href="/library/entries/{{ entry.id }}">Decide later</a></div>
+  </section>
+</form>
+{% else %}<p class="muted">No suggestions now. Click Read on the <a href="/library/entries/{{ entry.id }}">entry’s page</a> to look for something new.</p>{% endif %}
+{% if left_out %}<p class="muted small">{{ left_out }}</p>{% endif %}
+
+{% if skipped %}
+<details class="card" {{ 'open' if not waiting }}>
+  <summary>Skipped · {{ skipped|length }}</summary>
+  {% for s in skipped %}
+  <div class="row-item">
+    <div class="path-text">{{ s.name }}: {% if s.old %}“{{ s.old }}” → {% endif %}{% if s.title %}{{ s.title }}: {% endif %}{{ s.text }}
+      <div class="muted small">{% if s.found %}“{{ s.quote }}” · {{ s.place }} · {% elif s.field != 'gap' %}Quote not found · {{ s.place }} · {% endif %}skipped {{ s.skipped_at|fdate }}{{ '' if s.fits else ' · doesn’t fit your entry any more' }}</div></div>
+    {% if s.fits %}<form method="post" action="/library/entries/{{ entry.id }}/suggestions/{{ s.id }}/use"><button class="btn small" aria-label="{{ 'Add' if s.action == 'add' else 'Change to' }} {{ s.text }}">{{ 'Add it' if s.action == 'add' else 'Change it' }}</button></form>{% endif %}
+  </div>
+  {% endfor %}
+  <p class="help">Skipped ones don’t come back when you click Read again.</p>
+</details>
+{% endif %}
+{% endblock %}

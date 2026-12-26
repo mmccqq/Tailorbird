@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .. import config
+
 STR = {"type": "string"}
 STR_LIST = {"type": "array", "items": STR}
 INT_LIST = {"type": "array", "items": {"type": "integer"}}
@@ -17,8 +19,6 @@ def _obj(properties: dict, required: list[str] | None = None) -> dict:
     }
 
 
-STORY = _obj({"title": STR, "situation": STR, "task": STR, "action": STR, "result": STR})
-
 def array(item: dict) -> dict:
     return {"type": "array", "items": item}
 
@@ -27,7 +27,6 @@ def choice(*values: str) -> dict:
     return {"type": "string", "enum": list(values)}
 
 
-ACHIEVEMENT = _obj({k: STR for k in ("problem", "action", "approach", "result", "skills", "source", "ownership")})
 REQUIREMENTS = array(_obj({"text": STR, "importance": choice("required", "preferred", "eligibility")}))
 RATING = {"type": "integer", "minimum": 0, "maximum": 4}
 EVIDENCE = array(_obj({"id": STR, "rating": RATING, "quote": STR, "reason": STR}))
@@ -36,28 +35,27 @@ PLAN = array(_obj({"strength": STR, "section": STR, "requirements": STR_LIST, "e
                    "achievements": STR_LIST, "words": {"type": "integer"}}))
 CITATIONS = array(_obj({"bullet": STR, "entries": INT_LIST, "achievements": STR_LIST, "requirements": STR_LIST}))
 
-ENTRY = _obj(
-    {
-        "type": {"type": "string", "enum": ["work", "project", "course", "education", "other"]},
-        "title": STR,
-        "organization": STR,
-        "location": STR,
-        "dates": STR,
-        "what_i_did": STR,
-        "results": STR_LIST,
-        "skills": STR_LIST,
-        "achievements": array(ACHIEVEMENT),
-        "stories": {"type": "array", "items": STORY},
-        "summary": STR,
-        "gaps": STR_LIST,
-    }
-)
 
-STRUCTURE_DOC = _obj({"entries": {"type": "array", "items": ENTRY}})
 
-PROJECT = _obj({"entry": ENTRY, "files_consulted": STR_LIST})
+def _entry(entry_type: dict) -> dict:
+    """A new library entry of a built-in type: exactly its fields, but no link, because no AI step handles those."""
+    fields = {f["id"]: STR_LIST if f["field_type"] != "text" or f["id"] in config.PER_LINE else STR
+              for f in entry_type["fields"] if f["field_type"] != "link"}
+    return _obj({"type": choice(entry_type["key"]), **fields, "stories": array(_obj({"title": STR, "text": STR})), "gaps": STR_LIST})
 
-COURSE = _obj({"entry": ENTRY})
+
+_ENTRIES = {t["key"]: _entry(t) for t in config.built_in_types()}
+
+STRUCTURE_DOC = _obj({"entries": array({"anyOf": list(_ENTRIES.values())})})
+PROJECT = _obj({"entry": _ENTRIES["project"], "files_consulted": STR_LIST})
+COURSE = _obj({"entry": _ENTRIES["course"]})
+
+SUGGESTIONS = _obj({
+    "unclear": STR,
+    "suggestions": array(_obj({"action": choice("add", "change"), "field": STR, "old": STR, "title": STR, "text": STR,
+                               "quote": STR, "file": STR})),
+    "files_consulted": STR_LIST,
+})
 
 PROFILE = _obj({"summary": STR, "gaps": STR_LIST})
 

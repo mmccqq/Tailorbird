@@ -1,0 +1,18 @@
+The user keeps a library of their experience. Below is one entry of it, and material that the user connected to this entry: {{title}}. Find what it adds to the entry. The user looks at each suggestion and decides, so nothing changes by itself.
+
+{{suggestion_rules}}
+- file: if the material has several documents, the path at the top of the one with the quote. Otherwise empty.
+- files_consulted: always empty.
+
+{{extract_evidence}}
+
+The entry now:
+{{entry}}
+
+Suggested before:
+{{before}}
+
+The material:
+<<<
+{{document}}
+>>>

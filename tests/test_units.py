@@ -9,7 +9,8 @@ from docx import Document
 
 from jobdesk import db, tasks
 from jobdesk.ai import engine as ai_engine
-from jobdesk.services import jobs, lark, library, projects, resume_doc
+from jobdesk.ai import prompts, schemas
+from jobdesk.services import jobs, lark, library, projects, resume_doc, sources
 from conftest import add_entry, add_two_entries
 
 
@@ -291,20 +292,26 @@ def test_project_scan_skips_secrets_and_deps(tmp_path):
 
 def test_project_read_uses_read_only_tools(env, tmp_path):
     root = tmp_path / "proj"
-    root.mkdir()
+    (root / "other-app").mkdir(parents=True)
     (root / "README.md").write_text("# Word counter\nCounts words.")
+    (root / "other-app" / "README.md").write_text("Another entry's folder.")
     (tmp_path / "outside").mkdir()
     (root / "shared").symlink_to(tmp_path / "outside", target_is_directory=True)
     env["fake"].responses["read_project"] = {"entry": {"title": "Word counter"}, "files_consulted": ["README.md"]}
-    entry, files, info = projects.read_folder({"id": 1, "kind": "read"}, root, excerpt="An unverified proposal")
+    found = sources.load(str(root), leave_out=["other-app"])
+    data = projects.read_folder({"id": 1, "kind": "read"}, found, prompts.read_project("proj"), schemas.PROJECT, "read_project")
     task, prompt, kwargs = env["fake"].calls[-1]
     assert task == "read_project" and kwargs["tools"] == ("Read", "Glob", "Grep") and kwargs["block_secrets"] is True
-    assert Path(kwargs["cwd"]) == root and "An unverified proposal" in prompt and "unverified context" in prompt
+    assert Path(kwargs["cwd"]) == root and '("proj")' in prompt
     assert "Read(./shared/**)" in kwargs["deny"] and "Grep(./shared)" in kwargs["deny"]  # no way out through a link
-    assert entry == {"title": "Word counter", "type": "project"} and files == ["README.md"]
-    # A changed file changes the folder's fingerprint.
+    assert "Read(./other-app/**)" in kwargs["deny"] and found["readable"] == ["README.md"]
+    assert "other-app/ (another entry)" in found["skipped"]
+    assert data["entry"] == {"title": "Word counter"} and data["files_consulted"] == ["README.md"]
+    # A changed file changes the folder's fingerprint, and one in another entry's folder doesn't.
+    (root / "other-app" / "NOTES.md").write_text("Added")
+    assert sources.load(str(root), leave_out=["other-app"])["fingerprint"] == found["fingerprint"]
     (root / "NOTES.md").write_text("Added tests: 12 passing")
-    assert projects.scan(root)["fingerprint"] != info["fingerprint"]
+    assert sources.load(str(root), leave_out=["other-app"])["fingerprint"] != found["fingerprint"]
 
 
 # --------------------------------------------------------------------- lark
@@ -322,6 +329,32 @@ def test_lark_page_text(env):
     db.set_setting("lark_app_secret", "secret")
     client = lark.client_from_settings(http=httpx.Client(transport=httpx.MockTransport(handler)))
     assert lark.is_configured() and client.doc_text("docA") == "Course: Distributed Systems."
+
+
+def test_a_lark_link_opens_its_page(env):
+    pages = {"/open-apis/wiki/v2/spaces/get_node": {"node": {"obj_type": "docx", "obj_token": "docA", "title": "Notes App"}},
+             "/open-apis/docx/v1/documents/docA/raw_content": {"content": "I built it."},
+             "/open-apis/docx/v1/documents/docA": {"document": {"title": "Notes App"}}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "t-1"})
+        if "sheet" in str(request.url):
+            return httpx.Response(200, json={"code": 0, "data": {"node": {"obj_type": "sheet", "obj_token": "s"}}})
+        return httpx.Response(200, json={"code": 0, "data": pages[request.url.path]})
+
+    client = lark.LarkClient("https://open.larksuite.com", "a", "b", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    for link in ("https://example.larksuite.com/wiki/nodeA?from=x", "https://example.larksuite.com/docx/docA"):
+        assert client.page(link) == ("Notes App", "I built it.")
+    with pytest.raises(lark.LarkError, match="isn’t a document"):
+        client.page("https://example.larksuite.com/wiki/sheet1")
+
+    def offline(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no network")
+
+    client = lark.LarkClient("https://open.larksuite.com", "a", "b", http=httpx.Client(transport=httpx.MockTransport(offline)))
+    with pytest.raises(lark.LarkError, match="internet connection"):
+        client.page("https://example.larksuite.com/docx/docA")
 
 
 def test_lark_error_message(env):

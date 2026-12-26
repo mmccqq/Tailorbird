@@ -67,7 +67,8 @@ def test_new_entry_by_hand(client):
     assert (p["name"], p["value"], p["seen_by"]) == ("Team size", "2", "all") and p["id"].startswith("own-")
     # The entry page: the fields in the type's order, then the source. An empty field isn't shown.
     heads = re.findall(r"<h3>(.*?)</h3>", r.text)
-    assert heads == ["Summary", "Results", "Skills", "Achievements", "Source"] and "Team size" in r.text
+    assert heads == ["Summary", "Results", "Skills", "Achievements"] and "Team size" in r.text
+    assert r.text.index("Team size") < r.text.index("<h2>Source</h2>") < r.text.index("/Users/you/clock")
     assert "<li>Runs for a year</li>" in r.text and "/Users/you/clock" in r.text
     text = prompts.format_entries(library.confirmed_entries())
     assert text.startswith("[Entry 1] project: Tide Clock — Personal Project\nSummary: I built a clock.\nResults:\n- Runs for a year\n")

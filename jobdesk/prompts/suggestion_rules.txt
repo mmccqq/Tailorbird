@@ -1,0 +1,16 @@
+What to suggest:
+- Suggest something only if the material states it, it is about this entry, and the entry doesn't say it yet in any field, also not in other words. It must be worth having in a resume, a letter or an interview. When there is nothing like that, return an empty list. That is a good answer, and the usual one for an entry that is up to date.
+- The entry may have another title than the material. The user chose this material for the entry, so they belong together. If the material describes several things, use only the part about this entry. If you can't tell which part that is, return no suggestions, and say why in one sentence in "unclear". Otherwise leave "unclear" empty.
+- The user's own text wins. Never suggest better wording, a longer or shorter version, or a stronger claim such as "led" for "helped". The entry often says more than the material, or says it differently. That is fine, and never a reason for a change.
+- Use only what is in the material. Something the entry says is not proof. Planned or possible work doesn't count.
+- One fact is one suggestion, in the one field where it fits best. Put the most useful ones first.
+
+Each suggestion:
+- action "add": a new item for a list (one result, one skill, one achievement), one new sentence for a text, or the value of a field that is empty now. "old" is empty.
+- action "change": only when the material has another number, date or name for a fact that is already in the entry. "old" is the exact words in the entry to replace, as few as possible and from one field, and "text" is only what comes in their place.
+- field: the "field" of the entry it is for. Use only the ones listed. Two more only take "add": "story", for a problem or conflict that the material tells and how the user dealt with it ("title" is its name; it is empty for everything else), and "gap", for a question the user should answer because the material leaves something important open.
+- text: what to add or put in, in the user's first-person voice, exactly as it should be saved.
+- quote: a short passage copied exactly from the material that states this. Never from the entry. Empty for a "gap".
+- Never suggest another title, organization or type.
+
+"Suggested before" lists what the user has already seen. Don't suggest any of it again, also not in other words.

@@ -19,8 +19,8 @@ from fastapi.templating import Jinja2Templates
 from . import config, db, tasks, workflows
 from .ai import engine as ai_engine
 from .ai import prompts
-from .services import (ai_check, applications, courses, documents, entry_form, interview, jobs, lark, library, projects,
-                       resume_doc, reviews, versions)
+from .services import (ai_check, applications, basics, documents, entry_form, entry_types, interview, jobs, lark, library,
+                       projects, resume_doc, reviews, skills, versions)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -35,10 +35,6 @@ async def lifespan(_app: FastAPI):
     db.init_db()
     if os.environ.get("JOBDESK_NO_WORKERS") != "1":
         tasks.start_workers()
-        try:
-            library.import_base_resume()
-        except Exception:  # noqa: BLE001 - shown on the Library page instead
-            logging.getLogger("jobdesk").exception("Base resume import failed")
     yield
     projects.stop_chooser()
 
@@ -78,7 +74,7 @@ async def local_only(request: Request, call_next: Any) -> Any:
 
 def page(request: Request, name: str, **ctx: Any) -> Any:
     ctx.setdefault("msg", request.query_params.get("msg", ""))
-    ctx.setdefault("err", request.query_params.get("err", ""))
+    ctx["err"] = ctx.get("err") or request.query_params.get("err", "")
     ctx["request"] = request
     ctx["active_tasks"] = tasks.active_all()
     return templates.TemplateResponse(request, name, ctx)
@@ -119,9 +115,11 @@ def days_until(value: str | None) -> int | None:
 
 
 templates.env.filters["fdate"] = fmt_date
-templates.env.filters["achievement_text"] = library.achievement_text
 templates.env.globals["days_until"] = days_until
 templates.env.globals["STATUSES"] = applications.STATUSES
+templates.env.globals["SEEN_BY"] = entry_types.SEEN_BY
+templates.env.globals["SEEN_HELP"] = entry_types.SEEN_HELP
+templates.env.globals["PER_LINE"] = config.PER_LINE
 templates.env.globals["copy_label"] = config.COPY_LABEL
 
 
@@ -177,45 +175,33 @@ def setup_checks() -> list[dict[str, Any]]:
         {"label": "Resume template built", "ok": tmpl["exists"], "detail": "Built from the base resume on first use",
          "link": "/settings"},
         {"label": "Microsoft Word (for PDF export)", "ok": resume_doc.word_available(), "detail": "", "link": "/settings"},
-        {"label": "Lark Wiki connected", "ok": lark.is_configured(), "detail": "Optional until you add your wiki",
-         "link": "/settings"},
+        {"label": "Lark login saved", "ok": lark.is_configured(), "detail": "Optional: only for reading Lark pages",
+         "link": "/settings#lark"},
     ]
 
 
 # ------------------------------------------------------------------ library
 
-
-def _pending(docs: list[dict[str, Any]]) -> set[int]:
-    """Entries that a re-import wants to change."""
-    return {p["entry_id"] for d in docs for p in d["proposals"] if p["entry_id"]}
+NOT_SAVED = "Nothing is saved yet. Fix the parts marked in red."
 
 
 @app.get("/library")
 def library_page(request: Request) -> Any:
-    projects.warm_chooser()  # so "Choose folder…" opens at once
-    docs = library.list_docs()
+    entries = library.list_entries()
+    lines, checked = basics.lines()
+    found = skills.all_skills([e for e in entries if e["confirmed"]])
     return page(
         request,
         "library.html",
         nav="library",
-        docs=docs,
-        entries=library.list_entries(),
-        pending=_pending(docs),
+        entries=entries,
+        by_id={e["id"]: e for e in entries},
         stats=library.stats(),
-        profile=library.profile(),
-        personal=library.personal_notes(),
-        profile_task=tasks.latest_for("profile", 0),
-        lark_ready=lark.is_configured(),
-        lark_task=tasks.latest_for("lark", 0),
+        skills=sorted(found, key=lambda s: -len(s["entries"])),  # the ones in most entries first
+        stories=library.list_stories(),
+        basics=lines,
+        basics_checked=checked,
     )
-
-
-@app.get("/library/docs/{doc_id}")
-def source_page(request: Request, doc_id: int) -> Any:
-    doc = library.doc_details(doc_id)
-    if doc is None:
-        raise HTTPException(404)
-    return page(request, "source.html", nav="library", d=doc, entries=library.list_entries(doc_id), pending=_pending([doc]))
 
 
 @app.get("/library/profile")
@@ -231,177 +217,32 @@ def profile_page(request: Request) -> Any:
     )
 
 
-@app.post("/library/sync")
-def library_sync() -> Any:
-    parts = []
-    if library.import_base_resume() is not None:
-        parts.append("base resume checked")
-    queued = projects.check_all()
-    parts.append(f"{queued} project folder(s) changed")
-    if lark.is_configured():
-        tasks.enqueue("lark_sync", "Sync Lark Wiki", "lark", 0)
-        parts.append("Lark sync started")
-    else:
-        parts.append("Lark isn't set up yet (Settings)")
-    return go("/library", msg="Sync: " + ", ".join(parts) + ".")
-
-
-@app.post("/library/lark-sync")
-def lark_sync() -> Any:
-    if not lark.is_configured():
-        return go("/settings#lark", err="Add your Lark app details first.")
-    tasks.enqueue("lark_sync", "Sync Lark Wiki", "lark", 0)
-    return go("/library", msg="Lark sync started.")
-
-
-@app.post("/library/choose-folder")
-def choose_folder() -> Any:
-    """Open the macOS folder chooser for the Add a source box (blocks until the user picks or cancels)."""
-    try:
-        return JSONResponse({"path": projects.choose_folder()})
-    except RuntimeError as exc:
-        return JSONResponse({"error": str(exc)})
-
-
-@app.post("/library/projects")
-async def add_project(request: Request) -> Any:
-    data = await form(request)
-    if data.get("kind") == "course":  # no AI read until the course setup is saved
-        return go("/library/course-setup?path=" + quote(data.get("path", "").strip()))
-    try:
-        projects.add_folder(data.get("path", ""))
-    except ValueError as exc:
-        return go("/library", err=str(exc))
-    return go("/library", msg="Project folder added. The AI is reading it now.")
-
-
-def _setup_page(request: Request, folder: Path, doc: dict[str, Any] | None, values: dict[str, str] | None = None,
-                ticked: list[str] | None = None, err: str = "") -> Any:
-    tree = courses.subfolders(folder)
-    setup = library.setup_of(doc) if doc else {}
-    if values is None:
-        values = {"name": setup.get("name") or folder.name, "school": setup.get("school") or courses.last_school(),
-                  "term": setup.get("term", "")}
-    if ticked is None:  # a saved setup, or else the folders that hold a tailorbird.md
-        ticked = setup.get("projects") if setup else [
-            row["path"] for top in tree for row in [top, *top["children"]] if row["marker"]]
-    return page(request, "course_setup.html", nav="library", folder=folder, doc=doc, values=values,
-                ticked=set(ticked), tree=tree, busy=bool(doc and tasks.active_for("source_doc", doc["id"])),
-                err=err)
-
-
-async def _save_course(request: Request, folder: Path, doc: dict[str, Any] | None) -> Any:
-    raw = await request.form()
-    data = {k: str(v) for k, v in raw.items()}
-    ticked = [str(t) for t in raw.getlist("projects")]
-    try:
-        setup = courses.parse_setup(folder, data, ticked)
-        if doc is None:
-            doc = library.get_doc(projects.add_folder(str(folder), read=False))
-        courses.save_setup(doc["id"], setup)
-    except ValueError as exc:
-        return _setup_page(request, folder, doc, data, ticked, str(exc))
-    count = len(setup["projects"])
-    reads = f"{count} project{'' if count == 1 else 's'}, then the course" if count else "the course"
-    return go(f"/library/docs/{doc['id']}", msg=f"Course saved. The AI is reading {reads}. "
-              "The new entries will wait here for your review.")
-
-
-def _course_folder(path: str) -> Path | None:
-    folder = Path(path.strip()).expanduser()
-    return folder.resolve() if path.strip() and folder.is_dir() else None
-
-
-@app.get("/library/course-setup")
-def new_course_page(request: Request, path: str = "") -> Any:
-    folder = _course_folder(path)
-    if folder is None:
-        return go("/library#add", err=f"Folder not found: {path}. Check the path and try again.")
-    known = db.one("SELECT id FROM source_docs WHERE ref = ?", (str(folder),))
-    if known:
-        return go(f"/library/docs/{known['id']}/setup")
-    return _setup_page(request, folder, None)
-
-
-@app.post("/library/course-setup")
-async def new_course(request: Request) -> Any:
-    path = str((await request.form()).get("path", ""))
-    folder = _course_folder(path)
-    if folder is None:
-        return go("/library#add", err=f"Folder not found: {path}. Check the path and try again.")
-    known = db.one("SELECT * FROM source_docs WHERE ref = ?", (str(folder),))
-    return await _save_course(request, folder, known)
-
-
-@app.get("/library/docs/{doc_id}/setup")
-def course_setup_page(request: Request, doc_id: int) -> Any:
-    doc = library.get_doc(doc_id)
-    if doc is None or doc["kind"] != "project":
-        raise HTTPException(404)
-    folder = _course_folder(doc["ref"])
-    if folder is None:
-        return go(f"/library/docs/{doc_id}", err=f"Folder not found: {doc['ref']}. Was it moved or renamed?")
-    return _setup_page(request, folder, doc)
-
-
-@app.post("/library/docs/{doc_id}/setup")
-async def save_course_setup(request: Request, doc_id: int) -> Any:
-    doc = library.get_doc(doc_id)
-    if doc is None or doc["kind"] != "project":
-        raise HTTPException(404)
-    folder = _course_folder(doc["ref"])
-    if folder is None:
-        return go(f"/library/docs/{doc_id}", err=f"Folder not found: {doc['ref']}. Was it moved or renamed?")
-    return await _save_course(request, folder, doc)
-
-
-@app.post("/library/manual")
-async def add_manual(request: Request) -> Any:
-    data = await form(request)
-    if len(data.get("text", "").strip()) < 20:
-        return go("/library", err="Paste a bit more text.")
-    library.add_manual(data.get("title", ""), data["text"])
-    return go("/library", msg="Notes added. The AI is organizing them.")
-
-
-@app.post("/library/docs/{doc_id}/process")
-def reprocess_doc(doc_id: int) -> Any:
-    doc = library.get_doc(doc_id)
-    if doc is None:
-        raise HTTPException(404)
-    if doc["kind"] == "project":
-        projects.refresh(Path(doc["ref"]), force=True)
-    elif doc["kind"] == "resume":
-        library.upsert_doc("resume", doc["ref"], doc["title"], library.docx_text(Path(doc["ref"])))
-        library.queue_processing(doc_id)
-    else:
-        library.queue_processing(doc_id)
-    return go(f"/library/docs/{doc_id}", msg=f"Re-reading {doc['title']}.")
-
-
-@app.post("/library/docs/{doc_id}/confirm")
-def confirm_doc(doc_id: int) -> Any:
-    library.confirm_doc(doc_id)
-    return go(f"/library/docs/{doc_id}", msg="All entries from this source are confirmed.")
-
-
-@app.post("/library/docs/{doc_id}/delete")
-def delete_doc(doc_id: int) -> Any:
-    projects.remove_folder(doc_id)
-    return go("/library", msg="Source removed. Its entries stay in your library.")
-
-
 @app.post("/library/profile")
 def refresh_profile() -> Any:
     library.queue_profile()
     return go("/library/profile", msg="Updating the profile summary.")
 
 
+@app.post("/library/choose-folder")
+def choose_folder() -> Any:
+    """Open the macOS folder chooser for an entry's Source (blocks until the user picks or cancels)."""
+    try:
+        return JSONResponse({"path": projects.choose_folder()})
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)})
+
+
+# Every form below follows the same steps. With "redraw", the page shows what was typed again, because a choice such as
+# the entry's type changes which fields the form has. With a problem, nothing is saved and what was typed stays.
+
+
 def _entry_form(request: Request, values: dict[str, Any], entry: dict[str, Any] | None = None,
-                errors: dict[str, str] | None = None) -> Any:
-    return page(request, "entry_form.html", nav="library", v=values, entry=entry, errors=errors or {},
-                types=library.ENTRY_TYPES, seen_by=entry_form.SEEN_BY,
-                err="Nothing is saved yet. Fix the parts marked in red." if errors else "")
+                errors: dict[str, str] | None = None, typed: bool = False) -> Any:
+    projects.warm_chooser()  # so "Choose folder…" opens at once
+    types = {key: t for key, t in entry_types.all_types().items() if t["show"] or key in (values["type"], (entry or {}).get("type"))}
+    return page(request, "entry_form.html", nav="library", v=values, entry=entry, types=types,
+                fields=entry_form.layout(values, entry), errors=errors or {}, typed=typed or bool(errors),
+                err=NOT_SAVED if errors else "")
 
 
 @app.get("/library/entries/new")
@@ -411,7 +252,10 @@ def new_entry_page(request: Request) -> Any:
 
 @app.post("/library/entries")
 async def create_entry(request: Request) -> Any:
-    values = entry_form.from_form(await request.form())
+    data = await request.form()
+    values = entry_form.from_form(data)
+    if data.get("redraw"):
+        return _entry_form(request, values, typed=True)
     errors = entry_form.problems(values)
     if errors:
         return _entry_form(request, values, errors=errors)
@@ -421,31 +265,18 @@ async def create_entry(request: Request) -> Any:
 @app.get("/library/entries/{entry_id}")
 def entry_page(request: Request, entry_id: int) -> Any:
     entry = library.get_entry(entry_id)
-    if entry is None:
-        raise HTTPException(404)
+    if entry is None:  # an old resume can still name it
+        return go("/library", err=f"Entry #{entry_id} is not in your library any more.")
     order = [e["id"] for e in library.list_entries()]  # same order as the list page
     at = order.index(entry_id)
-    # The source is extra information: an entry may have none.
-    source = library.get_doc(entry["source_doc_id"]) if entry["source_doc_id"] else None
-    related = []  # in a course folder: a ticked project links to its course, the course to its ticked projects
-    if source and library.setup_of(source) and (entry["type"] == "course" or entry["folder"]):
-        others = library.list_entries(source["id"])
-        if entry["type"] == "course":
-            related = [e for e in others if e["type"] != "course" and e["folder"]]
-        else:
-            related = [e for e in others if e["type"] == "course"]
     return page(
         request,
         "entry.html",
         nav="library",
         entry=entry,
-        source=source,
-        seen_by=entry_form.SEEN_BY,
         prev_id=order[at - 1] if at > 0 else None,
         next_id=order[at + 1] if at + 1 < len(order) else None,
         position=(at + 1, len(order)),
-        pending=bool(source) and any(p["entry_id"] == entry_id for p in library.proposals(source["id"])),
-        related=related,
     )
 
 
@@ -462,7 +293,10 @@ async def save_entry(request: Request, entry_id: int) -> Any:
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
-    values = entry_form.from_form(await request.form(), entry)
+    data = await request.form()
+    values = entry_form.from_form(data, entry)
+    if data.get("redraw"):
+        return _entry_form(request, values, entry, typed=True)
     errors = entry_form.problems(values)
     if errors:
         return _entry_form(request, values, entry, errors)
@@ -486,6 +320,169 @@ async def toggle_entry(request: Request, entry_id: int) -> Any:
 def delete_entry(entry_id: int) -> Any:
     library.delete_entry(entry_id)
     return go("/library", msg="Entry removed.")
+
+
+def _count(entries: list[Any] | int) -> str:
+    n = entries if isinstance(entries, int) else len(entries)
+    return f"{n} entr{'y' if n == 1 else 'ies'}"
+
+
+@app.get("/library/skills")
+def skills_page(request: Request) -> Any:
+    return page(request, "skills.html", nav="library", skills=skills.all_skills())
+
+
+def _add_skill_form(request: Request, name: str = "", entry: str = "", errors: dict[str, str] | None = None) -> Any:
+    return page(request, "skill_add.html", nav="library", typed=name, entry=entry, choices=skills.choices(),
+                errors=errors or {}, err=NOT_SAVED if errors else "")
+
+
+@app.get("/library/skills/add")
+def add_skill_page(request: Request) -> Any:
+    return _add_skill_form(request)
+
+
+@app.post("/library/skills/add")
+async def add_skill(request: Request) -> Any:
+    data = await form(request)
+    name, chosen = " ".join(data.get("name", "").split()), data.get("entry", "")
+    entry = next((e for e in skills.choices() if str(e["id"]) == chosen), None)
+    errors = {}
+    if problem := skills.check_name(name):
+        errors["name"] = problem
+    if entry is None:
+        errors["entry"] = "Choose the entry that shows it."
+    elif name.casefold() in {s.casefold() for s in entry["skills_list"]}:
+        errors["name"] = "This entry already has that skill."
+    if errors:
+        return _add_skill_form(request, name, chosen, errors)
+    skills.add(name, entry)
+    return go("/library/skills", msg=f"{name} added to {entry['title']}."
+              + ("" if entry["confirmed"] else " It shows here when you confirm that entry."))
+
+
+# A skill's name can hold any sign, such as / or #, so it is a parameter and not part of the path.
+
+
+def _skill(name: str) -> dict[str, Any]:
+    skill = skills.find(name)
+    if skill is None:
+        raise HTTPException(404)
+    return skill
+
+
+def _skill_form(request: Request, skill: dict[str, Any], to: str, error: str = "", join: str = "") -> Any:
+    return page(request, "skill.html", nav="library", skill=skill, to=to, errors={"to": error} if error else {}, join=join,
+                others=[s["name"] for s in skills.all_skills() if s["name"] != skill["name"]],
+                err=NOT_SAVED if error else "")
+
+
+@app.get("/library/skill")
+def skill_page(request: Request, name: str = "") -> Any:
+    skill = _skill(name)
+    return _skill_form(request, skill, skill["name"])
+
+
+@app.post("/library/skill")
+async def rename_skill(request: Request, name: str = "") -> Any:
+    skill, data = _skill(name), await form(request)
+    to = " ".join(data.get("to", "").split())
+    problem = skills.check_name(to) or ("Type a new name first." if to == skill["name"] else "")
+    if problem:
+        return _skill_form(request, skill, to, problem)
+    other = skills.find(to)
+    if other and other["name"] != skill["name"]:
+        if data.get("join") != other["name"]:  # it can't be undone, so ask first
+            return _skill_form(request, skill, to, join=other["name"])
+        to = other["name"]
+    skills.rename(skill, to)
+    return go("/library/skills", msg=f"{skill['name']} is now {to} in {_count(skill['entries'])}.")
+
+
+@app.post("/library/skill/remove")
+def remove_skill(name: str = "") -> Any:
+    skill = _skill(name)
+    skills.remove(skill)
+    return go("/library/skills", msg=f"{skill['name']} removed from {_count(skill['entries'])}.")
+
+
+def _story_form(request: Request, values: dict[str, str], story: dict[str, Any] | None = None,
+                errors: dict[str, str] | None = None) -> Any:
+    return page(request, "story.html", nav="library", v=values, story=story, entries=library.list_entries(),
+                errors=errors or {}, err=NOT_SAVED if errors else "")
+
+
+async def _save_story(request: Request, story: dict[str, Any] | None = None) -> Any:
+    data = await form(request)
+    values = {"title": " ".join(data.get("title", "").split()), "text": entry_form.clean(data.get("text")),
+              "entry": data.get("entry", "")}
+    errors = {}
+    if not values["title"]:
+        errors["title"] = "Write a title, so you can find this story."
+    if values["entry"] and values["entry"] not in {str(e["id"]) for e in library.list_entries()}:
+        errors["entry"] = "This entry is gone. Choose another one, or No entry."
+    if errors:
+        return _story_form(request, values, story, errors)
+    ident = library.save_story(values["title"], values["text"], int(values["entry"]) if values["entry"] else None,
+                               story["id"] if story else None)
+    return go(f"/library/stories/{ident}", msg="Story saved.")
+
+
+def _story(story_id: int) -> dict[str, Any]:
+    story = library.get_story(story_id)
+    if story is None:
+        raise HTTPException(404)
+    return story
+
+
+@app.get("/library/stories/new")
+def new_story_page(request: Request) -> Any:
+    return _story_form(request, {"title": "", "text": "", "entry": ""})
+
+
+@app.post("/library/stories/new")
+async def create_story(request: Request) -> Any:
+    return await _save_story(request)
+
+
+@app.get("/library/stories/{story_id}")
+def story_page(request: Request, story_id: int) -> Any:
+    story = _story(story_id)
+    return _story_form(request, {**story, "entry": str(story["entry_id"] or "")}, story)
+
+
+@app.post("/library/stories/{story_id}")
+async def save_story(request: Request, story_id: int) -> Any:
+    return await _save_story(request, _story(story_id))
+
+
+@app.post("/library/stories/{story_id}/delete")
+def delete_story(story_id: int) -> Any:
+    library.delete_story(story_id)
+    return go("/library#stories", msg="Story removed.")
+
+
+def _basics_form(request: Request, lines: list[dict[str, Any]], checked: bool, removed: list[str] | None = None,
+                 errors: dict[str, str] | None = None) -> Any:
+    return page(request, "basics.html", nav="library", lines=lines, checked=checked, removed=removed or [],
+                found=any(x["value"] for x in basics.lines()[0]), fixed=basics.LINES, errors=errors or {},
+                err=NOT_SAVED if errors else "")
+
+
+@app.get("/library/basics")
+def basics_page(request: Request) -> Any:
+    return _basics_form(request, *basics.lines())
+
+
+@app.post("/library/basics")
+async def save_basics(request: Request) -> Any:
+    data = await request.form()
+    typed = basics.from_form(data)
+    errors = basics.problems(typed)
+    if errors:
+        return _basics_form(request, typed, basics.lines()[1], data.getlist("removed"), errors)
+    basics.save(typed)
+    return go("/library", msg="Basic information saved.")
 
 
 # --------------------------------------------------------------------- jobs
@@ -844,7 +841,7 @@ async def save_prompt(request: Request, key: str) -> Any:
 
 SETTING_KEYS = [
     "base_resume_path", "applications_dir", "claude_path", "model", "effort",
-    "lark_domain", "lark_app_id", "lark_space", "lark_wiki_url",
+    "lark_domain", "lark_app_id",
 ]
 
 
@@ -877,6 +874,73 @@ async def save_settings(request: Request) -> Any:
     if data.get("lark_app_secret", "").strip():
         db.set_setting("lark_app_secret", data["lark_app_secret"].strip())
     return go("/settings", msg="Settings saved.")
+
+
+@app.get("/settings/types")
+def types_page(request: Request) -> Any:
+    types = [{**t, "entries": len(entry_types.entries_of(key))} for key, t in entry_types.all_types().items()]
+    return page(request, "types.html", nav="settings", types=types, sections=entry_types.SECTIONS)
+
+
+def _type_form(request: Request, values: dict[str, Any], entry_type: dict[str, Any] | None = None,
+               errors: dict[str, str] | None = None, typed: bool = False, opened: dict[str, Any] | None = None) -> Any:
+    entries = entry_types.entries_of(entry_type["key"]) if entry_type else []
+    built_in = {f["id"] for f in values["fields"] if entry_types.is_built_in(entry_type["key"] if entry_type else None, f["id"])}
+    return page(request, "type.html", nav="settings", v=values, type=entry_type, entries=entries,
+                filled=entry_types.filled(entries), built_in=built_in, field_types=entry_types.FIELD_TYPES,
+                sections=entry_types.SECTIONS, own_sections=entry_types.OWN_SECTIONS, opened=opened, errors=errors or {},
+                typed=typed or bool(errors or opened), err=NOT_SAVED if errors else "")
+
+
+async def _save_type(request: Request, entry_type: dict[str, Any] | None = None) -> Any:
+    data = await request.form()
+    values = entry_types.from_form(data, entry_type)
+    if data.get("redraw"):
+        return _type_form(request, values, entry_type, typed=True)
+    errors = entry_types.problems(values, entry_type)
+    if errors:
+        return _type_form(request, values, entry_type, errors)
+    key, opened = entry_types.save(values, entry_type["key"] if entry_type else None, sure=set(data.getlist("sure")))
+    if key is None:  # more AI steps would see saved text, so ask first
+        return _type_form(request, values, entry_type, opened=opened)
+    return go("/settings/types", msg="Type saved." + (" You can choose it in New entry." if values["show"] and not entry_type else ""))
+
+
+def _type(key: str) -> dict[str, Any]:
+    entry_type = entry_types.get(key)
+    if entry_type is None:
+        raise HTTPException(404)
+    return entry_type
+
+
+@app.get("/settings/types/new")
+def new_type_page(request: Request) -> Any:
+    return _type_form(request, entry_types.blank())
+
+
+@app.post("/settings/types/new")
+async def create_type(request: Request) -> Any:
+    return await _save_type(request)
+
+
+@app.get("/settings/types/{key}")
+def type_page(request: Request, key: str) -> Any:
+    entry_type = _type(key)
+    return _type_form(request, entry_types.from_type(entry_type), entry_type)
+
+
+@app.post("/settings/types/{key}")
+async def save_type(request: Request, key: str) -> Any:
+    return await _save_type(request, _type(key))
+
+
+@app.post("/settings/types/{key}/delete")
+def delete_type(key: str) -> Any:
+    try:
+        entry_types.remove(_type(key)["key"])
+    except ValueError as exc:
+        return go(f"/settings/types/{key}", err=str(exc))
+    return go("/settings/types", msg="Type removed.")
 
 
 @app.post("/settings/template")
@@ -995,24 +1059,6 @@ async def personal_note(request: Request):
     return go("/library/profile#personal", msg="Personal profile updated.")
 
 
-@app.post("/library/proposals/{ident}")
-async def resolve_proposal(ident: int, request: Request):
-    doc_id = library.proposal_doc(ident)
-    data = await form(request)
-    library.resolve(ident, data)
-    messages = {"accept": "Saved. Confirm the entry before the AI uses it.", "remove": "Entry removed.",
-                "keep": "Entry kept as it is.", "reject": "Skipped. Nothing changed."}
-    return go(f"/library/docs/{doc_id}" if doc_id else "/library",
-              msg=messages.get(data.get("action", ""), "Import reviewed. Confirm any changed entries before use."))
-
-
-@app.post("/library/docs/{doc_id}/excerpt")
-async def save_excerpt(doc_id: int, request: Request):
-    excerpt = (await form(request)).get("excerpt", "").strip()
-    db.execute("UPDATE source_docs SET excerpt=? WHERE id=? AND kind='project'", (excerpt, doc_id))
-    return go(f"/library/docs/{doc_id}", msg="Excerpt saved. Re-read to include it in the next project import.")
-
-
 def _layout(data):
     return {"first": data.get("first") if data.get("first") in ("experience", "education") else "original",
             "limit": min(12, int(data.get("limit") or 0)) if str(data.get("limit")).isdigit() else 0,
@@ -1090,7 +1136,7 @@ async def workflow(app_id: int, action: str, request: Request):
                 report = reviews.latest(ident)
                 if report.get("resume_id") != resume["id"] or reviews.workspace(
                         row, documents.get(app_id, "resume"), documents.get(app_id, kind))[kind]["stale"]:
-                    raise ValueError("Review the letter against the current approved resume and sources first.")
+                    raise ValueError("Review the letter against the current approved resume and library first.")
                 db.execute("UPDATE versions SET resume_id=? WHERE id=? AND application_id=?", (resume["id"], ident, app_id))
             versions.approve(app_id, kind, ident)
             return go(url, msg="Version approved.")

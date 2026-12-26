@@ -39,14 +39,18 @@
     </ol>
     <label>App ID <input name="lark_app_id" value="{{ values.lark_app_id }}"></label>
     <label>App Secret <input name="lark_app_secret" type="password" placeholder="{{ 'saved (leave empty to keep)' if has_secret else '' }}"></label>
-    <label class="wide">Wiki space ID, or a link to any page in the space <input name="lark_space" value="{{ values.lark_space }}"></label>
-    <label class="wide">Wiki address for page links (optional) <input name="lark_wiki_url" value="{{ values.lark_wiki_url }}" placeholder="https://yourteam.larksuite.com/wiki"></label>
     <label>API domain <input name="lark_domain" value="{{ values.lark_domain }}"></label>
   </section>
   <div><button class="btn primary">Save settings</button></div>
 </form>
 
 <form id="ai-test-form" method="post" action="/settings/ai-test"></form>
+
+<section class="card" id="types">
+  <h2>Entry types</h2>
+  <p>The kinds of entries you can create, and the fields each one asks for.</p>
+  <div class="actions"><a class="btn" href="/settings/types">Open entry types</a></div>
+</section>
 
 <section class="card" id="extension">
   <h2>Chrome extension</h2>

@@ -64,19 +64,35 @@ def make_resume(path: Path) -> Path:
     return path
 
 
-def add_read_achievement(entry_id: int, action: str, source: str = "notes", confirmed: bool = True, **fields: str) -> str:
-    """An achievement as the AI reads it from a source, with its separate fields. Returns its id."""
-    from jobdesk.services import library
+def add_entry(type: str = "work", title: str = "Software Engineer", *, confirmed: bool = True, achievements: Any = (),
+              drafts: Any = (), own: Any = (), public: bool = False, sources: str = "", gaps: str = "", **texts: str) -> int:
+    """An entry as the form saves it. texts: its fields by id, such as organization or skills. own: the user's own fields
+    as (name, text, who may see it). drafts: achievements that nobody has confirmed. Returns its number."""
+    from jobdesk.services import entry_form
 
-    saved = db.loads(db.one("SELECT achievements FROM library_entries WHERE id = ?", (entry_id,))["achievements"], [])
-    item = {**library._achievement({"action": action, "source": source, **fields}), "confirmed": confirmed}
-    db.execute("UPDATE library_entries SET achievements = ? WHERE id = ?", (db.dumps([*saved, item]), entry_id))
-    return item["id"]
+    ident = entry_form.save({
+        **entry_form.blank(), "type": type, "title": title, "texts": texts, "public": public, "sources": sources, "gaps": gaps,
+        "confirmed": confirmed, "achievements": [{"id": "", "text": text} for text in (*achievements, *drafts)],
+        "own": [{"id": "", "field_type": "text", "name": n, "value": v, "seen_by": seen} for n, v, seen in own]})
+    if drafts:
+        fields = db.loads(db.one("SELECT fields FROM library_entries WHERE id = ?", (ident,))["fields"], [])
+        for a in next(f for f in fields if f["id"] == "achievements")["value"]:
+            a["confirmed"] = a["text"] not in drafts
+        db.execute("UPDATE library_entries SET fields = ? WHERE id = ?", (db.dumps(fields), ident))
+    return ident
+
+
+def add_two_entries(confirmed: bool = True) -> None:
+    """Entry 1, a job, and entry 2, a project."""
+    add_entry("work", "Software Engineer", confirmed=confirmed, organization="Acme Corp", location="Vancouver",
+              dates="Jan 2020 - Dec 2022", summary="I shipped APIs used by 1M users.", skills="Python, Go")
+    add_entry("project", "Word Counter", confirmed=confirmed, organization="Personal Project", summary="I built a CLI.",
+              skills="Python", gaps="no results")
 
 
 def entry_form_data(page: str) -> dict[str, list[str]]:
-    """What a browser would send for the entry form on this page, before the user changes anything."""
-    form = re.sub(r"<template.*?</template>", "", page.split("data-entry-form")[1].split("</form>")[0], flags=re.S)
+    """What a browser would send for the form on this page, before the user changes anything."""
+    form = re.sub(r"<template.*?</template>", "", page.split("data-form")[1].split("</form>")[0], flags=re.S)
     data: dict[str, list[str]] = {}
     for m in re.finditer(r"<input([^>]*)>|<textarea([^>]*)>(.*?)</textarea>|<select([^>]*)>(.*?)</select>", form, re.S):
         attributes = m[1] or m[2] or m[4] or ""

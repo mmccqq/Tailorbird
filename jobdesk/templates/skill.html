@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import field %}
+{% block title %}{{ skill.name }}{% endblock %}
+{% block content %}
+{% set n = skill.entries|length %}{% set count = n ~ (' entry' if n == 1 else ' entries') %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library/skills">Skills</a> › {{ skill.name }}</span></div>
+<h1 class="break">{{ skill.name }}</h1>
+{% if join %}<div class="callout warn"><strong>Join {{ skill.name }} with {{ join }} in {{ count }}?</strong> {{ join }} is already in your list, so the two become one skill. You can’t undo this.</div>{% endif %}
+
+<section class="card detail">
+  <h2>Entries with this skill</h2>
+  <ul>{% for e in skill.entries %}<li><a href="/library/entries/{{ e.id }}">{{ e.title }}</a> <span class="tag">{{ e.type_name }}</span></li>{% endfor %}</ul>
+</section>
+
+<form method="post" action="/library/skill?name={{ skill.name|urlencode }}" novalidate data-form {{ 'data-unsaved' if errors or join }}
+      data-rename="{{ skill.name }}" data-count="{{ count }}" data-others="{{ others|tojson|forceescape }}">
+  {% if join %}<input type="hidden" name="join" value="{{ join }}">{% endif %}
+  <section class="card">
+    <h2>Change it</h2>
+    {{ field(errors, 'to', 'Name', to, must=True, css='narrow', help='The new name is written into the entries above. Matches and resumes that used them will say “may be out of date”.') }}
+    <div class="actions form-end">
+      <button class="btn primary" data-rename-button>{{ 'Join with ' ~ join if join else 'Rename in ' ~ count }}</button>
+      <a class="btn" href="/library/skills">Cancel</a>
+      <button class="btn danger" form="remove-skill" data-confirm="Remove {{ skill.name }} from {{ count }}? The entries stay. You can’t undo this.">Remove from {{ count }}…</button>
+    </div>
+    <p class="help" data-rename-why hidden>Type a new name first.</p>
+  </section>
+</form>
+<form id="remove-skill" method="post" action="/library/skill/remove?name={{ skill.name|urlencode }}"></form>
+{% endblock %}

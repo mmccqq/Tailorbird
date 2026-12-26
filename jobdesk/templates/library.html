@@ -1,105 +1,77 @@
 {% extends "base.html" %}
-{% from "macros.html" import task_status, entry_table, source_state %}
+{% from "macros.html" import entry_status, skill_url %}
 {% block title %}Library{% endblock %}
+{% macro heading(id, name, count='') %}
+<div class="section-head"><h2 id="{{ id }}">{{ name }}{% if count != '' %} <span class="muted">· {{ count }}</span>{% endif %}</h2>
+  <div class="actions">{{ caller() if caller }}</div></div>
+{% endmacro %}
 {% block content %}
 <div class="page-head">
   <h1>Library</h1>
-  <div class="actions">
-    <a class="btn primary" href="/library/entries/new">＋ New entry</a>
-    <a class="btn" href="#add">＋ Add a source</a>
-    <form method="post" action="/library/sync"><button class="btn">Sync all sources</button></form>
-  </div>
+  <div class="actions"><a class="btn primary" href="/library/entries/new">＋ New entry</a></div>
 </div>
-<p class="muted">Everything the AI may use about you. Only <strong>confirmed</strong> entries are used for matching, resumes, cover letters and interview answers. Click a row to open its details.</p>
+<p class="muted">Everything about you, in one place. The AI uses an entry for matching, resumes, cover letters and interview answers only when it is <strong>confirmed</strong>. Click a row to open its details.</p>
 
-<div class="stats">
-  <a class="stat" href="#entries"><span class="num">{{ stats.confirmed }} / {{ stats.total }}</span><span>entries confirmed</span></a>
-  <a class="stat" href="#sources"><span class="num">{{ docs|length }}</span><span>source{{ '' if docs|length == 1 else 's' }}</span></a>
-  <a class="stat" href="/library/profile"><span class="num">{{ 'Ready' if profile.summary else 'Not yet' }}</span><span>profile summary</span></a>
-  <a class="stat" href="/library/profile#personal"><span class="num">{{ personal|length }}</span><span>personal note{{ '' if personal|length == 1 else 's' }}</span></a>
-</div>
+{% set any = basics|selectattr('value')|list|length > 0 %}
+{% call heading('basics', 'Basic information') %}
+  {% if any %}{% if not basics_checked %}<span class="status lib-draft">Not checked yet</span>{% endif %}
+    <a class="btn small" href="/library/basics">{{ 'Edit' if basics_checked else 'Check and save' }}</a>{% endif %}
+{% endcall %}
+{% if any %}
+<section class="card">
+  <dl class="basics">
+    {% for line in basics %}<div><dt>{{ line.name }}</dt><dd>{% if line.value %}<span>{{ line.value }}</span><button class="btn small" type="button" data-copy="{{ line.value }}" aria-label="Copy {{ line.name }}">Copy</button>{% else %}—{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+  <p class="help">For you to copy into application forms. No AI step gets these lines from here.</p>
+</section>
+{% else %}<p class="muted">Nothing here yet. <a href="/library/basics">Fill in your contact details</a>.</p>{% endif %}
 
-{# Things that need you: running reads, failed reads, import changes to review. #}
-{% for d in docs %}
-  {{ task_status(d.active_task or (d.last_task if d.last_task and d.last_task.status == 'error' else none)) }}
-  {% if d.proposals and not d.active_task %}
-    <div class="callout warn"><strong>{{ d.title }}</strong>: a re-read proposed {{ d.proposals|length }} change{{ '' if d.proposals|length == 1 else 's' }}. Your saved entries stay as they are until you choose.
-      <a href="/library/docs/{{ d.id }}#imports">Review the changes →</a></div>
-  {% endif %}
-{% endfor %}
-{% if profile_task and profile_task.status in ('queued', 'running', 'waiting', 'error') %}{{ task_status(profile_task) }}{% endif %}
+{% call heading('skills', 'Skills', skills|length) %}
+  {% if skills %}<a class="btn small" href="/library/skills">See all and manage</a>
+    <a class="btn small" href="/library/skills/add">＋ Add a skill</a>{% endif %}
+{% endcall %}
+{% if skills %}
+<section class="card"><ul class="chips">
+  {% for s in skills[:30] %}<li><a href="{{ skill_url(s.name) }}">{{ s.name }}</a></li>{% endfor %}
+  {% if skills|length > 30 %}<li><a href="/library/skills">+ {{ skills|length - 30 }} more</a></li>{% endif %}
+</ul></section>
+{% else %}<p class="muted">No skills yet. They come from your <a href="#entries">confirmed entries</a>.</p>{% endif %}
 
-<h2 id="entries">Entries <span class="muted">· {{ entries|length }}</span></h2>
+{% call heading('entries', 'Entries', stats.confirmed ~ ' of ' ~ stats.total ~ ' confirmed' if entries else 0) %}{% endcall %}
 {% if entries %}
-  {{ entry_table(entries, pending) }}
-{% else %}
-  <p class="muted">No entries yet. <a href="/library/entries/new">Create one</a>, add a source below, or set your base resume in <a href="/settings">Settings</a>.</p>
-{% endif %}
-
-<h2 id="sources">Sources <span class="muted">· {{ docs|length }}</span></h2>
-{% if docs %}
 <div class="list-scroll">
 <table class="card list">
-  <tr><th>Source</th><th>Kind</th><th>Entries</th><th class="wide-only">Last read</th><th>Status</th></tr>
-  {% for d in docs %}
-    <tr data-href="/library/docs/{{ d.id }}">
-      <td><a href="/library/docs/{{ d.id }}"><strong>{{ d.title }}</strong></a>
-        {% if d.kind == 'project' %}<div class="muted small clamp path">{{ d.ref }}</div>{% endif %}</td>
-      <td><span class="tag">{{ d.kind_label }}</span></td>
-      <td class="small">{{ d.entry_count }}{% if d.entry_count %} · {{ d.confirmed_count }} confirmed{% endif %}</td>
-      <td class="small muted wide-only">{{ d.last_read[:16].replace('T', ' ') if d.last_read else '—' }}</td>
-      <td>{{ source_state(d) }}</td>
+  <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
+  {% for e in entries %}
+    <tr data-href="/library/entries/{{ e.id }}">
+      <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}</td>
+      <td><span class="tag">{{ e.type_name }}</span></td>
+      <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
+      <td class="small wide-only">{% if e.achievements_list %}{{ e.achievements_list|selectattr('confirmed')|list|length }} of {{ e.achievements_list|length }} confirmed{% else %}—{% endif %}</td>
+      <td>{{ entry_status(e) }}</td>
     </tr>
   {% endfor %}
 </table>
 </div>
-{% else %}
-  <p class="muted">No sources yet.</p>
-{% endif %}
+{% else %}<p class="muted">No entries yet. <a href="/library/entries/new">Create one</a>.</p>{% endif %}
 
-<details class="card" id="add" {{ 'open' if not docs }}>
-  <summary>＋ Add a source</summary>
-  <div class="cols">
-    <section>
-      <h3>Folder on this Mac</h3>
-      <form method="post" action="/library/projects" class="stack">
-        <div><button type="button" class="btn" data-choose-folder="folder-path" data-shown="folder-shown"
-                     data-note="folder-note">Choose folder…</button></div>
-        <code id="folder-shown" class="path-text" hidden></code>
-        {# Shown only without the chooser (no JavaScript, or the chooser failed): type the path instead. #}
-        <label>Folder path <span class="req-mark">required</span>
-          <input id="folder-path" name="path" placeholder="/Users/you/Documents/projects/my-project" required></label>
-        <span id="folder-note" class="small" role="status"></span>
-        <fieldset class="kind-choice stack">
-          <legend>Folder type</legend>
-          <label class="check"><input type="radio" name="kind" value="project" checked>
-            <span><strong>Project</strong> <span class="muted small">One project. The AI reads it now and writes one entry.</span></span></label>
-          <label class="check"><input type="radio" name="kind" value="course">
-            <span><strong>Course</strong> <span class="muted small">Coursework with optional projects. You pick the projects on the next page; no AI reading starts until you save.</span></span></label>
-        </fieldset>
-        <div><button class="btn primary">Add folder</button></div>
-      </form>
-      <p class="muted small">The AI reads only inside this folder, can't change anything, and never reads secrets (.env files, keys) or dependency folders.</p>
-    </section>
-    <section>
-      <h3>Lark Wiki</h3>
-      {% if lark_ready %}
-        <form method="post" action="/library/lark-sync"><button class="btn">Sync Lark Wiki</button></form>
-        {{ task_status(lark_task) }}
-        <p class="muted small">Downloads every page and re-organizes only the pages that changed.</p>
-      {% else %}
-        <p class="muted">Not connected. Add your Lark app details in <a href="/settings#lark">Settings</a>.</p>
-      {% endif %}
-    </section>
-    <section>
-      <h3>Paste notes</h3>
-      <form method="post" action="/library/manual" class="stack">
-        <label>Title <input name="title" placeholder="For example, Course: Distributed Systems"></label>
-        <label>Notes <span class="req-mark">required</span>
-          <textarea name="text" rows="3" placeholder="Paste anything about your experience" required></textarea></label>
-        <div><button class="btn primary">Add</button></div>
-      </form>
-    </section>
-  </div>
-</details>
+{% call heading('stories', 'Behavioral stories', stories|length) %}
+  {% if stories %}<a class="btn small" href="/library/stories/new">＋ New story</a>{% endif %}
+{% endcall %}
+{% if stories %}
+<div class="list-scroll">
+<table class="card list">
+  <tr><th>Story</th><th class="wide-only">Entry</th></tr>
+  {% for s in stories %}
+    <tr data-href="/library/stories/{{ s.id }}">
+      <td><a href="/library/stories/{{ s.id }}"><strong>{{ s.title }}</strong></a>{% if s.text %}<div class="muted small clamp">{{ s.text }}</div>{% endif %}</td>
+      <td class="small wide-only">{% if s.entry_id %}<a href="/library/entries/{{ s.entry_id }}">{{ by_id[s.entry_id].title }}</a>{% else %}<span class="muted">No entry</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+</table>
+</div>
+{% else %}<p class="muted">No stories yet. <a href="/library/stories/new">Write one</a> for interview questions such as “Tell me about a conflict”.</p>{% endif %}
+
+<p class="muted">Also about you: <a href="/library/profile">Profile summary</a> · <a href="/library/profile#personal">Personal notes</a></p>
 {% endblock %}

@@ -1,4 +1,4 @@
-"""Project folders on this Mac: scanning, change detection and AI reading."""
+"""Folders on this Mac: the folder chooser, and what an AI read of a project folder may see."""
 
 from __future__ import annotations
 
@@ -10,9 +10,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from .. import db, tasks
+from .. import tasks
 from ..ai import prompts, schemas
-from . import library
 
 SKIP_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", ".next", ".nuxt",
@@ -29,7 +28,6 @@ BINARY_EXTS = {
     ".bin", ".sqlite", ".db", ".woff", ".woff2", ".ttf", ".otf", ".parquet", ".pkl", ".pt", ".onnx",
 }
 MAX_FILE_BYTES = 1_000_000
-MAX_LISTED = 300
 
 
 def scan(folder: Path) -> dict[str, Any]:
@@ -96,7 +94,7 @@ function run() {
   panel.canChooseFiles = false;
   panel.canChooseDirectories = true;
   panel.allowsMultipleSelection = false;
-  panel.message = $("Choose a project or course folder");
+  panel.message = $("Choose the folder this entry comes from");
   panel.prompt = $("Choose");
   if ($.NSFileHandle.fileHandleWithStandardInput.availableData.length == 0) return "";
   app.activateIgnoringOtherApps(true);
@@ -158,59 +156,6 @@ def choose_folder(timeout: int = 300) -> str:
     return path.rstrip("/") or path
 
 
-def folders() -> list[str]:
-    return db.loads(db.get_setting("project_folders"), [])
-
-
-def add_folder(path_text: str, read: bool = True) -> int:
-    """Add a folder source. read=False adds it without an AI read (a course is read once its setup is saved)."""
-    folder = Path(path_text.strip()).expanduser()
-    if not folder.is_dir():
-        raise ValueError(f"Folder not found: {folder}")
-    folder = folder.resolve()
-    current = folders()
-    if str(folder) not in current:
-        current.append(str(folder))
-        db.set_setting("project_folders", db.dumps(current))
-    return refresh(folder, force=True, read=read)
-
-
-def remove_folder(doc_id: int) -> None:
-    doc = library.get_doc(doc_id)
-    if doc and doc["kind"] == "project":
-        db.set_setting("project_folders", db.dumps([f for f in folders() if f != doc["ref"]]))
-    library.delete_doc(doc_id)
-
-
-def refresh(folder: Path, force: bool = False, read: bool = True) -> int:
-    """Scan a folder; queue an AI read if its files changed since the last read."""
-    info = scan(folder)
-    doc_id, changed = library.upsert_doc(
-        "project", str(folder), folder.name, raw_text="", url=f"file://{folder}", h=info["fingerprint"]
-    )
-    db.execute(
-        "UPDATE source_docs SET files_skipped = ? WHERE id = ?",
-        (db.dumps(info["skipped"][:MAX_LISTED]), doc_id),
-    )
-    if read and (changed or force):
-        library.queue_processing(doc_id)
-    return doc_id
-
-
-def check_all() -> int:
-    """Re-scan every project folder; returns how many were queued for reading."""
-    queued = 0
-    for path in folders():
-        folder = Path(path)
-        if not folder.is_dir():
-            continue
-        before = db.one("SELECT processed_hash FROM source_docs WHERE ref = ?", (str(folder),))
-        if before is None or before["processed_hash"] != scan(folder)["fingerprint"]:
-            refresh(folder, force=True)
-            queued += 1
-    return queued
-
-
 def read_folder(task: dict[str, Any], folder: Path, excerpt: str = "", progress: str = "") -> tuple[dict, list[str], dict]:
     """One read-only AI read of a project folder. Returns its entry, the files it read, and the scan."""
     info = scan(folder)
@@ -229,28 +174,3 @@ def read_folder(task: dict[str, Any], folder: Path, excerpt: str = "", progress:
     entry = data.get("entry") or {}
     entry["type"] = "project"
     return entry, data.get("files_consulted", []), info
-
-
-@tasks.register("read_project", on_failure=library._doc_failed)
-def _read_project(task: dict[str, Any]) -> None:
-    doc = library.get_doc(task["ref_id"])
-    if doc is None:
-        return
-    folder = Path(doc["ref"])
-    if not folder.is_dir():
-        raise ValueError(f"Folder not found: {folder}")
-    entry, consulted, info = read_folder(task, folder, doc["excerpt"])
-    library.replace_entries(doc["id"], [entry], by_folder=True)
-    db.execute(
-        "UPDATE source_docs SET status = 'ready', error = '', processed_hash = ?, content_hash = ?, files_read = ?, "
-        "files_skipped = ?, last_read = ?, updated_at = ? WHERE id = ?",
-        (
-            info["fingerprint"],
-            info["fingerprint"],
-            db.dumps(consulted[:MAX_LISTED]),
-            db.dumps(info["skipped"][:MAX_LISTED]),
-            db.now(),
-            db.now(),
-            doc["id"],
-        ),
-    )

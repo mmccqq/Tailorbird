@@ -10,22 +10,11 @@ from fastapi.testclient import TestClient
 
 from jobdesk import db, tasks
 from jobdesk.main import app, templates
-from jobdesk.services import library
+from conftest import add_two_entries
 
 JD = """Huawei Canada has an immediate Co-op opening for an Engineer.
 About the job: build AI infrastructure. Requirements: Experience in building large scale distributed systems.
 Work experience in Kubernetes, Python, Go. Bachelors or Master degree in Computer Science."""
-
-ENTRIES = {
-    "entries": [
-        {"type": "work", "title": "Software Engineer", "organization": "Acme Corp", "location": "Vancouver",
-         "dates": "Jan 2020 - Dec 2022", "what_i_did": "I shipped APIs.", "results": ["APIs used by 1M users"],
-         "skills": ["Python", "Go"], "stories": [], "summary": "Backend work.", "gaps": []},
-        {"type": "project", "title": "Word Counter", "organization": "Personal Project", "location": "", "dates": "",
-         "what_i_did": "I built a CLI.", "results": [], "skills": ["Python"], "stories": [], "summary": "CLI.", "gaps": ["no results"]},
-    ]
-}
-
 
 def extract(prompt: str) -> dict:
     return {
@@ -64,7 +53,6 @@ def test_full_flow(env, client):
     fake = env["fake"]
     fake.responses.update(
         {
-            "structure_doc": ENTRIES,
             "extract_job": extract,
             "match_job": MATCH,
             "tailor_resume": RESUME,
@@ -75,12 +63,8 @@ def test_full_flow(env, client):
         }
     )
 
-    # Library: the base resume is imported and organized into entries.
-    library.import_base_resume()
-    tasks.run_pending_sync()
-    docs = library.list_docs()
-    assert docs[0]["kind"] == "resume" and docs[0]["entry_count"] == 2
-    assert "Alex Example" in fake.calls[0][1]  # the resume text went into the prompt
+    # Library: two entries, not confirmed yet.
+    add_two_entries(confirmed=False)
 
     # The job link is required.
     r = client.post("/jobs", data={"description": JD, "url": "", "source": "LinkedIn"})
@@ -105,7 +89,8 @@ def test_full_flow(env, client):
     job_id = int(job_url.rsplit("/", 1)[1])
     assert "no confirmed entries" in tasks.latest_for("job", job_id)["error"]
 
-    client.post(f"/library/docs/{docs[0]['id']}/confirm")
+    for ident in (1, 2):
+        client.post(f"/library/entries/{ident}/confirm", data={"value": "1"})
     client.post(f"{job_url}/reanalyze")
     tasks.run_pending_sync()
     page = client.get(job_url).text

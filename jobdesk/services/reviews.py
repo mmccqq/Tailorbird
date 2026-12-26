@@ -14,7 +14,7 @@ from ..ai import prompts, schemas
 from . import documents, jobs, library, resume_doc, scoring, versions
 
 
-RUBRIC_VERSION = "2026-12-20.2"
+RUBRIC_VERSION = "2026-12-26"
 
 
 def inspect_files(word, pdf, keywords):
@@ -244,7 +244,7 @@ def workspace(app, resume, cover):
     job = jobs.get(app["job_id"])
     prefs = documents.preferences(app)
     state = {"prefs": prefs, "layout": documents.layout(app, entries),
-             "courses": [e for e in entries if e["type"] == "course"],
+             "courses": [e for e in entries if e["section"] == "coursework"],
              "notes": [n for n in library.personal_notes() if n["sharing"] != "private"],
              "requirements": job["requirements_list"], "unmatched": job["unmatched"]}
     digest = library.content_hash(prompts.format_entries(entries))

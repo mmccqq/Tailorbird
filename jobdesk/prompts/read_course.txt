@@ -6,7 +6,7 @@ The entry:
 - type must be "course". The app sets the title, organization and dates from the course setup.
 - what_i_did: the coursework the documents show the user did, such as assignments, labs and homework, in the first person ("I implemented…"). Keep the theory the course covered apart from the work the user did.
 - results: only outcomes the documents state, with numbers exactly as written.
-- skills: the topics, languages and tools the course covered. They show only that the user studied them.
+- skills: the topics, languages and tools the course covered.
 - achievements: hands-on coursework only, such as a lab or an assignment the user completed, each with its source file.
 - stories: a STAR story only if a document describes a problem and how the user solved it.
 - summary: one or two sentences about the course.

@@ -14,8 +14,8 @@ from jobdesk import db, tasks
 from jobdesk.ai import prompts, schemas
 from jobdesk.main import app
 from jobdesk.services import applications, documents, jobs, library, resume_doc, reviews, scoring, versions
-from conftest import add_read_achievement, entry_form_data
-from test_flow import ENTRIES, JOB_LINK, JD, MATCH, RESUME, extract
+from conftest import add_entry, add_two_entries
+from test_flow import JOB_LINK, JD, MATCH, RESUME, extract
 
 REQ = [{"importance": "required", "text": "Python"}, {"importance": "preferred", "text": "Go"},
        {"importance": "eligibility", "text": "Bachelors or Master degree in Computer Science"}]
@@ -34,10 +34,12 @@ def dimensions(weights):
 @pytest.fixture
 def scenario(env):
     fake = env["fake"]
-    doc_id, _ = library.upsert_doc("manual", "notes", "notes", "Personal notes")
-    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]) + [{"type": "course", "title": "Networking"}])
-    library.confirm_doc(doc_id)
-    aid = add_read_achievement(1, "Library-only detail", "proof")
+    add_entry("work", "Software Engineer", organization="Acme Corp", location="Vancouver", dates="Jan 2020 - Dec 2022",
+              summary="I shipped APIs used by 1M users.", skills="Python, Go", achievements=["Library-only detail"])
+    add_entry("project", "Word Counter", organization="Personal Project", summary="I built a CLI.", skills="Python",
+              link="https://example.org/code", public=True)
+    add_entry("course", "Networking")
+    aid = library.get_entry(1)["achievements_list"][0]["id"]
     source = {"entries": [1, 999], "achievements": [aid, "bogus"], "requirements": ["R1", "R7"]}
     fake.responses.update({
         "extract_job": {**extract(""), "requirements": REQ},
@@ -65,74 +67,6 @@ def scenario(env):
 def finish():
     tasks.run_pending_sync()
     assert not db.query("SELECT kind,error FROM tasks WHERE status='error'")
-
-
-def test_stable_import_and_merge(env):
-    doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
-    items = deepcopy(ENTRIES["entries"])
-    items[0]["achievements"] = [{"action": "Draft-only claim", "source": "notes"}]
-    library.replace_entries(doc_id, items)
-    library.confirm_doc(doc_id)
-    original = library.get_entry(1)
-    assert "Draft-only claim" not in prompts.format_entries(library.confirmed_entries())
-    aid = original["achievements_list"][0]["id"]
-    db.execute("UPDATE library_entries SET achievements = ? WHERE id = 1",
-               (db.dumps([{**original["achievements_list"][0], "confirmed": True}]),))
-    db.execute("UPDATE library_entries SET summary='Edited by me' WHERE id=1")
-    items[0]["dates"] = "New dates"
-    library.replace_entries(doc_id, items)
-    assert library.get_entry(1)["confirmed"] and library.get_entry(1)["summary"] == "Edited by me"
-    pending = library.proposals(doc_id)
-    assert len(pending) == 1
-    with TestClient(app) as client:
-        assert "Edited by me" in client.get("/library").text
-        assert "Draft-only claim" in client.get("/library/entries/1").text
-        client.post(f"/library/proposals/{pending[0]['id']}", data={"action": "merge", "dates": "on"})
-    changed = library.get_entry(1)
-    assert changed["summary"] == "Edited by me" and changed["dates"] == "New dates" and not changed["confirmed"]
-    assert changed["achievements_list"][0]["confirmed"] and changed["achievements_list"][0]["id"] == aid
-    library.replace_entries(doc_id, [])
-    assert len(library.list_entries()) == 2 and all(p["missing"] for p in library.proposals(doc_id))
-
-
-def test_saving_an_achievement_keeps_its_place(env):
-    doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
-    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
-    ids = [add_read_achievement(1, action, confirmed=False) for action in ("First", "Second", "Third")]
-    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
-        data = entry_form_data(client.get("/library/entries/1/edit").text)
-        assert data["achievement_id"] == ids
-        data["achievement_text"][0] = "First, edited"
-        data["achievement_ok"] = [ids[0]]
-        client.post("/library/entries/1", data=data)
-    saved = library.get_entry(1)["achievements_list"]
-    assert [a["id"] for a in saved] == ids
-    assert saved[0] == {"id": ids[0], "confirmed": True, "text": "First, edited"}
-    assert [a["action"] for a in saved[1:]] == ["Second", "Third"] and not any(a["confirmed"] for a in saved[1:])
-
-
-def test_saving_achievements_says_saved_and_shows_them(env):
-    doc_id, _ = library.upsert_doc("manual", "n", "Notes", "Original")
-    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
-    first = add_read_achievement(1, "First", confirmed=False)
-    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
-        data = entry_form_data(client.get("/library/entries/1/edit").text)
-        data["achievement_ok"] = [first]
-        data["achievement_id"].append("")
-        data["achievement_text"].append("Second")
-        r = client.post("/library/entries/1", data=data, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"].startswith("/library/entries/1?")
-        page = client.get(r.headers["location"]).text
-        assert "Entry saved." in page
-        shown = page.split('id="achievements"')[1].split("</section>")[0]
-        assert "First" in shown and "Second" in shown and "Draft" not in shown  # both are confirmed now
-        second = library.get_entry(1)["achievements_list"][1]
-        assert second["text"] == "Second" and second["confirmed"]
-        data = entry_form_data(client.get("/library/entries/1/edit").text)
-        data["achievement_id"].pop()
-        data["achievement_text"].pop()
-        client.post("/library/entries/1", data={**data, "removed": [second["id"]]})
-    assert [a["id"] for a in library.get_entry(1)["achievements_list"]] == [first]
 
 
 def test_independent_review_and_revision(scenario):
@@ -202,8 +136,6 @@ def test_letter_context_and_staleness(scenario):
 
 def test_layout_link_and_external_changes(scenario):
     c, ident, url, fake = scenario
-    db.execute("UPDATE library_entries SET links=? WHERE id=2",
-               (db.dumps({"public": True, "repository":"https://example.org/code"}),))
     c.post(f"{url}/preferences", data={"section":"resume", "first":"education", "summary":"off",
                                       "links":"on", "courses":"3", "limit":"1"})
     c.post(f"{url}/resume/generate")
@@ -309,35 +241,15 @@ def test_shortening_and_bound(scenario, monkeypatch):
 
 def test_upgrading_pre_review_tables(env):
     # Simulate the columns in a pre-upgrade database with saved user data.
-    doc_id, _ = library.upsert_doc("manual", "prior", "Old notes", "Prior material")
-    library.replace_entries(doc_id, deepcopy(ENTRIES["entries"]))
-    library.confirm_doc(doc_id)
+    add_two_entries()
+    job_id = jobs.create(JD, JOB_LINK)
     with db.tx() as conn:
         for table, columns in db.ADDITIONS.items():
             for column in columns:
                 conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
     db.init_db()
     db.init_db()
-    assert library.get_entry(1)["confirmed"] == 1
-    assert library.get_entry(1)["achievements_list"] == []
-    assert library.get_doc(doc_id)["raw_text"] == "Prior material"
-
-
-def test_selected_excerpt_is_sent_only_on_read(env, tmp_path):
-    from jobdesk.services import projects
-    folder = tmp_path / "example"
-    folder.mkdir()
-    (folder / "notes.md").write_text("Example project")
-    env["fake"].responses["read_project"] = {"entry": ENTRIES["entries"][1], "files_consulted":["notes.md"]}
-    ident = projects.add_folder(str(folder))
-    finish()
-    with TestClient(app) as c:
-        c.post(f"/library/docs/{ident}/excerpt", data={"excerpt":"An unverified proposal"})
-        assert len(env["fake"].calls) == 1
-        c.post(f"/library/docs/{ident}/process")
-        finish()
-    assert "An unverified proposal" in env["fake"].calls[-1][1]
-    assert "unverified context" in env["fake"].calls[-1][1]
+    assert library.get_entry(1)["confirmed"] == 1 and jobs.get(job_id)["description"].startswith(JD[:40])
 
 
 def test_requirement_quotes_match_whole_words():

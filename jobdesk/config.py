@@ -1,4 +1,4 @@
-"""Paths and default settings.
+"""Paths, default settings and the built-in types of library entries.
 
 Everything the app stores lives in DATA_DIR (the SQLite database and the
 resume template). Generated application files go to the folder set in
@@ -50,9 +50,35 @@ def default_settings() -> dict[str, str]:
         "lark_domain": "https://open.larksuite.com",
         "lark_app_id": "",
         "lark_app_secret": "",
-        "lark_space": "",
-        "lark_wiki_url": "",
-        "project_folders": "[]",
         "profile_summary": "",
         "profile_gaps": "[]",
     }
+
+
+PER_LINE = ("results", "courses")  # fields that hold one item per line
+
+
+def _field(ident: str, name: str, field_type: str = "text", seen_by: str = "all") -> dict[str, str]:
+    return {"id": ident, "field_type": field_type, "name": name, "seen_by": seen_by}
+
+
+def built_in_types() -> list[dict]:
+    """The types a new library starts with (see services/entry_types.py). A field's id never changes: the app knows
+    the field by it, so the user can rename "University" and it is still the organization."""
+    title, location, dates = _field("title", "Title"), _field("location", "Location"), _field("dates", "Dates")
+    organization, university = _field("organization", "Organization"), _field("organization", "University")
+    summary, gpa = _field("summary", "Summary"), _field("gpa", "GPA")
+    skills, achievements = _field("skills", "Skills", "skills"), _field("achievements", "Achievements", "achievements")
+    return [
+        {"key": "work", "name": "Work", "section": "experience", "show": True,
+         "fields": [title, organization, location, dates, summary, skills, achievements]},
+        {"key": "project", "name": "Project", "section": "projects", "show": True,
+         "fields": [_field("title", "Name"), organization, summary, _field("background", "Project background"),
+                    _field("results", "Results"), skills, achievements,
+                    _field("lessons", "Lessons learned", seen_by="letter"), _field("link", "Link", "link", "me")]},
+        {"key": "course", "name": "Course", "section": "coursework", "show": True,
+         "fields": [_field("title", "Course name"), university, dates, _field("topics", "Topics"), skills, achievements, gpa]},
+        {"key": "education", "name": "Education", "section": "education", "show": True,
+         "fields": [_field("title", "Major"), university, dates, gpa, _field("courses", "Courses")]},
+        {"key": "other", "name": "Other", "section": "backs", "show": False, "fields": [title, summary, skills]},
+    ]

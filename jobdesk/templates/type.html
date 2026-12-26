@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros.html" import attrs, note, required, field %}
+{% block title %}{{ type.name if type else 'New type' }}{% endblock %}
+{% set n = entries|length %}
+{% macro count(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
+
+{# One field of the type. Every row has the same four parts. #}
+{% macro field_row(i, f) %}
+{% set key = 'field-' ~ i %}{% set used = filled.get(f.id, 0) %}{% set built = f.id in built_in %}
+<div class="prop-row fields" data-saved="{{ f.id }}" data-row="Remove “{name}” from this type? {% if used %}{{ count(used, 'entry keeps', 'entries keep') }} the text, under “More fields”. {% endif %}New entries no longer ask for it. The change counts when you save the type.">
+  <input type="hidden" name="field_id" value="{{ f.id }}">
+  <div class="field">{% if built or used %}<span class="row-label">Field type</span><span class="cell">{{ field_types[f.field_type] }}</span><input type="hidden" name="field_type" value="{{ f.field_type }}">
+    {% else %}<label><span class="row-label">Field type</span><select name="field_type" id="{{ key }}-type" data-redraw{{ attrs(errors, key ~ '-type') }}>
+      {% for value, text in field_types.items() %}{% set there = value != 'text' and value != f.field_type and value in v.fields|map(attribute='field_type')|list %}<option value="{{ value }}" {{ 'selected' if f.field_type == value }} {{ 'disabled' if there }}>{{ text }}{{ ' (already there)' if there }}</option>{% endfor %}</select></label>{% endif %}
+    {{ note(errors, key ~ '-type') }}</div>
+  <div class="field"><label><span class="row-label">Name</span><input name="field_name" value="{{ f.name }}" placeholder="For example, Hours per week" data-name{{ attrs(errors, key ~ '-name') }}></label>{{ note(errors, key ~ '-name') }}</div>
+  <div class="field">{% if f.id == 'title' or f.field_type == 'link' %}<span class="row-label">Who may see it</span><span class="cell">{{ 'All AI steps' if f.id == 'title' else 'No AI step' }}</span><input type="hidden" name="field_seen_by" value="{{ f.seen_by }}">
+    {% else %}<label><span class="row-label">Who may see it</span><select name="field_seen_by"{{ attrs(errors, key ~ '-seen_by') }}>
+      {% for value, text in SEEN_BY.items() %}<option value="{{ value }}" {{ 'selected' if f.seen_by == value }}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
+    {{ note(errors, key ~ '-seen_by') }}</div>
+  <div>{% if built %}<span class="cell muted">Built-in</span>{% else %}<button class="btn small danger" type="button" data-remove-row>Remove…</button>{% if used %}<div class="help">Filled in {{ count(used, 'entry', 'entries') }}</div>{% endif %}{% endif %}</div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="crumbs"><span><a href="/settings">Settings</a> › <a href="/settings/types">Entry types</a> › {{ type.name if type else 'New type' }}</span></div>
+<h1 class="break">{{ type.name if type else 'New type' }}</h1>
+<form method="post" action="/settings/types/{{ type.key if type else 'new' }}" novalidate data-form {{ 'data-unsaved' if typed }}>
+  {% for ident in v.removed %}<input type="hidden" name="removed" value="{{ ident }}">{% endfor %}
+  {% if opened %}
+  <div class="callout warn"><strong>More AI steps will see text you already saved.</strong> {{ count(opened.entries, 'entry has', 'entries have') }} text in it. Nothing is saved yet. Tick to allow it, then save, or change “Who may see it” back.
+    {% for name in opened.names %}<label class="check"><input type="checkbox" name="sure" value="{{ name }}"> Let more AI steps see “{{ name }}”</label>{% endfor %}</div>
+  {% endif %}
+  <section class="card">
+    <h2>Type</h2>
+    <div class="form-grid">
+      {{ field(errors, 'name', 'Name', v.name, must=True, placeholder='For example, Volunteer work') }}
+      {% if type and (type.built_in or n) %}
+        <div class="field"><strong class="small">Where it goes on the resume</strong><span>{{ sections[type.section] }}</span>
+          <div class="help">{{ 'This can’t change for a built-in type.' if type.built_in else 'This can’t change while ' ~ count(n, 'entry uses', 'entries use') ~ ' this type.' }}</div></div>
+      {% else %}
+        {% set help = 'The rules follow this choice, not the name. You can’t change it while an entry uses this type.' %}
+        <div class="field"><label><span>Where it goes on the resume{{ required() }}</span>
+          <select name="section"{{ attrs(errors, 'section', help) }}><option value="">Choose one</option>
+            {% for value, text in own_sections.items() %}<option value="{{ value }}" {{ 'selected' if v.section == value }}>{{ text }}</option>{% endfor %}</select></label>{{ note(errors, 'section', help) }}</div>
+      {% endif %}
+      <label class="check wide"><input type="checkbox" name="show" {{ 'checked' if v.show }}> Show when I create an entry</label>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Fields</h2>
+    <p class="help">What an entry of this type asks for, in this order. The field type tells the app what to do with the text. You can’t remove a built-in field or change its field type.</p>
+    <ul class="help">
+      <li><strong>Plain text</strong>: saved, and given to the AI steps you choose.</li>
+      <li><strong>Skills</strong>: each one also goes into your skills list.</li>
+      <li><strong>Achievements</strong>: several texts, each confirmed on its own.</li>
+      <li><strong>Link</strong>: can go on your resume. No AI step gets it.</li>
+    </ul>
+    <div class="prop-row fields-head" aria-hidden="true"><span>Field type</span><span>Name</span><span>Who may see it</span><span></span></div>
+    {% for f in v.fields %}{{ field_row(loop.index0, f) }}{% endfor %}
+    <template id="new-field">{{ field_row('new', {'id': '', 'field_type': 'text', 'name': '', 'seen_by': 'all'}) }}</template>
+    <div><button class="btn small" type="button" data-add="new-field">＋ Add a field</button></div>
+    <p class="help">Every entry also has a Source, whatever its type.</p>
+  </section>
+  <div class="actions form-end">
+    <button class="btn primary">Save type</button><a class="btn" href="/settings/types">Cancel</a>
+    {% if type and not type.built_in and not n %}<button class="btn danger" form="remove-type" data-confirm="Remove the type “{{ type.name }}”? No entry uses it. You can’t undo this.">Remove type…</button>{% endif %}
+  </div>
+  {% if type and not type.built_in and n %}<p class="help">You can’t remove this type, because {{ count(n, 'entry uses', 'entries use') }} it:
+    {% for e in entries %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</form>
+{% if type and not type.built_in %}<form id="remove-type" method="post" action="/settings/types/{{ type.key }}/delete"></form>{% endif %}
+{% endblock %}

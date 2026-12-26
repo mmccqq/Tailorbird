@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import attrs, note, field %}
+{% block title %}{{ story.title if story else 'New story' }}{% endblock %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library#stories">Behavioral stories</a> › {{ story.title if story else 'New story' }}</span></div>
+<h1 class="break">{{ story.title if story else 'New story' }}</h1>
+<form method="post" action="/library/stories/{{ story.id if story else 'new' }}" novalidate data-form {{ 'data-unsaved' if errors }}>
+  <section class="card">
+    <div class="form-grid">
+      {{ field(errors, 'title', 'Title', v.title, must=True) }}
+      {% set helps = {'entry': 'Every AI step reads the story together with this entry.', 'none': 'Only the cover letter and interview steps get this story. It never reaches the match or the resume.'} %}
+      {% set help = helps['entry' if v.entry else 'none'] %}
+      <div class="field"><label>About which entry? <select name="entry" data-help-empty="{{ helps.none }}" data-help-chosen="{{ helps.entry }}"{{ attrs(errors, 'entry', help) }}>
+        <option value="">No entry</option>
+        {% for e in entries %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == v.entry }}>{{ e.title }}{{ ' · ' ~ e.organization if e.organization }}</option>{% endfor %}</select></label>{{ note(errors, 'entry', help) }}</div>
+      {{ field(errors, 'text', 'Story', v.text, rows=8, help='What happened, what you did, and how it ended.') }}
+    </div>
+    <div class="actions form-end">
+      <button class="btn primary">Save story</button><a class="btn" href="/library">Cancel</a>
+      {% if story %}<button class="btn danger" form="remove-story" data-confirm="Remove this story? You can’t undo this.">Remove story…</button>{% endif %}
+    </div>
+  </section>
+</form>
+{% if story %}<form id="remove-story" method="post" action="/library/stories/{{ story.id }}/delete"></form>{% endif %}
+{% endblock %}

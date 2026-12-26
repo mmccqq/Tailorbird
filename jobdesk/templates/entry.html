@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}{{ entry.title or 'Entry' }}{% endblock %}
+{% from "macros.html" import entry_status %}
+{% block title %}{{ entry.title }}{% endblock %}
 {% block content %}
 <div class="crumbs">
   <span><a href="/library">Library</a> › Entry #{{ entry.id }}</span>
@@ -12,79 +13,59 @@
 
 <div class="page-head">
   <div>
-    <span class="tag">{{ entry.type }}</span>
-    <h1 class="inline break">{{ entry.title or '(untitled)' }}</h1>
-    {% set facts = [entry.organization, entry.location, entry.dates]|select|list %}
-    {% if facts %}<div class="muted">{{ facts|join(' · ') }}</div>{% endif %}
+    <span class="tag">{{ entry.type_name }}</span>
+    <h1 class="inline break">{{ entry.title }}</h1>
+    {% set facts = [entry.organization, entry.location, entry.dates] + [entry.gpa] %}
+    {% if facts|select|list %}<div class="muted break">{{ facts|select|join(' · ') }}</div>{% endif %}
   </div>
   <div class="actions">
-    {% if entry.confirmed %}<span class="status lib-ok">Confirmed</span>
-    {% else %}<span class="status lib-draft">Not confirmed</span>
-      <form method="post" action="/library/entries/{{ entry.id }}/confirm"><button class="btn primary" name="value" value="1">Confirm</button></form>{% endif %}
+    {{ entry_status(entry) }}
+    {% if not entry.confirmed %}<form method="post" action="/library/entries/{{ entry.id }}/confirm"><button class="btn primary" name="value" value="1">Confirm</button></form>{% endif %}
     <a class="btn" href="/library/entries/{{ entry.id }}/edit">Edit</a>
   </div>
 </div>
 
-{% if pending %}
-  <div class="callout warn">A re-read of this source proposed changes to this entry. <a href="/library/docs/{{ source.id }}#imports">Review the changes →</a></div>
-{% endif %}
 {% if not entry.confirmed %}
-  <div class="callout warn">Not confirmed yet. The AI won't use this entry until you confirm it.</div>
+  <div class="callout warn">Not confirmed yet. The AI won’t use this entry until you confirm it.</div>
 {% endif %}
 
+{% set shown = entry.fields_list|rejectattr('id', 'in', ['organization', 'location', 'dates', 'gpa'])|rejectattr('id', 'in', entry.own_list|map(attribute='id')|list)|list %}
 <section class="card detail">
-  {% set links = [] %}
-  {% for field in ['repository', 'demo', 'documentation'] if entry.links_data.get(field) %}{% set _ = links.append((field, entry.links_data[field])) %}{% endfor %}
-  {% if entry.summary %}<p class="lead">{{ entry.summary }}</p>{% endif %}
-  {% set course = entry.type == 'course' %}
-  {% if entry.what_i_did %}<h3>{{ 'Coursework' if course else 'What I did' }}</h3><p class="pre">{{ entry.what_i_did }}</p>{% endif %}
-  {% if entry.results_list %}<h3>Results</h3><ul>{% for r in entry.results_list %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
-  {% if entry.skills_list %}<h3>{{ 'Topics studied' if course else 'Skills and tools' }}</h3><ul class="chips">{% for s in entry.skills_list %}<li>{{ s }}</li>{% endfor %}</ul>
-    {% if course %}<p class="muted small">On a resume, these appear only in “Relevant coursework”. A topic goes in your Skills section only when a confirmed achievement of this course, such as a lab, shows hands-on use.</p>{% endif %}
-  {% endif %}
-  {% if course %}
-    <h3>On a resume</h3>
-    <p>Relevant coursework: <strong>{{ entry.title }}</strong>. It appears when you confirm this course and tick it in an application's resume format.</p>
-  {% endif %}
-  {% if links %}
-    <h3>Links</h3>
-    <ul>{% for field, url in links %}<li>{{ field|capitalize }}: <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></li>{% endfor %}</ul>
-    <p class="muted small">{{ 'Approved for export: one link can appear on a resume when that application turns on project links.' if entry.links_data.public else 'Not approved for export: these links never appear on a resume.' }}</p>
-  {% endif %}
-  {% if entry.gaps_list %}
-    <h3>Missing information</h3>
-    <p class="muted small">Add the answers in Edit, so the AI has the facts.</p>
-    <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if not (entry.summary or entry.what_i_did or entry.results_list or entry.skills_list or links or entry.gaps_list) %}
-    <p class="muted">No details yet. Use Edit to add them.</p>
-  {% endif %}
-  {% if related %}
-    <p>{% if course %}Projects from this course:{% else %}Part of the course{% endif %}
-      {% for r in related %}<a href="/library/entries/{{ r.id }}">{{ r.title or '(untitled)' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
-  {% endif %}
-  {% if source %}<p class="muted small">From: <a href="/library/docs/{{ source.id }}">{{ source.title }}</a>{% if entry.folder %}, folder <code>{{ entry.folder }}/</code>{% endif %}. A re-read only proposes changes.</p>{% endif %}
+  {% for f in shown %}
+    <h3>{{ f.name }}</h3>
+    {% if f.field_type == 'link' %}
+      <p><a href="{{ f.value }}" target="_blank" rel="noopener">{{ f.value }}</a></p>
+      <p class="muted small">{{ 'It may go on your resume.' if f.public else 'Not on your resume.' }} No AI step gets it.</p>
+    {% elif f.field_type == 'achievements' %}
+      <ul>{% for a in f.value %}<li><span class="pre">{{ a.text }}</span>{% if not a.confirmed %} <span class="status lib-draft">Draft</span>{% endif %}</li>{% endfor %}</ul>
+      {% if f.value|rejectattr('confirmed')|list %}<p class="muted small">The AI doesn’t use a draft until you confirm it in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
+    {% elif f.field_type == 'skills' %}<ul class="chips">{% for s in f.value %}<li>{{ s }}</li>{% endfor %}</ul>
+    {% elif f.id in PER_LINE %}<ul>{% for x in f.value.splitlines() if x.strip() %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% else %}<p class="pre">{{ f.value }}</p>{% endif %}
+    {% if f.field_type != 'link' and SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
+  {% endfor %}
+  {% if entry.sources_list %}<h3>Source</h3>{% for s in entry.sources_list %}<p>{{ s.ref }}</p>{% endfor %}{% endif %}
+  {% if entry.section == 'coursework' %}<h3>On a resume</h3><p>Under Relevant coursework, when you tick this entry in an application.</p>
+  {% elif entry.section == 'education' %}<h3>On a resume</h3><p>The Education section comes from your Word file, so a change here doesn’t change it. The AI reads this entry.</p>
+  {% elif not shown and not entry.sources_list %}<p class="muted">No details yet. Use Edit to add them.</p>{% endif %}
 </section>
 
-<section class="card detail" id="achievements">
-  <h2>Achievements</h2>
-  {% if entry.achievements_list %}
-    <ul>{% for a in entry.achievements_list %}<li><span class="pre">{{ a|achievement_text }}</span>{% if not a.confirmed %} <span class="status lib-draft">Draft</span>{% endif %}</li>{% endfor %}</ul>
-    {% if entry.achievements_list|rejectattr('confirmed')|list %}<p class="muted small">The AI doesn't use a draft until you confirm it in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
-  {% else %}<p class="muted">No achievements yet. Add one in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
-</section>
-
-{% if entry.properties_list %}
+{% if entry.own_list %}
 <section class="card">
   <h2>Your own fields</h2>
-  <dl class="props">{% for p in entry.properties_list %}<dt>{{ p.name }}<br><span class="seen">{{ seen_by[p.seen_by] }}</span></dt><dd>{{ p.value }}</dd>{% endfor %}</dl>
+  <dl class="props">{% for p in entry.own_list %}<dt>{{ p.name }}<br><span class="seen">{{ SEEN_BY[p.seen_by] }}</span></dt><dd>{{ p.value }}</dd>{% endfor %}</dl>
 </section>
 {% endif %}
 
 {% if entry.stories_list %}
-  <section class="card"><h2>Stories</h2>
-    {% for s in entry.stories_list %}<div class="story"><strong>{{ s.title }}</strong><p><em>Situation</em> {{ s.situation }}<br><em>Task</em> {{ s.task }}<br><em>Action</em> {{ s.action }}<br><em>Result</em> {{ s.result }}</p></div>{% endfor %}
-  </section>
+<section class="card detail"><h2>Behavioral stories</h2>
+  <ul>{% for s in entry.stories_list %}<li><a href="/library/stories/{{ s.id }}">{{ s.title }}</a></li>{% endfor %}</ul>
+</section>
 {% endif %}
 
+{% if entry.gaps_list %}
+<section class="card detail"><h2>Missing information</h2>
+  <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% endblock %}

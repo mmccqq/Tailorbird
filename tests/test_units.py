@@ -10,6 +10,7 @@ from docx import Document
 from jobdesk import db, tasks
 from jobdesk.ai import engine as ai_engine
 from jobdesk.services import jobs, lark, library, projects, resume_doc
+from conftest import add_entry, add_two_entries
 
 
 # ------------------------------------------------------------------ template
@@ -145,9 +146,7 @@ def test_edit_details_keeps_match_unless_asked(env):
     env["fake"].responses["match_job"] = {"ratings": [{"id": "R1", "rating": 3, "quote": "Engineer", "reason": "Role"}],
                                           "summary": ["Better."], "met": [], "partial": [], "missing": [],
                                           "deal_breakers": [], "recommendation": "apply", "relevant_entry_ids": []}
-    db.execute("INSERT INTO source_docs (kind, ref, title, created_at, updated_at) VALUES ('manual', 'n', 'n', ?, ?)", (stamp, stamp))
-    db.execute("INSERT INTO library_entries (source_doc_id, type, title, confirmed, created_at, updated_at) "
-               "VALUES (1, 'work', 'Engineer', 1, ?, ?)", (stamp, stamp))
+    add_entry("work", "Engineer")
     assert jobs.save_review(job_id, form, analyze=True) == []
     assert jobs.get(job_id)["stage"] == "tracked"
     tasks.run_pending_sync()
@@ -227,10 +226,11 @@ def test_child_env_drops_api_keys(monkeypatch):
 
 
 def test_usage_limit_task_waits(env):
-    env["fake"].responses["structure_doc"] = ai_engine.UsageLimitError("limit reached")
-    doc_id = library.add_manual("Notes", "I built a web scraper in Python for a course project.")
+    env["fake"].responses["profile_summary"] = ai_engine.UsageLimitError("limit reached")
+    add_two_entries()
+    library.queue_profile()
     tasks.run_pending_sync()
-    task = tasks.latest_for("source_doc", doc_id)
+    task = tasks.latest_for("profile", 0)
     assert task["status"] == "waiting" and task["retry_at"]
 
 
@@ -293,63 +293,35 @@ def test_project_read_uses_read_only_tools(env, tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
     (root / "README.md").write_text("# Word counter\nCounts words.")
-    env["fake"].responses["read_project"] = {
-        "entry": {"type": "project", "title": "Word counter", "organization": "Personal", "location": "", "dates": "",
-                  "what_i_did": "I built a word counter.", "results": [], "skills": ["Python"], "stories": [], "summary": "CLI.", "gaps": ["no results"]},
-        "files_consulted": ["README.md"],
-    }
-    doc_id = projects.add_folder(str(root))
-    tasks.run_pending_sync()
+    (tmp_path / "outside").mkdir()
+    (root / "shared").symlink_to(tmp_path / "outside", target_is_directory=True)
+    env["fake"].responses["read_project"] = {"entry": {"title": "Word counter"}, "files_consulted": ["README.md"]}
+    entry, files, info = projects.read_folder({"id": 1, "kind": "read"}, root, excerpt="An unverified proposal")
     task, prompt, kwargs = env["fake"].calls[-1]
     assert task == "read_project" and kwargs["tools"] == ("Read", "Glob", "Grep") and kwargs["block_secrets"] is True
-    assert Path(kwargs["cwd"]) == root.resolve()
-    entries = library.list_entries(doc_id)
-    assert entries[0]["title"] == "Word counter" and entries[0]["confirmed"] == 0
-    assert library.get_doc(doc_id)["status"] == "ready"
-    # Unchanged folder: no new read queued.
-    assert projects.check_all() == 0
+    assert Path(kwargs["cwd"]) == root and "An unverified proposal" in prompt and "unverified context" in prompt
+    assert "Read(./shared/**)" in kwargs["deny"] and "Grep(./shared)" in kwargs["deny"]  # no way out through a link
+    assert entry == {"title": "Word counter", "type": "project"} and files == ["README.md"]
+    # A changed file changes the folder's fingerprint.
     (root / "NOTES.md").write_text("Added tests: 12 passing")
-    assert projects.check_all() == 1
+    assert projects.scan(root)["fingerprint"] != info["fingerprint"]
 
 
 # --------------------------------------------------------------------- lark
 
 
-def test_lark_sync_reads_pages_and_skips_unchanged(env):
+def test_lark_page_text(env):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "t-1"})
+        assert request.headers["Authorization"] == "Bearer t-1" and "/docx/v1/documents/docA/" in request.url.path
+        return httpx.Response(200, json={"code": 0, "data": {"content": "Course: Distributed Systems."}})
+
+    assert not lark.is_configured()
     db.set_setting("lark_app_id", "cli_x")
     db.set_setting("lark_app_secret", "secret")
-    db.set_setting("lark_space", "https://team.larksuite.com/wiki/NodeRoot123")
-    pages = {"docA": "Product Manager at Klook. Grew SEO traffic from 7% to 15%.", "docB": "Course: Distributed Systems."}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        if path.endswith("/tenant_access_token/internal"):
-            return httpx.Response(200, json={"code": 0, "tenant_access_token": "t-1"})
-        assert request.headers["Authorization"] == "Bearer t-1"
-        if path.endswith("/spaces/get_node"):
-            return httpx.Response(200, json={"code": 0, "data": {"node": {"space_id": "sp1"}}})
-        if path.endswith("/spaces/sp1/nodes"):
-            if request.url.params.get("parent_node_token") == "n1":
-                items = [{"node_token": "n2", "obj_token": "docB", "obj_type": "docx", "title": "Course", "has_child": False}]
-            else:
-                items = [
-                    {"node_token": "n1", "obj_token": "docA", "obj_type": "docx", "title": "Klook", "has_child": True},
-                    {"node_token": "n3", "obj_token": "sheet", "obj_type": "sheet", "title": "Sheet", "has_child": False},
-                ]
-            return httpx.Response(200, json={"code": 0, "data": {"items": items, "has_more": False}})
-        if "/docx/v1/documents/" in path:
-            doc = path.split("/documents/")[1].split("/")[0]
-            return httpx.Response(200, json={"code": 0, "data": {"content": pages[doc]}})
-        return httpx.Response(404, json={"code": 1, "msg": "not found"})
-
     client = lark.client_from_settings(http=httpx.Client(transport=httpx.MockTransport(handler)))
-    assert lark.sync(client) == {"pages": 2, "changed": 2}
-    docs = {d["ref"]: d for d in library.list_docs()}
-    assert {"lark:n1", "lark:n2"} <= set(docs)
-    # Mark them processed; a second sync with the same content changes nothing.
-    db.execute("UPDATE source_docs SET processed_hash = content_hash")
-    client2 = lark.client_from_settings(http=httpx.Client(transport=httpx.MockTransport(handler)))
-    assert lark.sync(client2) == {"pages": 2, "changed": 0}
+    assert lark.is_configured() and client.doc_text("docA") == "Course: Distributed Systems."
 
 
 def test_lark_error_message(env):

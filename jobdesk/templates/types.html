@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Entry types{% endblock %}
+{% block content %}
+<div class="crumbs"><span><a href="/settings">Settings</a> › Entry types</span></div>
+<div class="page-head">
+  <h1>Entry types</h1>
+  <div class="actions"><a class="btn primary" href="/settings/types/new">＋ New type</a></div>
+</div>
+<p class="muted">Each type asks for its own fields, and goes to one place on the resume. Click a type to change it.</p>
+<div class="list-scroll">
+<table class="card list">
+  <tr><th>Type</th><th>On the resume</th><th class="wide-only">Fields</th><th>Entries</th><th class="wide-only">In New entry</th></tr>
+  {% for t in types %}
+    <tr data-href="/settings/types/{{ t.key }}">
+      <td><a href="/settings/types/{{ t.key }}"><strong>{{ t.name }}</strong></a>{% if not t.built_in %}<div class="muted small">Your own type</div>{% endif %}</td>
+      <td>{{ sections[t.section] }}</td>
+      <td class="small wide-only">{{ t.fields|map(attribute='name')|join(', ') }}</td>
+      <td>{{ t.entries }}</td>
+      <td class="wide-only">{{ 'Shown' if t.show else 'Hidden' }}</td>
+    </tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

@@ -35,7 +35,7 @@
     {% endif %}
   </div>
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
-  {% if state.stale %}<p class="callout warn">The sources changed since the last review. Refresh the review before relying on it.</p>{% endif %}
+  {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
   {% include 'report.html' %}
   {% if state.suggestions and not state.stale %}
     <form action="{{ prefix }}/workflow/revise" method="post" class="stack">

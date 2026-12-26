@@ -20,7 +20,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from .. import db
+from .. import config, db
 
 DEFAULTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
@@ -47,16 +47,16 @@ GROUPS = {
 
 PROMPTS = {p.key: p for p in [
     Prompt("connection_test", "Test the AI connection", "setup", "You click Test AI connection in Settings."),
-    Prompt("structure_document", "Organize a source", "library",
-           "You add or re-read your base resume, a Lark page or pasted notes. Turns the text into library entries.",
+    Prompt("structure_document", "Organize a document", "library",
+           "Not used yet: reading comes with the next step. Turns a resume, a Lark page or notes into library entries.",
            ("where", "title", "document")),
     Prompt("read_project", "Read a project folder", "library",
-           "You add or re-read a project folder, or a project you ticked in a course. The AI opens files in that folder "
-           "(read-only) and writes one entry.",
+           "Not used yet: reading comes with the next step. The AI opens files in a project folder (read-only) and "
+           "writes one entry.",
            ("folder", "excerpt")),
     Prompt("read_course", "Read a course folder", "library",
-           "You save a course setup or re-read a course folder. Writes the course entry from the course's documents; "
-           "no file tools.", ("course", "projects", "documents")),
+           "Not used yet: reading comes with the next step. Writes a course's entry from its documents; no file tools.",
+           ("course", "projects", "documents")),
     Prompt("profile_summary", "Write the profile summary", "library",
            "You click Update on the profile page.", ("library",)),
     Prompt("extract_job", "Read a job posting", "evaluate",
@@ -96,15 +96,15 @@ PROMPTS = {p.key: p for p in [
 SHARED = tuple(k for k, p in PROMPTS.items() if p.group == "shared")
 
 VARIABLES = {
-    "where": "What kind of source it is, for example \"a page from the user's Lark Wiki\".",
-    "title": "The source's title.",
-    "document": "The source's full text.",
+    "where": "What kind of document it is, for example \"a page from the user's Lark Wiki\".",
+    "title": "The document's title.",
+    "document": "The document's full text.",
     "folder": "The project folder's name.",
     "excerpt": "The development conversation you saved for this project (may be empty).",
     "course": "The course name, school and term from the course setup.",
     "projects": "The ticked project folders, which are read separately.",
     "documents": "The course's documents outside the ticked folders: .md, .txt, .pdf and .docx text, at most 60,000 characters.",
-    "library": "Your confirmed library entries, with their IDs.",
+    "library": "Your confirmed library entries, with their IDs and stories. Only fields that this step may see.",
     "today": "Today's date.",
     "source": "Where you found the job, or \"unknown\".",
     "link": "The job's link, or \"none\".",
@@ -248,49 +248,47 @@ def render(key: str, **values: Any) -> str:
 # ------------------------------------------------------- data shown to the AI
 
 
+# The first word of an entry's line follows its resume section, so a rule about courses holds for the user's own types too.
+SECTION_WORD = {"experience": "work", "projects": "project", "coursework": "course", "education": "education", "backs": "other"}
+
+
 def format_entries(entries: list[dict[str, Any]], letter: bool = False) -> str:
     """Render library entries as text the AI can cite by id.
 
-    The only place that decides who sees the user's own fields. letter: the cover letter and interview steps, which
-    also get the fields marked "letter". A field marked "me" is never in any prompt.
+    The only place that decides who sees which field. letter: the cover letter and interview steps, which also get the
+    fields marked "letter" and the stories about no entry. A field marked "me" and a link are never in any prompt, and
+    neither are missing information, sources and achievements that aren't confirmed.
     """
     allowed = ("all", "letter") if letter else ("all",)
-    if not entries:
-        return "(The library has no confirmed entries yet.)"
     blocks = []
     for e in entries:
-        head = f"[Entry {e['id']}] {e['type']}: {e['title']}"
-        if e.get("organization"):
-            head += f" — {e['organization']}"
-        if e.get("location"):
-            head += f" ({e['location']})"
-        if e.get("dates"):
-            head += f", {e['dates']}"
-        lines = [head]
-        course = e["type"] == "course"  # a course shows what was studied and practised, not experience
-        if e.get("what_i_did"):
-            lines.append(f"{'Coursework' if course else 'What I did'}: {e['what_i_did']}")
-        results = db.loads(e.get("results"), [])
-        if results:
-            lines.append("Results:\n" + "\n".join(f"- {r}" for r in results))
-        skills = db.loads(e.get("skills"), [])
-        if skills:
-            lines.append(("Topics studied: " if course else "Skills and tools: ") + ", ".join(skills))
-        for p in db.loads(e.get("properties"), []):
-            if p["seen_by"] in allowed:
-                lines.append(f"{p['name']}: {p['value']}")
-        for story in db.loads(e.get("stories"), []):
-            lines.append(
-                f"Story — {story.get('title', '')}: Situation: {story.get('situation', '')} "
-                f"Task: {story.get('task', '')} Action: {story.get('action', '')} Result: {story.get('result', '')}"
-            )
-        for a in e.get("achievements_list", []):
-            if a["confirmed"]:
-                if "text" in a:  # on one line, so a quote across two lines can still be found in this text
-                    a = {**a, "text": " ".join(a["text"].split())}
-                lines.append("Achievement " + db.dumps(a))
+        fields = {f["id"]: f for f in e["fields_list"] if f["seen_by"] in allowed and f["field_type"] != "link"}
+        head = {key: fields.pop(key)["value"] for key in ("organization", "location", "dates") if key in fields}
+        word = SECTION_WORD[e["section"]] + ("" if e["built_in"] else f" ({e['type_name']})")
+        line = f"[Entry {e['id']}] {word}: {e['title']}"
+        if "organization" in head:
+            line += f" — {head['organization']}"
+        if "location" in head:
+            line += f" ({head['location']})"
+        if "dates" in head:
+            line += f", {head['dates']}"
+        lines = [line]
+        for f in fields.values():
+            if f["field_type"] == "skills":
+                lines.append("Skills and tools: " + ", ".join(f["value"]))
+            elif f["field_type"] == "achievements":  # on one line, so a quote across two lines can still be found
+                lines += ["Achievement " + db.dumps({**a, "text": " ".join(a["text"].split())})
+                          for a in f["value"] if a["confirmed"]]
+            elif f["id"] in config.PER_LINE:
+                lines.append(f"{f['name']}:\n" + "\n".join(f"- {x}" for x in f["value"].splitlines() if x.strip()))
+            else:
+                lines.append(f"{f['name']}: {f['value']}")
+        lines += [f"Story — {s['title']}: {s['text']}" for s in e["stories_list"]]
         blocks.append("\n".join(lines))
-    return "\n\n".join(blocks)
+    if letter:
+        blocks += [f"[Story about no entry] {s['title']}: {s['text']}"
+                   for s in db.query("SELECT title, text FROM stories WHERE entry_id IS NULL ORDER BY id")]
+    return "\n\n".join(blocks) or "(The library has no confirmed entries yet.)"
 
 
 def _job_block(job: dict[str, Any]) -> str:

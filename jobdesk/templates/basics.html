@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import attrs, note %}
+{% block title %}Basic information{% endblock %}
+{% macro new_line(i, x) %}
+<div class="prop-row three" data-row="Remove “{name}”? It is gone when you save this page." data-saved="">
+  <input type="hidden" name="line_new" value="1">
+  <div class="field"><label>Name <input name="line_name" value="{{ x.name }}" placeholder="For example, Portfolio" data-name{{ attrs(errors, 'line-' ~ i ~ '-name') }}></label>{{ note(errors, 'line-' ~ i ~ '-name') }}</div>
+  <div class="field"><label>Text <input name="line_value" value="{{ x.value }}"{{ attrs(errors, 'line-' ~ i ~ '-value') }}></label>{{ note(errors, 'line-' ~ i ~ '-value') }}</div>
+  <button class="btn small danger" type="button" data-remove-row>Remove…</button>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › Basic information</span></div>
+<h1>Basic information</h1>
+<p class="muted">Your contact details. The Library page shows them, ready to copy into application forms. No AI step gets them from here.</p>
+{% if not checked %}
+  {% if found %}<div class="callout warn"><strong>Found at the top of your resume.</strong> Check it and save.</div>
+  {% else %}<div class="callout">Nothing was found at the top of your resume. Fill in the lines you need.</div>{% endif %}
+{% endif %}
+<form method="post" novalidate data-form {{ 'data-unsaved' if errors }}>
+  {% for name in removed %}<input type="hidden" name="removed" value="{{ name }}">{% endfor %}
+  <section class="card">
+    <div class="stack">
+      {% for x in lines %}
+        {% if x.new %}{{ new_line(loop.index0, x) }}
+        {% else %}
+        {% set key = 'line-' ~ loop.index0 ~ '-value' %}
+        <div class="basic-row" data-row="Remove “{{ x.name }}”? It is gone when you save this page." data-saved="{{ x.name }}">
+          <input type="hidden" name="line_new" value=""><input type="hidden" name="line_name" value="{{ x.name }}">
+          <div class="field"><label>{{ x.name }} <input name="line_value" value="{{ x.value }}"{{ attrs(errors, key) }}></label>{{ note(errors, key) }}</div>
+          {% if x.name not in fixed %}<button class="btn small danger" type="button" data-remove-row aria-label="Remove {{ x.name }}">Remove…</button>{% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+      <template id="new-line">{{ new_line('new', {'name': '', 'value': ''}) }}</template>
+      <div><button class="btn small" type="button" data-add="new-line">＋ Add a line</button></div>
+    </div>
+    <div class="actions form-end"><button class="btn primary">Save basic information</button><a class="btn" href="/library">Cancel</a></div>
+  </section>
+</form>
+<p class="help">The top of your resume still comes from your Word file, so a change here doesn’t change it.</p>
+{% endblock %}

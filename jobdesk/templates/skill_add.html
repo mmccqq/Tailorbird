@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import attrs, note, required, field %}
+{% block title %}Add a skill{% endblock %}
+{% block content %}
+<div class="crumbs"><span><a href="/library">Library</a> › <a href="/library/skills">Skills</a> › Add a skill</span></div>
+<h1>Add a skill</h1>
+{% if choices %}
+<form method="post" novalidate data-form {{ 'data-unsaved' if errors }}>
+  <section class="card">
+    <div class="form-grid">
+      {{ field(errors, 'name', 'Skill', typed, must=True) }}
+      {% set help = 'The skill is saved in that entry.' %}
+      <div class="field"><label><span>Which entry shows it?{{ required() }}</span>
+        <select name="entry"{{ attrs(errors, 'entry', help) }}><option value="">Choose one</option>
+          {% for e in choices %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == entry }}>{{ e.title }}{{ ' · ' ~ e.organization if e.organization }}</option>{% endfor %}</select></label>{{ note(errors, 'entry', help) }}</div>
+    </div>
+    <p>No entry shows it yet? <a href="/library/entries/new">Create the entry first</a>.</p>
+    <div class="actions form-end"><button class="btn primary">Add skill</button><a class="btn" href="/library/skills">Cancel</a></div>
+  </section>
+</form>
+{% else %}<p class="muted">A skill is saved in the entry that shows it, and there is no such entry yet. <a href="/library/entries/new">Create an entry first</a>.</p>{% endif %}
+{% endblock %}

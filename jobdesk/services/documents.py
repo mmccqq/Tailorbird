@@ -99,18 +99,10 @@ def _present(value: str, hay: str) -> bool:
     return all(w in hay for w in words) if words else True
 
 
-def _hands_on_text(entries: list[dict[str, Any]]) -> str:
-    """Evidence of hands-on use: every entry except courses, plus the confirmed achievements of courses."""
-    achieved = [db.dumps(a) for e in entries if e["type"] == "course"
-                for a in e.get("achievements_list", []) if a.get("confirmed")]
-    return (_library_text([e for e in entries if e["type"] != "course"]) + " " + " ".join(achieved)).lower()
-
-
 def fact_warnings(content: dict[str, Any], entries: list[dict[str, Any]]) -> list[str]:
-    """Flag text that doesn't appear in the library, so I can check it before sending. A skill that only a course
-    backs, with no confirmed achievement of that course, is flagged too: a course shows study, not use."""
+    """Flag text that doesn't appear in the library, and bullets under the wrong section, so I can check them before
+    sending."""
     hay = _library_text(entries)
-    hands_on = _hands_on_text(entries)
     warnings = []
     for job in content.get("experience", []):
         for field in ("company", "dates"):
@@ -120,9 +112,14 @@ def fact_warnings(content: dict[str, Any], entries: list[dict[str, Any]]) -> lis
         for item in [s.strip() for s in skill.get("items", "").split(",") if s.strip()]:
             if not _present(item, hay):
                 warnings.append(f"Skill \"{item}\" was not found in the library.")
-            elif not _present(item, hands_on):
-                warnings.append(f"Skill \"{item}\" comes only from a course you studied. Keep it only if you confirm an "
-                                "achievement of that course that shows hands-on use; otherwise remove it.")
+    known = {e["id"]: e for e in entries}
+    cited = {resume_doc.plain(c["bullet"]): [known[i] for i in c["entries"] if i in known] for c in content.get("citations", [])}
+    for section, place in (("experience", "Experience"), ("projects", "Projects")):
+        for bullet in (resume_doc.plain(b) for item in content.get(section, []) for b in item["bullets"]):
+            sources = cited.get(bullet, [])
+            if sources and all(e["section"] != section for e in sources):
+                names = ", ".join(f"{e['title']} ({e['type_name']})" for e in sources)
+                warnings.append(f"\"{bullet}\" is under {place}, but it comes from {names}. Check that it is in the right place.")
     return warnings
 
 
@@ -184,7 +181,7 @@ def layout(app, entries):
     prefs = preferences(app)
     fmt = db.loads(db.get_setting("resume_layout"), {}) | prefs.get("layout", {})
     selected = prefs.get("courses", [])
-    fmt["courses"] = [e["title"] for e in entries if str(e["id"]) in selected and e["type"] == "course"]
+    fmt["courses"] = [e["title"] for e in entries if str(e["id"]) in selected and e["section"] == "coursework"]
     return fmt
 
 
@@ -204,10 +201,9 @@ def _prepare(data, entries, job):
         content["projects"] = content["projects"][:fmt["limit"]]
     for project in content["projects"]:
         for entry in entries:
-            if entry["type"] == "project" and entry["title"].casefold() == project["name"].casefold():
-                links = entry["links_data"]
-                if links.get("public") and fmt.get("links") == "on":
-                    project["link"] = links.get("repository") or links.get("demo") or links.get("documentation")
+            if entry["section"] == "projects" and entry["title"].casefold() == project["name"].casefold():
+                if entry["link"].get("public") and fmt.get("links") == "on":
+                    project["link"] = entry["link"]["value"]
                 break
     bullets = {resume_doc.plain(b) for section in ("projects", "experience") for row in content[section]
                for b in row["bullets"]}

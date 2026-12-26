@@ -16,43 +16,35 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 
--- One row per thing the library reads: a Lark page, a project folder,
--- the base resume, or text pasted by hand.
-CREATE TABLE IF NOT EXISTS source_docs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,
-    ref TEXT NOT NULL UNIQUE,
-    title TEXT NOT NULL DEFAULT '',
-    url TEXT NOT NULL DEFAULT '',
-    raw_text TEXT NOT NULL DEFAULT '',
-    content_hash TEXT NOT NULL DEFAULT '',
-    processed_hash TEXT NOT NULL DEFAULT '',
-    files_read TEXT NOT NULL DEFAULT '[]',
-    files_skipped TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'new',
-    error TEXT NOT NULL DEFAULT '',
-    last_read TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+-- The kinds of entries. fields: a JSON list of {id, field_type, name, seen_by}, in the order the form asks for them.
+CREATE TABLE IF NOT EXISTS entry_types (
+    key TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    section TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    show INTEGER NOT NULL DEFAULT 1,
+    built_in INTEGER NOT NULL DEFAULT 0
 );
 
+-- fields: every text of an entry in one JSON list of {id, field_type, name, value, seen_by}.
+-- sources: the folders, links or files it comes from, a JSON list of {ref}.
 CREATE TABLE IF NOT EXISTS library_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source_doc_id INTEGER REFERENCES source_docs(id) ON DELETE SET NULL,
-    type TEXT NOT NULL,
+    type TEXT NOT NULL REFERENCES entry_types(key),
     title TEXT NOT NULL DEFAULT '',
-    organization TEXT NOT NULL DEFAULT '',
-    location TEXT NOT NULL DEFAULT '',
-    dates TEXT NOT NULL DEFAULT '',
-    what_i_did TEXT NOT NULL DEFAULT '',
-    results TEXT NOT NULL DEFAULT '[]',
-    skills TEXT NOT NULL DEFAULT '[]',
-    stories TEXT NOT NULL DEFAULT '[]',
-    summary TEXT NOT NULL DEFAULT '',
+    fields TEXT NOT NULL DEFAULT '[]',
+    sources TEXT NOT NULL DEFAULT '[]',
     gaps TEXT NOT NULL DEFAULT '[]',
     confirmed INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    entry_id INTEGER REFERENCES library_entries(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS jobs (
@@ -164,12 +156,6 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS import_proposals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    doc_id INTEGER NOT NULL REFERENCES source_docs(id) ON DELETE CASCADE,
-    entry_id INTEGER REFERENCES library_entries(id) ON DELETE CASCADE,
-    proposed TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS personal_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     topic TEXT NOT NULL,
@@ -207,11 +193,6 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 # Existing installations keep their rows; these columns are added when missing.
 ADDITIONS = {
-    # folder: the subfolder an entry was read from, relative to its source folder ("" for the folder itself).
-    # properties: the user's own fields on an entry, a JSON list of {id, name, value, seen_by}.
-    "library_entries": {"achievements": "[]", "links": "{}", "folder": "", "properties": "[]"},
-    # setup: a course folder's setup as JSON ("" for a plain project folder or a document).
-    "source_docs": {"excerpt": "", "setup": ""},
     "jobs": {"requirements": "null", "requirement_warnings": "[]"},
     "versions": {"publication": "published"},
     "applications": {"preferences": "{}"},
@@ -250,6 +231,7 @@ def tx() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
+    _start_new_library()
     with tx() as conn:
         conn.executescript(SCHEMA)
         for table, columns in ADDITIONS.items():
@@ -261,37 +243,73 @@ def init_db() -> None:
         conn.execute("DROP TABLE IF EXISTS guide")
         for key, value in config.default_settings().items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
-    _let_entries_live_without_a_source()
+        for t in config.built_in_types():
+            conn.execute("INSERT OR IGNORE INTO entry_types (key, name, section, fields, show, built_in) VALUES (?, ?, ?, ?, ?, 1)",
+                         (t["key"], t["name"], t["section"], dumps(t["fields"]), int(t["show"])))
 
 
-def _let_entries_live_without_a_source() -> None:
-    """In an older database, removing a source deletes its entries. Change that once: an entry's source becomes
-    optional, and removing the source only empties it. All or nothing: any problem leaves the table as it was."""
+def _start_new_library() -> None:
+    """Once, in a database from before the new library: save the old library as a text file, then take it out.
+
+    The user chose an empty start, so nothing is carried over. Everything outside the library stays. All or nothing:
+    if the file can't be written or a check fails, the database is as it was.
+    """
     with tx() as conn:
-        rules = {r["from"]: r["on_delete"] for r in conn.execute("PRAGMA foreign_key_list(library_entries)").fetchall()}
-        if rules["source_doc_id"] == "SET NULL":
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'source_docs'").fetchone():
             return
-        if sqlite3.sqlite_version_info < (3, 35):
-            raise RuntimeError(f"Tailorbird needs SQLite 3.35 or newer, and this Python has {sqlite3.sqlite_version}. "
-                               "Nothing in your library was changed. Install a newer Python, delete the .venv folder "
-                               "and start again.")
         try:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute("ALTER TABLE library_entries RENAME COLUMN source_doc_id TO old_source_doc_id")
-            conn.execute("ALTER TABLE library_entries ADD COLUMN source_doc_id INTEGER "
-                         "REFERENCES source_docs(id) ON DELETE SET NULL")
-            conn.execute("UPDATE library_entries SET source_doc_id = old_source_doc_id")
-            _check_sources_copied(conn)
-            conn.execute("ALTER TABLE library_entries DROP COLUMN old_source_doc_id")
+            _save_old_library(conn)
+            before = _rows_outside_library(conn)
+            last = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'library_entries'").fetchone()
+            for table in ("import_proposals", "library_entries", "source_docs"):
+                conn.execute(f"DROP TABLE IF EXISTS {table}")
+            if last:  # numbers go on from the last one: a saved resume's "#12" must never open a new entry
+                conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('library_entries', ?)", (last["seq"],))
+            if _rows_outside_library(conn) != before:
+                raise ValueError("Something outside the library would have changed.")
+            conn.execute("DELETE FROM tasks WHERE ref_type IN ('source_doc', 'lark') AND status != 'done'")
+            conn.execute("DELETE FROM settings WHERE key IN ('lark_space', 'lark_wiki_url', 'project_folders')")
         except Exception as exc:
-            raise RuntimeError("Tailorbird couldn't prepare your library for entries without a source. The change was "
-                               f"undone, and your entries are as they were. Reason: {exc}") from exc
+            raise RuntimeError("Tailorbird couldn't start the new library. Your data is as it was, and nothing was "
+                               f"removed. Reason: {exc}") from exc
 
 
-def _check_sources_copied(conn: sqlite3.Connection) -> None:
-    wrong = conn.execute("SELECT COUNT(*) FROM library_entries WHERE source_doc_id IS NOT old_source_doc_id").fetchone()[0]
-    if wrong:
-        raise ValueError(f"{wrong} entries lost their source.")
+def _rows_outside_library(conn: sqlite3.Connection) -> dict[str, int]:
+    names = [r["name"] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+        "AND name NOT IN ('import_proposals', 'library_entries', 'source_docs')")]
+    return {name: conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in names}
+
+
+def _readable(value: Any, pad: str = "") -> str:
+    """Any saved value as plain text: a list as "- " lines, a group of fields as "name: text" lines."""
+    if isinstance(value, dict):
+        return "\n".join(f"{pad}{k}:\n{_readable(v, pad + '  ')}" if isinstance(v, (dict, list)) else f"{pad}{k}: {v}"
+                         for k, v in value.items() if v not in ("", [], {}, None))
+    if isinstance(value, list):
+        return "\n".join(f"{pad}- {_readable(v, pad + '  ').strip()}" for v in value)
+    return str(value)
+
+
+def _save_old_library(conn: sqlite3.Connection) -> None:
+    """Write every text of the old library to one file in the data folder: all columns of all entries, and what the
+    user pasted. Text read from a folder, page or file is only named, because it is still there."""
+    entries = [dict(r) for r in conn.execute("SELECT * FROM library_entries ORDER BY id")]
+    docs = [dict(r) for r in conn.execute("SELECT * FROM source_docs ORDER BY id")]
+    if not entries and not docs:
+        return
+    parts = [f"Your old Tailorbird library, saved {now()} before the new library started empty."]
+    for e in entries:
+        head = f"Entry #{e.pop('id')} · {e.pop('type')} · {e.pop('title')} · {'confirmed' if e.pop('confirmed') else 'not confirmed'}"
+        texts = {k: loads(v, v) if str(v)[:1] in "[{" else v for k, v in e.items()
+                 if k not in ("source_doc_id", "created_at", "updated_at")}
+        parts.append(f"{'=' * 72}\n{head}\n\n{_readable(texts)}")
+    for d in docs:
+        pasted = {"pasted notes": d["raw_text"] if d["kind"] == "manual" else "", "pasted conversation": d.get("excerpt", "")}
+        parts.append(f"{'=' * 72}\nSource · {d['kind']} · {d['title']}\n\n{_readable({'from': d['ref'], 'link': d['url'], **pasted})}")
+    path = config.DATA_DIR / f"old-library-{datetime.now():%Y%m%d-%H%M%S}.txt"
+    path.write_text("\n\n".join(parts) + "\n", encoding="utf-8")
 
 
 def query(sql: str, params: tuple | list = ()) -> list[dict[str, Any]]:

@@ -144,128 +144,156 @@
     window.addEventListener("hashchange", fromHash);
   }
 
-  // Course setup: keep the "N projects ticked · N+1 AI reads" lines in step with the ticks.
-  function courseSetup() {
-    const form = document.querySelector("form[data-course-setup]");
-    if (!form) return;
-    const update = () => {
-      const n = form.querySelectorAll('input[name="projects"]:checked').length;
-      const text = `${n} project${n === 1 ? "" : "s"} ticked · ${n + 1} AI read${n ? "s" : ""}`;
-      form.querySelectorAll("[data-count]").forEach((el) => { el.textContent = text; });
-    };
-    form.addEventListener("change", update);
-    update();
-  }
-
-  // "Choose folder…" asks the app to open the macOS folder chooser. The chosen path is shown as text; the
-  // typed path field comes back only if the chooser can't be used.
-  function folderChooser() {
-    document.querySelectorAll("[data-choose-folder]").forEach((btn) => {
-      const input = document.getElementById(btn.dataset.chooseFolder);
-      const shown = document.getElementById(btn.dataset.shown);
-      const note = document.getElementById(btn.dataset.note);
-      const typing = (on) => { input.closest("label").hidden = !on; input.required = on; };
-      const say = (text, error) => { note.textContent = text; note.className = "small " + (error ? "bad-text" : "muted"); };
-      const show = (path) => { input.value = path; shown.textContent = path; shown.hidden = !path; };
-      typing(false);
-      input.form.addEventListener("submit", (ev) => {
-        if (!input.value.trim()) { ev.preventDefault(); say("Choose a folder first.", true); btn.focus(); }
-      });
-      let open = false;  // a second click while the panel is open does nothing; the button keeps its normal look
-      btn.addEventListener("click", async () => {
-        if (open) return;
-        open = true;
-        say("", false);
-        try {
-          const res = await fetch("/library/choose-folder", { method: "POST" });
-          const data = await res.json();
-          if (data.path) { show(data.path); say("", false); }
-          else if (data.error) { typing(true); say(data.error, true); input.focus(); }
-          else say(input.value ? "" : "No folder chosen.", false);
-        } catch (_) {
-          typing(true);
-          say("The folder chooser didn't answer. Type the folder's path instead.", true);
-        }
-        open = false;
-      });
+  // Buttons that remove something ask first, with what will be lost.
+  function confirms() {
+    document.addEventListener("click", (ev) => {
+      const el = ev.target.closest("[data-confirm]");
+      if (el && !confirm(el.dataset.confirm)) ev.preventDefault();
     });
   }
 
-  // Buttons that delete something ask first, with what will be lost.
-  function confirms() {
-    document.querySelectorAll("[data-confirm]").forEach((el) =>
-      el.addEventListener("click", (ev) => { if (!confirm(el.dataset.confirm)) ev.preventDefault(); }));
+  // "Copy" next to a line of the basic information.
+  function copying() {
+    document.querySelectorAll("[data-copy]").forEach((btn) => btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.textContent = "Copied";
+      } catch (_) {
+        btn.textContent = "Couldn't copy";
+      }
+      setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+    }));
   }
 
-  // New entry and Edit: add and remove rows, labels that fit the type, and a question before typed text is lost.
+  // "Choose folder…" asks the app to open the macOS folder chooser, and adds the folder as a new line.
+  let choosing = false;  // a second click while the panel is open does nothing
+  async function chooseFolder(btn) {
+    if (choosing) return;
+    choosing = true;
+    const note = btn.parentElement.querySelector("[role=status]");
+    const say = (text, error) => { note.textContent = text; note.className = "small " + (error ? "bad-text" : "muted"); };
+    say("", false);
+    try {
+      const data = await (await fetch("/library/choose-folder", { method: "POST" })).json();
+      if (data.path) {
+        const box = document.getElementById(btn.dataset.chooseFolder);
+        const lines = box.value.split("\n").map((x) => x.trim()).filter(Boolean);
+        if (!lines.includes(data.path)) box.value = [...lines, data.path].join("\n");
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (data.error) say(data.error, true);
+      else say("No folder chosen.", false);
+    } catch (_) {
+      say("The folder chooser didn't answer. Type the folder's path instead.", true);
+    }
+    choosing = false;
+  }
+
+  // Forms of the library: add and remove rows, show other fields after a choice, and ask before typed text is lost.
   // A removed row that was saved before is named in "removed", so the app deletes only what the user removed.
-  function entryForm() {
-    const form = document.querySelector("form[data-entry-form]");
+  function dataForm() {
+    const form = document.querySelector("form[data-form]");
     if (!form) return;
     let unsaved = form.hasAttribute("data-unsaved");
     form.addEventListener("input", () => { unsaved = true; });
     document.addEventListener("submit", () => { unsaved = false; });
     window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
 
-    const type = form.elements.type;
-    const projectOnly = form.querySelector("[data-project-only]");
-    const fitType = () => {
-      const course = type.value === "course";
-      form.querySelectorAll("[data-label]").forEach((el) => {
-        el.textContent = course ? el.dataset.labelCourse : el.dataset.label;
-      });
-      const filled = [...projectOnly.querySelectorAll("input:not([type=checkbox])")].some((el) => el.value.trim());
-      projectOnly.hidden = type.value !== "project" && !filled;
-    };
-    type.addEventListener("change", fitType);
-
+    const typedIn = (row) => [...row.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox])")]
+      .some((el) => el.value.trim());
     const number = () => {
       const rows = [...form.querySelectorAll(".achievement")];
       rows.forEach((row, i) => {
         const label = row.querySelector("[data-number]");
         label.textContent = label.dataset.number + (rows.length > 1 ? ` ${i + 1}` : "");
-        row.querySelector("[data-remove-row]").hidden = rows.length === 1 && !row.querySelector("[type=hidden]").value;
+        row.querySelector("[data-remove-row]").hidden = rows.length === 1 && !row.dataset.saved;
       });
     };
-    form.querySelectorAll("[data-add]").forEach((btn) => btn.addEventListener("click", () => {
-      const template = document.getElementById(btn.dataset.add);
-      const row = template.content.firstElementChild.cloneNode(true);
-      template.before(row);
+
+    // The app draws the form again with everything that was typed, for example with the fields of another type.
+    const redraw = async (el) => {
+      const data = new FormData(form);
+      data.set("redraw", "1");
+      let fresh;
+      try {
+        const res = await fetch(form.action, { method: "POST", body: data });
+        fresh = res.ok && new DOMParser().parseFromString(await res.text(), "text/html").querySelector("form[data-form]");
+      } catch (_) { /* told below */ }
+      if (!fresh) {
+        alert("Tailorbird didn't answer, so the fields can't change now. Check that it is running, then choose again.");
+        return;
+      }
+      form.replaceChildren(...fresh.childNodes);
+      unsaved = true;
       number();
-      row.querySelector("input:not([type=hidden]), textarea").focus();
-    }));
+      const again = document.getElementById(el.id);
+      if (again) again.focus();
+    };
+    form.addEventListener("change", (ev) => {
+      const el = ev.target;
+      if (el.matches("[data-redraw]")) redraw(el);
+      if (el.dataset.helpEmpty) {
+        document.getElementById(el.getAttribute("aria-describedby")).textContent =
+          el.value ? el.dataset.helpChosen : el.dataset.helpEmpty;
+      }
+    });
+
     form.addEventListener("click", (ev) => {
+      const choose = ev.target.closest("[data-choose-folder]");
+      if (choose) { chooseFolder(choose); return; }
+      const add = ev.target.closest("[data-add]");
+      if (add) {
+        const template = document.getElementById(add.dataset.add);
+        const row = template.content.firstElementChild.cloneNode(true);
+        template.before(row);
+        number();
+        row.querySelector("input:not([type=hidden]), select, textarea").focus();
+        return;
+      }
       const btn = ev.target.closest("[data-remove-row]");
       if (!btn) return;
-      const row = btn.closest("[data-row]");
-      const saved = row.querySelector("[type=hidden]").value;
-      const typed = [...row.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox])")]
-        .some((el) => el.value.trim());
-      if ((saved || typed) && !confirm(row.dataset.row)) return;
-      if (saved) {
-        const mark = Object.assign(document.createElement("input"), { type: "hidden", name: "removed", value: saved });
-        form.append(mark);
-      }
-      const add = row.parentElement.querySelector("[data-add]");
+      const row = btn.closest("[data-row]"), saved = row.dataset.saved, typed = typedIn(row);
+      const name = row.querySelector("[data-name]");
+      const question = row.dataset.row.replace("“{name}”", name && name.value.trim() ? `“${name.value.trim()}”` : "this field");
+      if ((saved || typed) && !confirm(question)) return;
+      if (saved) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "removed", value: saved }));
+      const next = row.parentElement.querySelector("[data-add]");
       row.remove();
       unsaved = unsaved || Boolean(saved || typed);
       number();
-      add.focus();
+      next.focus();
     });
     number();
     const wrong = form.querySelector("[aria-invalid=true]");
     if (wrong) wrong.focus();
   }
 
+  // A skill's page: the button says what the new name does. The name of another skill joins the two.
+  function skillName() {
+    const form = document.querySelector("form[data-rename]");
+    if (!form) return;
+    const box = form.elements.to, btn = form.querySelector("[data-rename-button]"), why = form.querySelector("[data-rename-why]");
+    const others = JSON.parse(form.dataset.others);
+    const update = () => {
+      const name = box.value.trim().replace(/\s+/g, " ");
+      const other = others.find((x) => x.toLowerCase() === name.toLowerCase());
+      const asked = form.elements.join && form.elements.join.value === other;
+      btn.textContent = other ? `Join with ${other}${asked ? "" : "…"}` : `Rename in ${form.dataset.count}`;
+      btn.disabled = name === form.dataset.rename;
+      why.hidden = !btn.disabled;
+    };
+    box.addEventListener("input", update);
+    update();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     rows();
-    courseSetup();
     confirms();
-    folderChooser();
+    copying();
     expanders();
     guide();
     openTarget();
-    entryForm();
+    dataForm();
+    skillName();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>
       a.addEventListener("click", () => setTimeout(openTarget, 0)));

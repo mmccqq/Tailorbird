@@ -10,6 +10,7 @@ The user's interview answer rules:
 - Technical questions: first a one-sentence direct answer, then how it works, then an example from my projects.
 - To explain a project: the problem, my role, the architecture in 2-3 parts, one hard decision and why, and the result.
 - If my library has no matching example, say so in the notes instead of inventing one.
+- Tell an example or a story only with what my library says. Don't add what I said, thought, felt, meant or learned, or how the other person reacted. If that would make the answer better, ask me for it in the notes.
 
 {{truth_rules}}
 

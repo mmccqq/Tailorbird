@@ -15,7 +15,7 @@
 <p class="muted">Your contact details. The Library page shows them, ready to copy into application forms. No AI step gets them from here.</p>
 {% if not checked %}
   {% if found %}<div class="callout warn"><strong>Found at the top of your resume.</strong> Check it and save.</div>
-  {% else %}<div class="callout">Nothing was found at the top of your resume. Fill in the lines you need.</div>{% endif %}
+  {% else %}<p>Nothing was found at the top of your resume. Fill in the lines you need.</p>{% endif %}
 {% endif %}
 <form method="post" novalidate data-form {{ 'data-unsaved' if errors }}>
   {% for name in removed %}<input type="hidden" name="removed" value="{{ name }}">{% endfor %}

@@ -211,7 +211,7 @@
 
     // The app draws the form again with everything that was typed, for example with the fields of another type.
     const redraw = async (el) => {
-      const data = new FormData(form);
+      const data = new FormData(form), choices = () => [...form.querySelectorAll("[data-redraw]")], place = choices().indexOf(el);
       data.set("redraw", "1");
       let fresh;
       try {
@@ -225,8 +225,7 @@
       form.replaceChildren(...fresh.childNodes);
       unsaved = true;
       number();
-      const again = document.getElementById(el.id);
-      if (again) again.focus();
+      choices()[place]?.focus();
     };
     form.addEventListener("change", (ev) => {
       const el = ev.target;

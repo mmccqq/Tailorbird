@@ -20,7 +20,7 @@ def refs(text: str) -> list[str]:
 def problem(lines: str, text: str) -> str:
     """What to fix before the read starts."""
     if not refs(lines) and not text.strip():
-        return "Write a folder, link or file, or paste text below."
+        return "Write a link or file, or paste text below."
     return next(filter(None, map(sources.problem, refs(lines))), "")
 
 

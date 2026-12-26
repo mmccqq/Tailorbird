@@ -400,6 +400,12 @@ def import_page(request: Request) -> Any:
 @app.post("/library/import")
 async def import_entries(request: Request) -> Any:
     data = await form(request)
+    if "folder" in data:  # the page has two forms: a project folder that was chosen, and links, files or text
+        error = imports.problem(data["folder"], "") if data["folder"] else "Choose a folder first."
+        if error:
+            return go("/library/import", err=error)
+        imports.start(data["folder"], "")
+        return go(NEW_ENTRIES)
     lines, text = data.get("lines", ""), data.get("text", "")
     error = imports.problem(lines, text)
     if error:

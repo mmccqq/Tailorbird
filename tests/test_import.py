@@ -224,7 +224,7 @@ def test_a_draft_story_that_you_save_is_yours(client):
 
 
 @pytest.mark.parametrize("line,message", [
-    ("", "Write a folder, link or file, or paste text below."),
+    ("", "Write a link or file, or paste text below."),
     ("https://example.com/blog", "The app can’t read this link: https://example.com/blog."),
     ("projects/recipe", "Write the whole path, starting with /: projects/recipe"),
     ("{tmp}/photo.png", "It reads .docx, .pdf, .md and .txt files."),
@@ -329,6 +329,15 @@ def test_the_course_form(client, env):
     page = client.post("/library/import/course", data=course_form(root, projects=["proj-a", "proj-a/part"])).text
     assert "Untick one of them." in page
     assert not db.query("SELECT * FROM imports")
+
+
+def test_a_project_folder_has_its_own_form(client, env, folder):
+    page = client.get("/library/import").text
+    assert "<h2>A project folder</h2>" in page and page.count('name="folder"') == 1 and "Links or files (one per line)" in page
+    assert "Choose a folder first." in client.post("/library/import", data={"folder": ""}).text
+    assert not db.query("SELECT * FROM imports")
+    r = client.post("/library/import", data={"folder": str(folder)})
+    assert r.url.path == "/library/import/entries" and [x["ref"] for x in db.query("SELECT ref FROM imports")] == [str(folder)]
 
 
 def test_the_ways_to_import(client):

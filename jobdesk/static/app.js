@@ -180,17 +180,29 @@
     try {
       const data = await (await fetch("/library/choose-folder", { method: "POST" })).json();
       if (data.path) {
-        const box = document.getElementById(btn.dataset.chooseFolder);
+        const box = document.getElementById(btn.dataset.chooseFolder), chosen = box.closest("[data-chosen]");
         const lines = box.matches("textarea") ? box.value.split("\n").map((x) => x.trim()).filter(Boolean) : [];
         if (!lines.includes(data.path)) box.value = [...lines, data.path].join("\n");
         box.dispatchEvent(new Event("input", { bubbles: true }));
         box.dispatchEvent(new Event("change", { bubbles: true }));
+        if (chosen) {  // a folder that can't be typed: show it, with the button that reads it
+          chosen.hidden = false;
+          chosen.querySelector(".path-text").textContent = data.path;
+          chosen.querySelector(".primary").focus();
+        }
       } else if (data.error) say(data.error, true);
       else say("No folder chosen.", false);
     } catch (_) {
       say("The folder chooser didn't answer. Type the folder's path instead.", true);
     }
     choosing = false;
+  }
+
+  function choosers() {
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-choose-folder]");
+      if (btn) chooseFolder(btn);
+    });
   }
 
   // Forms of the library: add and remove rows, show other fields after a choice, and ask before typed text is lost.
@@ -200,7 +212,11 @@
     if (!form) return;
     let unsaved = form.hasAttribute("data-unsaved");
     form.addEventListener("input", () => { unsaved = true; });
-    document.addEventListener("submit", () => { unsaved = false; });
+    document.addEventListener("submit", (ev) => {  // another form of the page would lose it, and Remove has asked already
+      const loses = unsaved && ev.target !== form && !ev.submitter?.dataset.confirm;
+      if (loses && !confirm("Leave without saving what you typed?")) ev.preventDefault();
+      else unsaved = false;
+    });
     window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
 
     const typedIn = (row) => [...row.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox])")]
@@ -252,8 +268,6 @@
     });
 
     form.addEventListener("click", (ev) => {
-      const choose = ev.target.closest("[data-choose-folder]");
-      if (choose) { chooseFolder(choose); return; }
       const add = ev.target.closest("[data-add]");
       if (add) {
         const template = document.getElementById(add.dataset.add);
@@ -350,6 +364,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     rows();
     confirms();
+    choosers();
     copying();
     expanders();
     guide();

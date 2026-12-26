@@ -1,22 +1,61 @@
 {% extends "base.html" %}
-{% from "macros.html" import skill_url %}
+{% from "macros.html" import attrs, note, required, field, skill_url %}
 {% block title %}Skills{% endblock %}
+{% block main_class %}in-place{% endblock %}
+{% macro count(s) %}{{ s.entries|length }} {{ 'entry' if s.entries|length == 1 else 'entries' }}{% endmacro %}
+{% macro links(s) %}{% for e in s.entries %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endmacro %}
 {% block content %}
 <div class="crumbs"><span><a href="/library">Library</a> › Skills</span></div>
 <div class="page-head">
   <h1>Skills</h1>
-  <div class="actions"><a class="btn primary" href="/library/skills/add">＋ Add a skill</a></div>
+  {% if not add %}<div class="actions"><a class="btn{{ ' primary' if not edit }}" href="/library/skills?add=1"{{ ' autofocus' if at == '+' }}>＋ Add a skill</a></div>{% endif %}
 </div>
-<p class="muted">Every skill from your confirmed entries, in one list. Click a skill to rename or remove it.</p>
+<p class="muted">Every skill from your confirmed entries, in one list.</p>
+
+{% if add and choices %}
+<form class="card" method="post" action="/library/skills" novalidate {{ 'data-unsaved' if errors }}>
+  <h2>Add a skill</h2>
+  <div class="form-grid">
+    {{ field(errors, 'name', 'Skill', typed, must=True, autofocus=True) }}
+    {% set help = 'The skill is saved in that entry.' %}
+    <div class="field"><label><span>Which entry shows it?{{ required() }}</span>
+      <select name="entry"{{ attrs(errors, 'entry', help) }}><option value="">Choose one</option>
+        {% for e in choices %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == entry }}>{{ e.title }}{{ ' · ' ~ e.organization if e.organization }}</option>{% endfor %}</select></label>{{ note(errors, 'entry', help) }}</div>
+  </div>
+  <p>No entry shows it yet? <a href="/library/entries/new">Create the entry first</a>.</p>
+  <div class="actions form-end"><button class="btn primary">Add skill</button><a class="btn" href="/library/skills?at=%2B">Cancel</a></div>
+</form>
+{% elif add %}<p class="muted">A skill is saved in the entry that shows it, and there is no such entry yet. <a href="/library/entries/new">Create an entry first</a>.</p>{% endif %}
+
 {% if skills %}
 <div class="list-scroll">
 <table class="card list">
-  <tr><th>Skill</th><th>Entries</th></tr>
+  <tr><th>Skill</th><th>Entries</th><th>Change</th></tr>
   {% for s in skills %}
-    <tr data-href="{{ skill_url(s.name) }}">
-      <td><a href="{{ skill_url(s.name) }}"><strong>{{ s.name }}</strong></a></td>
-      <td class="small">{% for e in s.entries %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
+  {% if s.name == edit %}
+    <tr><td colspan="3">
+      <form method="post" action="/library/skills/rename?name={{ s.name|urlencode }}" novalidate {{ 'data-unsaved' if errors }}>
+        {% if join %}
+        <input type="hidden" name="to" value="{{ join }}"><input type="hidden" name="join" value="{{ join }}">
+        <div class="callout warn" id="join"><strong>Join {{ s.name }} with {{ join }} in {{ count(s) }}?</strong> {{ join }} is already in your list, so the two become one skill. You can’t undo this.</div>
+        <div class="actions"><button class="btn small primary">Join with {{ join }}</button><a class="btn small" href="/library/skills?at={{ s.name|urlencode }}" aria-describedby="join" autofocus>Cancel</a></div>
+        {% else %}
+        {{ field(errors, 'to', 'Skill', to, must=True, css='narrow', autofocus=True, help='Matches and resumes that used the old name will say “may be out of date”.') }}
+        <p class="small">Changes it in {{ count(s) }}: {{ links(s) }}</p>
+        <div class="actions"><button class="btn small primary">Save skill</button><a class="btn small" href="/library/skills?at={{ s.name|urlencode }}">Cancel</a></div>
+        {% endif %}
+      </form>
+    </td></tr>
+  {% else %}
+    <tr>
+      <td><strong>{{ s.name }}</strong></td>
+      <td class="small">{{ links(s) }}</td>
+      <td><div class="actions">
+        <a class="btn small" href="{{ skill_url(s.name) }}" aria-label="Edit {{ s.name }}"{{ ' autofocus' if s.name == at }}>Edit</a>
+        <form method="post" action="/library/skills/remove?name={{ s.name|urlencode }}"><button class="btn small danger" aria-label="Remove {{ s.name }}" data-confirm="Remove {{ s.name }} from {{ count(s) }}? The entries stay. You can’t undo this.">Remove…</button></form>
+      </div></td>
     </tr>
+  {% endif %}
   {% endfor %}
 </table>
 </div>

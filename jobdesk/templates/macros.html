@@ -70,7 +70,8 @@
 
 {% macro entry_status(e) %}{% if e.confirmed %}<span class="status lib-ok">Confirmed</span>{% else %}<span class="status lib-draft">Not confirmed</span>{% endif %}{% endmacro %}
 
-{% macro skill_url(name) %}/library/skill?name={{ name|urlencode }}{% endmacro %}
+{# The Skills page with this skill open for editing. #}
+{% macro skill_url(name) %}/library/skills?edit={{ name|urlencode }}{% endmacro %}
 
 {# The parts of a form field. key is the name of its error; errors holds what is wrong, by key. #}
 {% macro attrs(errors, key, help='') %}{% if errors.get(key) %} aria-invalid="true" aria-describedby="note-{{ key }}"{% elif help %} aria-describedby="note-{{ key }}"{% endif %}{% endmacro %}
@@ -78,12 +79,12 @@
 {% macro required() %} <span class="req-mark">required</span>{% endmacro %}
 
 {# rows > 0 makes a text box. #}
-{% macro field(errors, name, label, value='', key='', rows=0, hint='', help='', must=False, placeholder='', id='', css='') %}
+{% macro field(errors, name, label, value='', key='', rows=0, hint='', help='', must=False, placeholder='', id='', css='', autofocus=False) %}
 {% set key = key or name %}
 <div class="field{{ ' wide' if rows }}{{ ' ' ~ css if css }}">
   <label><span>{{ label }}{{ ' ' ~ hint if hint }}{{ required() if must }}</span>
     {% if rows %}<textarea name="{{ name }}" rows="{{ rows }}"{% if id %} id="{{ id }}"{% endif %}{{ attrs(errors, key, help) }}>{{ value }}</textarea>
-    {% else %}<input name="{{ name }}" value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ attrs(errors, key, help) }}>{% endif %}</label>
+    {% else %}<input name="{{ name }}" value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{{ ' autofocus' if autofocus }}{{ attrs(errors, key, help) }}>{% endif %}</label>
   {{ note(errors, key, help) }}
 </div>
 {% endmacro %}

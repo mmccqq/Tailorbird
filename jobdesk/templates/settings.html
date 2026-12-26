@@ -3,6 +3,12 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
+<section class="card" id="types">
+  <h2>Entry types</h2>
+  <p>The kinds of entries you can create, and the fields each one asks for.</p>
+  <div class="actions"><a class="btn" href="/settings/types">Open entry types</a></div>
+</section>
+
 <form method="post" class="stack">
   <section class="card form-grid" id="resume">
     <h2 class="wide">Resume and files</h2>
@@ -45,12 +51,6 @@
 </form>
 
 <form id="ai-test-form" method="post" action="/settings/ai-test"></form>
-
-<section class="card" id="types">
-  <h2>Entry types</h2>
-  <p>The kinds of entries you can create, and the fields each one asks for.</p>
-  <div class="actions"><a class="btn" href="/settings/types">Open entry types</a></div>
-</section>
 
 <section class="card" id="extension">
   <h2>Chrome extension</h2>

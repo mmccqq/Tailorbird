@@ -338,40 +338,55 @@ def test_rename_join_and_remove_a_skill(client):
     add_entry("work", "Engineer", skills="Java, JS, C/C++ #1")
     add_entry("project", "Clock", skills="JavaScript, JS")
     add_entry("project", "Draft", skills="JS", confirmed=False)
-    page = client.get("/library/skill?name=JS").text
-    assert "Rename in 2 entries" in page and "Remove from 2 entries…" in page and "Engineer" in page and "Draft" not in page
-    assert "Type a new name first." in client.post("/library/skill?name=JS", data={"to": " JS "}).text
-    assert "Leave out the comma" in client.post("/library/skill?name=JS", data={"to": "JS, TS"}).text
-    assert "Write the skill." in client.post("/library/skill?name=JS", data={"to": ""}).text
-    r = client.post("/library/skill?name=JS", data={"to": "javascript"})
+    page = client.get("/library/skills").text
+    assert "Remove JS from 2 entries? The entries stay." in page and "Save skill" not in page
+    # Everything happens on the Skills page: the row of one skill becomes a form, and the others stay.
+    page = client.get("/library/skills?edit=JS").text
+    assert "Changes it in 2 entries" in page and page.count("Save skill") == 1 and "Edit JavaScript" in page and "Draft" not in page
+    rename = "/library/skills/rename?name=JS"
+    assert "Leave out the comma" in client.post(rename, data={"to": "JS, TS"}).text
+    r = client.post(rename, data={"to": ""})
+    assert "Write the skill." in r.text and "Edit JavaScript" in r.text
+    assert 'class="flash' not in client.post(rename, data={"to": " JS "}).text  # the same name: nothing to save
+    r = client.post(rename, data={"to": "javascript"})
     assert "Join JS with JavaScript in 2 entries?" in r.text and "You can’t undo this." in r.text and names() == ["C/C++ #1", "Java", "JavaScript", "JS"]
-    r = client.post("/library/skill?name=JS", data={"to": "javascript", "join": "JavaScript"})
-    assert "JS is now JavaScript in 2 entries." in r.text and "/library/skills" in str(r.url)
+    r = client.post(rename, data={"to": "JavaScript", "join": "JavaScript"})
+    assert "JS is now JavaScript in 2 entries." in r.text and "/library/skills?" in str(r.url)
     assert library.get_entry(1)["skills_list"] == ["Java", "JavaScript", "C/C++ #1"] and library.get_entry(2)["skills_list"] == ["JavaScript"]
     # The case of a name, and a name with signs that mean something in a link.
-    client.post("/library/skill?name=Java", data={"to": "JAVA"})
-    link = re.search(r'href="(/library/skill\?name=C[^"]+)"', client.get("/library/skills").text)[1]
-    assert "Rename in 1 entry" in client.get(link).text
+    client.post("/library/skills/rename?name=Java", data={"to": "JAVA"})
+    link = re.search(r'href="(/library/skills\?edit=C[^"]+)"', client.get("/library/skills").text)[1]
+    link = re.search(r'action="(/library/skills/rename\?name=C[^"]+)"', client.get(link).text)[1]
     client.post(link, data={"to": "C++"})
     assert names() == ["C++", "JAVA", "JavaScript"]
-    assert "JavaScript removed from 2 entries." in client.post("/library/skill/remove?name=JavaScript").text
-    assert names() == ["C++", "JAVA"] and library.get_entry(2)["skills_list"] == []
-    assert client.get("/library/skill?name=JavaScript").status_code == 404
+    r = client.post("/library/skills/remove?name=JAVA")
+    assert "JAVA removed from 1 entry." in r.text and re.search(r'aria-label="Edit JavaScript" autofocus', r.text)  # the next one
+    assert "JavaScript removed from 2 entries." in client.post("/library/skills/remove?name=JavaScript").text
+    assert names() == ["C++"] and library.get_entry(2)["skills_list"] == []
+
+
+def test_a_skill_that_is_gone_is_named(client):
+    add_entry("work", "Engineer", skills="Go")
+    for r in (client.get("/library/skills?edit=Rust"), client.post("/library/skills/rename?name=Rust", data={"to": "Go"}),
+              client.post("/library/skills/remove?name=Rust")):
+        assert "Rust isn’t in your list any more." in r.text and "Edit Go" in r.text
+    assert names() == ["Go"]
 
 
 def test_a_skill_is_added_to_an_entry(client):
-    assert "Create an entry first" in client.get("/library/skills/add").text
+    assert "Create an entry first" in client.get("/library/skills?add=1").text
     add_entry("education", "B.S. in Computer Science")
-    assert "Create an entry first" in client.get("/library/skills/add").text  # its type has no Skills field
+    assert "Create an entry first" in client.get("/library/skills?add=1").text  # its type has no Skills field
     add_entry("project", "Clock")
     add_entry("work", "Engineer", skills="Go", confirmed=False)
-    page = client.get("/library/skills/add").text
+    page = client.get("/library/skills?add=1").text
     assert "B.S." not in page and "Clock" in page and "Engineer" in page
-    r = client.post("/library/skills/add", data={"name": "", "entry": ""})
+    assert "Which entry shows it?" not in client.get("/library/skills").text  # the form opens with the button
+    r = client.post("/library/skills", data={"name": "", "entry": ""})
     assert "Write the skill." in r.text and "Choose the entry that shows it." in r.text
-    assert "This entry already has that skill." in client.post("/library/skills/add", data={"name": "GO", "entry": "3"}).text
-    assert "Rust added to Clock." in client.post("/library/skills/add", data={"name": " Rust ", "entry": "2"}).text
-    assert "It shows here when you confirm that entry." in client.post("/library/skills/add", data={"name": "SQL", "entry": "3"}).text
+    assert "This entry already has that skill." in client.post("/library/skills", data={"name": "GO", "entry": "3"}).text
+    assert "Rust added to Clock." in client.post("/library/skills", data={"name": " Rust ", "entry": "2"}).text
+    assert "It shows here when you confirm that entry." in client.post("/library/skills", data={"name": "SQL", "entry": "3"}).text
     assert names() == ["Rust"] and library.get_entry(3)["skills_list"] == ["Go", "SQL"]
     assert "Skills and tools: Rust" in prompts.format_entries(library.confirmed_entries())
 

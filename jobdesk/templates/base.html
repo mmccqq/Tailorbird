@@ -36,8 +36,8 @@
     </div>
   </aside>
   <main class="{% block main_class %}{% endblock %}">
-    {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
-    {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+    {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+    {% if err %}<div class="flash bad" role="status">{{ err }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

@@ -29,7 +29,7 @@
 
 {% call heading('skills', 'Skills', skills|length) %}
   {% if skills %}<a class="btn small" href="/library/skills">See all and manage</a>
-    <a class="btn small" href="/library/skills/add">＋ Add a skill</a>{% endif %}
+    <a class="btn small" href="/library/skills?add=1">＋ Add a skill</a>{% endif %}
 {% endcall %}
 {% if skills %}
 <section class="card"><ul class="chips">

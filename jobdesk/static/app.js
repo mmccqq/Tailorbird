@@ -266,22 +266,48 @@
     if (wrong) wrong.focus();
   }
 
-  // A skill's page: the button says what the new name does. The name of another skill joins the two.
-  function skillName() {
-    const form = document.querySelector("form[data-rename]");
-    if (!form) return;
-    const box = form.elements.to, btn = form.querySelector("[data-rename-button]"), why = form.querySelector("[data-rename-why]");
-    const others = JSON.parse(form.dataset.others);
-    const update = () => {
-      const name = box.value.trim().replace(/\s+/g, " ");
-      const other = others.find((x) => x.toLowerCase() === name.toLowerCase());
-      const asked = form.elements.join && form.elements.join.value === other;
-      btn.textContent = other ? `Join with ${other}${asked ? "" : "…"}` : `Rename in ${form.dataset.count}`;
-      btn.disabled = name === form.dataset.rename;
-      why.hidden = !btn.disabled;
+  // A page that changes in place: its own links and forms load the next version of the page, and only the part next to
+  // the menu is swapped. So a change in a long list doesn't move the page back to the top.
+  function inPlace() {
+    const main = document.querySelector("main.in-place");
+    if (!main) return;
+    let unsaved = null, busy = false;  // the form with typed text; a second click while the app works does nothing
+    const mayLeave = () => !unsaved || confirm("Leave without saving what you typed?");
+    const tableTop = () => main.querySelector("table")?.getBoundingClientRect().top;
+    const load = async (el, url, options) => {
+      if (busy) return;
+      busy = true;
+      let fresh;
+      try {
+        const res = await fetch(url, options);
+        fresh = res.ok && new DOMParser().parseFromString(await res.text(), "text/html").querySelector("main.in-place");
+      } catch (_) { /* told below */ }
+      busy = false;
+      if (!fresh) {
+        alert("Tailorbird didn't answer. Check that it is running, then try again.");
+        return;
+      }
+      const before = scrollY && el.closest("table") ? tableTop() : undefined;
+      main.replaceChildren(...fresh.childNodes);
+      if (before !== undefined && tableTop() !== undefined) scrollBy(0, tableTop() - before);
+      unsaved = main.querySelector("form[data-unsaved]");
+      const next = main.querySelector("[aria-invalid=true]") || main.querySelector("[autofocus]");
+      next?.focus();
+      if (next?.matches("input")) next.select();
+      history.replaceState(null, "", location.pathname);
     };
-    box.addEventListener("input", update);
-    update();
+    main.addEventListener("input", (ev) => { unsaved = ev.target.form; });
+    main.addEventListener("click", (ev) => {
+      const link = ev.target.closest("a");
+      if (!link || link.pathname !== location.pathname || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+      ev.preventDefault();
+      if (mayLeave()) load(link, link.href);
+    });
+    main.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (unsaved === ev.target || mayLeave()) load(ev.target, ev.target.action, { method: "POST", body: new FormData(ev.target) });
+    });
+    window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -292,7 +318,7 @@
     guide();
     openTarget();
     dataForm();
-    skillName();
+    inPlace();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>
       a.addEventListener("click", () => setTimeout(openTarget, 0)));

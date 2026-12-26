@@ -327,22 +327,31 @@ def _count(entries: list[Any] | int) -> str:
     return f"{n} entr{'y' if n == 1 else 'ies'}"
 
 
+def _skills_page(request: Request, errors: dict[str, str] | None = None, **ctx: Any) -> Any:
+    """The skills, with at most one form open: add, or the row of the skill in edit."""
+    if ctx.get("add"):
+        ctx["choices"] = skills.choices()
+    return page(request, "skills.html", nav="library", skills=skills.all_skills(), errors=errors or {}, **ctx)
+
+
+def _skills_list(at: str, msg: str = "", err: str = "") -> Any:
+    """Back to the list. at: the skill whose Edit button gets the keyboard focus, or + for the Add button."""
+    return go(f"/library/skills?at={quote(at, safe='')}", msg=msg, err=err)
+
+
+def _skill_gone(name: str) -> Any:
+    return _skills_list("+", err=f"{name} isn’t in your list any more.")
+
+
 @app.get("/library/skills")
-def skills_page(request: Request) -> Any:
-    return page(request, "skills.html", nav="library", skills=skills.all_skills())
+def skills_page(request: Request, add: bool = False, edit: str = "", at: str = "") -> Any:
+    if not edit:
+        return _skills_page(request, add=add, at=at)
+    skill = skills.find(edit)
+    return _skills_page(request, edit=skill["name"], to=skill["name"]) if skill else _skill_gone(edit)
 
 
-def _add_skill_form(request: Request, name: str = "", entry: str = "", errors: dict[str, str] | None = None) -> Any:
-    return page(request, "skill_add.html", nav="library", typed=name, entry=entry, choices=skills.choices(),
-                errors=errors or {}, err=NOT_SAVED if errors else "")
-
-
-@app.get("/library/skills/add")
-def add_skill_page(request: Request) -> Any:
-    return _add_skill_form(request)
-
-
-@app.post("/library/skills/add")
+@app.post("/library/skills")
 async def add_skill(request: Request) -> Any:
     data = await form(request)
     name, chosen = " ".join(data.get("name", "").split()), data.get("entry", "")
@@ -355,55 +364,43 @@ async def add_skill(request: Request) -> Any:
     elif name.casefold() in {s.casefold() for s in entry["skills_list"]}:
         errors["name"] = "This entry already has that skill."
     if errors:
-        return _add_skill_form(request, name, chosen, errors)
+        return _skills_page(request, errors, add=True, typed=name, entry=chosen)
     skills.add(name, entry)
-    return go("/library/skills", msg=f"{name} added to {entry['title']}."
-              + ("" if entry["confirmed"] else " It shows here when you confirm that entry."))
+    return _skills_list("+", f"{name} added to {entry['title']}."
+                        + ("" if entry["confirmed"] else " It shows here when you confirm that entry."))
 
 
 # A skill's name can hold any sign, such as / or #, so it is a parameter and not part of the path.
 
 
-def _skill(name: str) -> dict[str, Any]:
-    skill = skills.find(name)
-    if skill is None:
-        raise HTTPException(404)
-    return skill
-
-
-def _skill_form(request: Request, skill: dict[str, Any], to: str, error: str = "", join: str = "") -> Any:
-    return page(request, "skill.html", nav="library", skill=skill, to=to, errors={"to": error} if error else {}, join=join,
-                others=[s["name"] for s in skills.all_skills() if s["name"] != skill["name"]],
-                err=NOT_SAVED if error else "")
-
-
-@app.get("/library/skill")
-def skill_page(request: Request, name: str = "") -> Any:
-    skill = _skill(name)
-    return _skill_form(request, skill, skill["name"])
-
-
-@app.post("/library/skill")
+@app.post("/library/skills/rename")
 async def rename_skill(request: Request, name: str = "") -> Any:
-    skill, data = _skill(name), await form(request)
+    skill, data = skills.find(name), await form(request)
+    if skill is None:
+        return _skill_gone(name)
     to = " ".join(data.get("to", "").split())
-    problem = skills.check_name(to) or ("Type a new name first." if to == skill["name"] else "")
-    if problem:
-        return _skill_form(request, skill, to, problem)
+    if problem := skills.check_name(to):
+        return _skills_page(request, {"to": problem}, edit=skill["name"], to=to)
+    if to == skill["name"]:
+        return _skills_list(to)
     other = skills.find(to)
     if other and other["name"] != skill["name"]:
         if data.get("join") != other["name"]:  # it can't be undone, so ask first
-            return _skill_form(request, skill, to, join=other["name"])
+            return _skills_page(request, edit=skill["name"], join=other["name"])
         to = other["name"]
     skills.rename(skill, to)
-    return go("/library/skills", msg=f"{skill['name']} is now {to} in {_count(skill['entries'])}.")
+    return _skills_list(to, f"{skill['name']} is now {to} in {_count(skill['entries'])}.")
 
 
-@app.post("/library/skill/remove")
+@app.post("/library/skills/remove")
 def remove_skill(name: str = "") -> Any:
-    skill = _skill(name)
+    skill = skills.find(name)
+    if skill is None:
+        return _skill_gone(name)
+    names = [s["name"] for s in skills.all_skills()]
+    i = names.index(skill["name"])
     skills.remove(skill)
-    return go("/library/skills", msg=f"{skill['name']} removed from {_count(skill['entries'])}.")
+    return _skills_list((names[i + 1:] + names[:i][-1:] + ["+"])[0], f"{skill['name']} removed from {_count(skill['entries'])}.")
 
 
 def _story_form(request: Request, values: dict[str, str], story: dict[str, Any] | None = None,

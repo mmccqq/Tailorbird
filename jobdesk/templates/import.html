@@ -20,6 +20,12 @@
   </section>
 </form>
 
+<section class="card">
+  <h2>A course folder</h2>
+  <p>A course has projects in its subfolders. You choose which subfolders are projects, and each one gets its own entry.</p>
+  <div class="actions"><a class="btn" href="/library/import/course">Set up a course folder</a></div>
+</section>
+
 <form method="post" action="/library/import" novalidate data-form {{ 'data-unsaved' if lines or text }}>
   <section class="card">
     <h2>Links, files or text</h2>
@@ -32,10 +38,4 @@
     <div class="actions form-end"><button class="btn primary">Read and create entries</button><a class="btn" href="/library">Cancel</a></div>
   </section>
 </form>
-
-<section class="card">
-  <h2>A course folder</h2>
-  <p>A course has projects in its subfolders. You choose which subfolders are projects, and each one gets its own entry.</p>
-  <div class="actions"><a class="btn" href="/library/import/course">Set up a course folder</a></div>
-</section>
 {% endblock %}

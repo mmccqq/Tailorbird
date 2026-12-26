@@ -12,7 +12,7 @@
     <h2>What to read</h2>
     <div class="stack">
       {{ field(errors, 'lines', 'Folders, links or files', lines, rows=4, hint='(one per line)', id='lines', placeholder='/Users/you/projects/recipe-finder',
-               help='A project folder gives one entry. A file (.docx, .pdf, .md, .txt) or a Lark page can give several. The app only reads: it never changes your files.') }}
+               help='A folder becomes one project. A file (.docx, .pdf, .md, .txt), a Lark page or pasted text can give several entries: work, projects, courses, education and more. The app only reads: it never changes your files.') }}
       <div class="actions"><button class="btn small" type="button" data-choose-folder="lines">Choose folder…</button><span class="small" role="status"></span></div>
       <details {{ 'open' if text }}><summary class="small">Or paste text</summary>
         {{ field(errors, 'text', 'Text', text, rows=8, help='For a page the app can’t open. The new entries get no Source.') }}</details>

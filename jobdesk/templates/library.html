@@ -47,9 +47,10 @@
 {% if entries %}
 <div class="list-scroll">
 <table class="card list">
-  <tr><th>Entry</th><th>Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
+  <tr><th>ID</th><th>Entry</th><th>Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
   {% for e in entries %}
     <tr data-href="/library/entries/{{ e.id }}">
+      <td class="small muted id">#{{ e.id }}</td>
       <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}</td>
       <td><span class="tag">{{ e.type_name }}</span></td>
       <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
@@ -71,7 +72,7 @@
   {% for s in stories %}
     <tr data-href="/library/stories/{{ s.id }}">
       <td><a href="/library/stories/{{ s.id }}"><strong>{{ s.title }}</strong></a>{% if s.draft %} <span class="status lib-draft">Draft</span>{% endif %}{% if s.text %}<div class="muted small clamp">{{ s.text }}</div>{% endif %}</td>
-      <td class="small wide-only">{% if s.entry_id %}<a href="/library/entries/{{ s.entry_id }}">{{ by_id[s.entry_id].title }}</a>{% else %}<span class="muted">No entry</span>{% endif %}</td>
+      <td class="small wide-only">{% if s.entry_id %}<span class="muted">#{{ s.entry_id }}</span> <a href="/library/entries/{{ s.entry_id }}">{{ by_id[s.entry_id].title }}</a>{% else %}<span class="muted">No entry</span>{% endif %}</td>
     </tr>
   {% endfor %}
 </table>

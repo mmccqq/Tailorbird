@@ -13,6 +13,7 @@ from . import entry_types, jobs, library
 MAX_OWN = 20
 MAX_NAME = 60
 MAX_VALUE = 2000
+STORY_TITLE = "Write a title, so you can find this story."
 FACTS = ("organization", "location", "dates", "gpa")  # shown under the title, and edited together with it
 
 # How the known fields look in the form: rows (0 is one line), a hint next to the name, and a help line.
@@ -73,10 +74,13 @@ def from_form(data: FormData, entry: dict[str, Any] | None = None) -> dict[str, 
     own = [{"id": ident, "field_type": "text", "name": " ".join(name.split()), "value": clean(value), "seen_by": seen}
            for ident, name, value, seen in zip(*(data.getlist(f"own_{key}") for key in ("id", "name", "value", "seen_by")),
                                                strict=True)]
+    stories = [{"id": ident, "title": " ".join(title.split()), "text": clean(text)}
+               for ident, title, text in zip(*(data.getlist(f"story_{key}") for key in ("id", "title", "text")), strict=True)]
     values = {
         **{key: clean(data.get(key)) for key in ("type", "title", "sources", "gaps") if key in data or not entry},
         "texts": {key.removeprefix("field-"): clean(value) for key, value in data.items() if key.startswith("field-")},
-        "public": data.get("public") == "on", "achievements": achievements, "own": own, "removed": data.getlist("removed"),
+        "public": data.get("public") == "on", "achievements": achievements, "own": own, "stories": stories,
+        "removed": data.getlist("removed"),
     }
     if not entry:
         values |= {"confirmed": data.get("confirmed") == "on", "achievements": achievements or [{"id": "", "text": ""}]}
@@ -115,13 +119,15 @@ def for_page(entry: dict[str, Any], sent: dict[str, Any] | None = None) -> dict[
 
     head: the title and the facts under it. body: the other fields that the type asks for or that have text.
     """
-    values, sent = from_entry(entry), sent or {"texts": {}, "achievements": [], "own": []}
+    values, sent = from_entry(entry), sent or {"texts": {}, "achievements": [], "own": [], "stories": []}
     values |= {key: sent[key] for key in ("type", "title", "sources", "gaps") if key in sent}
     values["texts"] = {**values["texts"], **sent["texts"]}
     if "link" in sent["texts"]:
         values["public"] = sent["public"]
     values["achievements"] = [a for a in values["achievements"] if a["id"]]
-    empty = {"achievements": {"id": "", "text": ""}, "own": {"id": "", "name": "", "value": "", "seen_by": "all"}}
+    values["stories"] = [{**s, "id": str(s["id"])} for s in entry["stories_list"]]
+    empty = {"achievements": {"id": "", "text": ""}, "own": {"id": "", "name": "", "value": "", "seen_by": "all"},
+             "stories": {"id": "", "title": "", "text": ""}}
     for key, blank_row in empty.items():
         typed = {row["id"]: row for row in sent[key]}
         values[key] = [typed.get(row["id"], row) for row in values[key]]
@@ -165,6 +171,9 @@ def problems(values: dict[str, Any], entry: dict[str, Any] | None = None) -> dic
             found[f"own-{i}-value"] = f"Use at most {MAX_VALUE:,} characters. This has {len(p['value']):,}."
         if p["seen_by"] not in entry_types.SEEN_BY:
             found[f"own-{i}-seen_by"] = "Choose who may see it."
+    for i, s in enumerate(values["stories"]):
+        if not s["title"]:
+            found[f"story-{i}-title"] = STORY_TITLE
     others = {p["id"] for p in entry["own_list"]} - {p["id"] for p in values["own"]} if entry else set()
     if len([p for p in values["own"] if p["name"]]) + len(others) > MAX_OWN:
         found["own"] = f"An entry can have at most {MAX_OWN} fields of your own. Remove one first."

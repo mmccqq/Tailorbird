@@ -144,7 +144,7 @@ def test_each_part_shows_what_is_saved_and_changes_only_that_part(client):
     a, p = before["achievements_list"][0]["id"], before["own_list"][0]["id"]
     assert [part.replace("%3A", ":") for part in parts] == [
         "head", "summary", "results", f"achievement:{a}", f"achievement:{before['achievements_list'][1]['id']}", "achievement:new",
-        "lessons", "link", "background", "skills", f"own:{p}", "own:new", "gaps", "source"]
+        "lessons", "link", "background", "skills", f"own:{p}", "own:new", "story:new", "gaps", "source"]
     for part in parts:
         if "new" in part:
             continue
@@ -243,6 +243,30 @@ def test_a_field_without_text_is_a_button_until_it_has_some(client):
     assert "<h3>Lessons learned</h3>" in page and "Order early" in page and "＋ Lessons learned</a>" not in page
     page = save_part(client, 1, "summary", field__summary="").text  # and back again, with the focus on its button
     assert "<h3>Summary</h3>" not in page and 'edit=summary" autofocus>＋ Summary</a>' in page and value(1, "summary") is None
+
+
+def test_stories_on_the_entry_page(client):
+    add_entry()
+    add_entry("project", "Clock")
+    before = library.get_entry(1)
+    page = client.get("/library/entries/1").text
+    assert "Tell me about a conflict" in page and "＋ Add a story</a>" in page
+    page = save_part(client, 1, "story:new", story_title="", story_text="Typed text").text
+    assert "Write a title, so you can find this story." in page and "Typed text" in page and library.list_stories() == []
+    page = save_part(client, 1, "story:new", story_title=" The  outage", story_text="It broke.\r\nI fixed it.").text
+    assert library.list_stories() == [{"id": 1, "title": "The outage", "text": "It broke.\nI fixed it.", "draft": 0, "entry_id": 1}]
+    assert 'data-part="story:1"' in page and 'aria-label="Edit The outage" autofocus' in page and "The outage" in client.get("/library").text
+    db.execute("UPDATE stories SET draft = 1")
+    assert ">Draft</span>" in client.get("/library/entries/1").text
+    save_part(client, 1, "story:1", story_text="Short.")
+    assert library.get_story(1) == {"id": 1, "title": "The outage", "text": "Short.", "draft": 0, "entry_id": 1}
+    # Another entry's page can't change or remove it, for example when it moved there in the meantime.
+    for sent in ({"story_id": "1", "story_title": "x", "story_text": "x"}, {"removed": "1"}):
+        assert client.post("/library/entries/2", params={"part": "story:1"}, data=sent).status_code == 404
+    assert library.get_story(1)["text"] == "Short."
+    page = client.post("/library/entries/1", params={"part": "story:1"}, data={"removed": "1"}).text
+    assert "Story removed." in page and 'edit=story%3Anew" autofocus' in page and library.list_stories() == []
+    assert library.get_entry(1) == before  # the entry itself didn't change
 
 
 def test_confirm_and_remove(client):

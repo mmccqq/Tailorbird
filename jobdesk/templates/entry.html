@@ -65,6 +65,23 @@
 {% if SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
 {% endmacro %}
 
+{% macro story(s) %}
+{% set part = 'story:' ~ (s.id or 'new') %}
+<div class="ach" data-part="{{ part }}">
+  {% if edit == part %}{% call editor(part) %}
+    <input type="hidden" name="story_id" value="{{ s.id }}">
+    <div class="form-grid">
+      {{ field(errors, 'story_title', 'Title', s.title, key='story-0-title', must=True, autofocus=True) }}
+      {{ field(errors, 'story_text', 'Story', s.text, rows=4, help='What happened, what you did, and how it ended.') }}
+    </div>
+  {% endcall %}
+  {% else %}
+  <div class="sec"><h3>{{ s.title }}</h3>{% if s.draft %}<span class="status lib-draft">Draft</span>{% endif %}{{ edit_link(part, s.title) }}
+    <form method="post" action="{{ here }}?part={{ part|urlencode }}"><input type="hidden" name="removed" value="{{ s.id }}"><button class="link edit remove" aria-label="Remove {{ s.title }}" data-confirm="Remove this story? It also goes from Behavioral stories in your library. You can’t undo this.">Remove…</button></form></div>
+  <p class="pre">{{ s.text }}</p>{% endif %}
+</div>
+{% endmacro %}
+
 {% macro own_field(p) %}
 {% set part = 'own:' ~ (p.id or 'new') %}
 <div class="own" data-part="{{ part }}">
@@ -153,11 +170,13 @@
   {% else %}<div class="compact"><a class="btn small" href="{{ here }}?edit=own%3Anew"{{ ' autofocus' if at == 'own:new' }}>＋ Add a field</a></div>{% endif %}
 </section>
 
-{% if entry.stories_list %}
-<section class="card detail"><h2>Behavioral stories</h2>
-  <ul>{% for s in entry.stories_list %}<li><a href="/library/stories/{{ s.id }}">{{ s.title }}</a>{% if s.draft %} <span class="status lib-draft">Draft</span><br><span class="pre">{{ s.text }}</span>{% endif %}</li>{% endfor %}</ul>
+<section class="card">
+  <h2>Behavioral stories</h2>
+  <p class="help">{% if v.stories %}They are also in your library, under <a href="/library#stories">Behavioral stories</a>.{% else %}For interview questions such as “Tell me about a conflict”.{% endif %} Every AI step reads a story together with its entry.</p>
+  {% for s in v.stories %}{{ story(s) }}{% endfor %}
+  {% if edit == 'story:new' %}{{ story(v.new_stories) }}
+  {% else %}<div class="compact"><a class="btn small" href="{{ here }}?edit=story%3Anew"{{ ' autofocus' if at == 'story:new' }}>＋ Add a story</a></div>{% endif %}
 </section>
-{% endif %}
 
 {% if entry.gaps_list %}
 <section class="card detail" data-part="gaps">

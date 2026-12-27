@@ -326,7 +326,7 @@ def entry_page(request: Request, entry_id: int, read: bool = False, edit: str = 
 
 @app.post("/library/entries/{entry_id}")
 async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
-    """Save one part of an entry, or remove one of its achievements or own fields."""
+    """Save one part of an entry, or remove one of its achievements, own fields or stories."""
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
@@ -337,14 +337,22 @@ async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
     errors = entry_form.problems(values, entry)
     if errors:
         return _entry_page(request, entry, part, values, errors)
-    if entry_form.save(values, entry_id) is None:
-        raise HTTPException(404)
     kind, _, ident = part.partition(":")
+    name, rows = {"achievement": ("Achievement", "achievements_list"), "story": ("Story", "stories_list")}.get(kind, ("Field", "own_list"))
+    if kind == "story":  # it has its own table, and can also be changed on its own page
+        if ident != "new" and ident not in {str(s["id"]) for s in entry["stories_list"]}:
+            raise HTTPException(404)
+        for s in values["stories"]:
+            library.save_story(s["title"], s["text"], entry_id, None if ident == "new" else int(ident))
+        if values["removed"]:
+            library.delete_story(int(ident))
+    elif entry_form.save(values, entry_id) is None:
+        raise HTTPException(404)
     url = f"/library/entries/{entry_id}?at="
     if values["removed"]:
-        return go(url + quote(f"{kind}:new"), msg=f"{'Achievement' if kind == 'achievement' else 'Field'} removed.")
+        return go(url + quote(f"{kind}:new"), msg=f"{name} removed.")
     if ident == "new":  # the last one in the list now
-        part = f"{kind}:{library.get_entry(entry_id)['achievements_list' if kind == 'achievement' else 'own_list'][-1]['id']}"
+        part = f"{kind}:{library.get_entry(entry_id)[rows][-1]['id']}"
     return go(f"{url}{quote(part)}&saved=1")
 
 
@@ -601,7 +609,7 @@ async def _save_story(request: Request, story: dict[str, Any] | None = None) -> 
               "entry": data.get("entry", "")}
     errors = {}
     if not values["title"]:
-        errors["title"] = "Write a title, so you can find this story."
+        errors["title"] = entry_form.STORY_TITLE
     if values["entry"] and values["entry"] not in {str(e["id"]) for e in library.list_entries()}:
         errors["entry"] = "This entry is gone. Choose another one, or No entry."
     if errors:

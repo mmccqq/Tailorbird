@@ -503,6 +503,17 @@ def test_basic_information_without_a_resume(env, client):
     assert "Nothing was found at the top of your resume." in client.get("/library/basics").text
 
 
+def test_each_entry_shows_its_id(client):
+    add_entry()
+    add_entry("project", "Clock")
+    library.save_story("The outage", "I fixed it.", 2)
+    page = client.get("/library").text
+    assert '#2</span> <a href="/library/entries/2">Clock</a>' in page.split("The outage")[1]
+    for ident in (1, 2):
+        row = page.split(f'data-href="/library/entries/{ident}"')[1].split("</tr>")[0]
+        assert f">#{ident}</td>" in row and f"Entry #{ident}<" in client.get(f"/library/entries/{ident}").text
+
+
 def test_an_empty_library_says_what_to_do(client):
     page = client.get("/library").text
     for text in ("No skills yet.", "No entries yet.", "No stories yet.", "Profile summary", "Personal notes"):

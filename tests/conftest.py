@@ -111,6 +111,15 @@ def entry_form_data(page: str, form: str = "data-form") -> dict[str, list[str]]:
     return data
 
 
+def save_part(client: Any, entry_id: int, part: str, **changes: Any) -> Any:
+    """Click Edit at one part of an entry, change some of what it shows, and save, as a browser would. part: such as
+    "head", "summary" or "achievement:<id>". A field such as field-skills is written field__skills here."""
+    page = client.get(f"/library/entries/{entry_id}", params={"edit": part}).text
+    data = entry_form_data(page, 'class="editor')
+    return client.post(f"/library/entries/{entry_id}", params={"part": part},
+                       data={**data, **{key.replace("__", "-"): value for key, value in changes.items()}})
+
+
 class FakeEngine:
     """Returns canned structured results per task kind and records prompts."""
 

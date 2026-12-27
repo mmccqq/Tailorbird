@@ -29,7 +29,7 @@
       {% elif t.status in ('error', 'waiting') %}{{ t.error }}
         <form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button class="btn small">Try again</button></form>
       {% else %}{{ n or 'No' }} new {{ 'entry' if n == 1 else 'entries' }}{% if r.already_list %} · already in your library: {% for e in r.already_list %}<a href="/library/entries/{{ e.id }}">{{ e.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% elif not n %}. The AI found nothing about your experience there.{% endif %}
-        {% for e in r.already_list if e.left_out %}<div>New skills left out: <strong>{{ e.left_out|join(', ') }}</strong>. To add them, <a href="/library/entries/{{ e.id }}/edit">edit {{ e.title }}</a>.</div>{% endfor %}{% endif %}</td>
+        {% for e in r.already_list if e.left_out %}<div>New skills left out: <strong>{{ e.left_out|join(', ') }}</strong>. To add them, <a href="/library/entries/{{ e.id }}?edit=skills">edit {{ e.title }}</a>.</div>{% endfor %}{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

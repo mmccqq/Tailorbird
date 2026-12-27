@@ -1,4 +1,4 @@
-"""The form for one library entry, used by New entry and Edit: what it shows, what it checks and what it saves."""
+"""The form for a new library entry, and the parts of a saved one: what they show, what is checked and what is saved."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from . import entry_types, jobs, library
 MAX_OWN = 20
 MAX_NAME = 60
 MAX_VALUE = 2000
+FACTS = ("organization", "location", "dates", "gpa")  # shown under the title, and edited together with it
 
 # How the known fields look in the form: rows (0 is one line), a hint next to the name, and a help line.
 LOOK = {
@@ -62,7 +63,8 @@ def from_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def from_form(data: FormData, entry: dict[str, Any] | None = None) -> dict[str, Any]:
-    """What was typed. Rows the user removed are named in "removed": a row that is only absent is never deleted.
+    """What was typed. The entry page sends one part of a saved entry, and only that part is in the result. What the user
+    removed is named in "removed": a row that is only absent is never deleted.
     An incomplete row stops the save (strict), so typed text is never dropped without a word."""
     drafts = {a["id"] for a in entry["achievements_list"] if not a["confirmed"]} if entry else set()
     ticked = set(data.getlist("achievement_ok"))
@@ -71,12 +73,14 @@ def from_form(data: FormData, entry: dict[str, Any] | None = None) -> dict[str, 
     own = [{"id": ident, "field_type": "text", "name": " ".join(name.split()), "value": clean(value), "seen_by": seen}
            for ident, name, value, seen in zip(*(data.getlist(f"own_{key}") for key in ("id", "name", "value", "seen_by")),
                                                strict=True)]
-    return {
-        **{key: clean(data.get(key)) for key in ("type", "title", "sources", "gaps")},
+    values = {
+        **{key: clean(data.get(key)) for key in ("type", "title", "sources", "gaps") if key in data or not entry},
         "texts": {key.removeprefix("field-"): clean(value) for key, value in data.items() if key.startswith("field-")},
-        "public": data.get("public") == "on", "confirmed": data.get("confirmed") == "on",
-        "achievements": achievements or [{"id": "", "text": ""}], "own": own, "removed": data.getlist("removed"),
+        "public": data.get("public") == "on", "achievements": achievements, "own": own, "removed": data.getlist("removed"),
     }
+    if not entry:
+        values |= {"confirmed": data.get("confirmed") == "on", "achievements": achievements or [{"id": "", "text": ""}]}
+    return values
 
 
 def layout(values: dict[str, Any], entry: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
@@ -106,35 +110,63 @@ def layout(values: dict[str, Any], entry: dict[str, Any] | None) -> dict[str, li
     return {"asks": asks, "more": [shown(f) for f in more if f]}
 
 
-def problems(values: dict[str, Any]) -> dict[str, str]:
-    """What to fix before saving, by field name. A new row left empty is not a problem: it is dropped."""
+def for_page(entry: dict[str, Any], sent: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The entry page: what is saved, with what was typed in the open part (sent) in its place.
+
+    head: the title and the facts under it. body: the other fields that the type asks for or that have text.
+    """
+    values, sent = from_entry(entry), sent or {"texts": {}, "achievements": [], "own": []}
+    values |= {key: sent[key] for key in ("type", "title", "sources", "gaps") if key in sent}
+    values["texts"] = {**values["texts"], **sent["texts"]}
+    if "link" in sent["texts"]:
+        values["public"] = sent["public"]
+    values["achievements"] = [a for a in values["achievements"] if a["id"]]
+    empty = {"achievements": {"id": "", "text": ""}, "own": {"id": "", "name": "", "value": "", "seen_by": "all"}}
+    for key, blank_row in empty.items():
+        typed = {row["id"]: row for row in sent[key]}
+        values[key] = [typed.get(row["id"], row) for row in values[key]]
+        values[f"new_{key}"] = typed.get("", blank_row)
+    saved = {f["id"]: f for f in entry["fields_list"]}
+
+    def fields(entry_type: str) -> list[dict[str, Any]]:
+        found = layout({**values, "type": entry_type}, entry)
+        return [*found["asks"], *found["more"]]
+
+    return {**values, "head": [f for f in fields(values["type"]) if f["id"] in ("title", *FACTS)],
+            "body": [{**f, **saved.get(f["id"], {})} for f in fields(entry["type"]) if f["id"] not in ("title", *FACTS)]}
+
+
+def problems(values: dict[str, Any], entry: dict[str, Any] | None = None) -> dict[str, str]:
+    """What to fix before saving, by field name. In the form for a new entry, a row left empty is not a problem: it is
+    dropped."""
     found = {}
-    entry_type = entry_types.get(values["type"])
-    if entry_type is None:
+    entry_type = entry_types.get(values["type"]) if "type" in values else None
+    if "type" in values and entry_type is None:
         found["type"] = "Choose a type."
-    if not values["title"]:
+    if "title" in values and not values["title"]:
         name = entry_type["fields"][0]["name"].lower() if entry_type else "title"
         found["title"] = f"Write the {name}, so you can find this entry in your library."
     url = values["texts"].get("link", "")
     if url and (not url.startswith(("https://", "http://")) or not jobs.clean_url(url)):
         found["field-link"] = "Use the full link, starting with https:// or http://."
     for i, a in enumerate(values["achievements"]):
-        if a["id"] and not a["text"]:
-            found[f"achievement-{i}"] = "Write the text, or remove this achievement."
+        if entry and not a["text"]:
+            found[f"achievement-{i}"] = f"Write the text, or click Cancel{' and remove this achievement' if a['id'] else ''}."
     for i, p in enumerate(values["own"]):
-        if not (p["name"] or p["value"] or p["id"]):
+        if not (p["name"] or p["value"] or entry):
             continue
         if not p["name"]:
             found[f"own-{i}-name"] = "Give this field a name."
         elif len(p["name"]) > MAX_NAME:
             found[f"own-{i}-name"] = f"Use at most {MAX_NAME} characters."
         if not p["value"]:
-            found[f"own-{i}-value"] = "Write the text, or remove this field."
+            found[f"own-{i}-value"] = f"Write the text, or {'click Cancel' if entry and not p['id'] else 'remove this field'}."
         elif len(p["value"]) > MAX_VALUE:
             found[f"own-{i}-value"] = f"Use at most {MAX_VALUE:,} characters. This has {len(p['value']):,}."
         if p["seen_by"] not in entry_types.SEEN_BY:
             found[f"own-{i}-seen_by"] = "Choose who may see it."
-    if len([p for p in values["own"] if p["name"]]) > MAX_OWN:
+    others = {p["id"] for p in entry["own_list"]} - {p["id"] for p in values["own"]} if entry else set()
+    if len([p for p in values["own"] if p["name"]]) + len(others) > MAX_OWN:
         found["own"] = f"An entry can have at most {MAX_OWN} fields of your own. Remove one first."
     return found
 
@@ -178,27 +210,26 @@ def _fields(saved: list[dict[str, Any]], values: dict[str, Any], entry_type: dic
 
 
 def save(values: dict[str, Any], entry_id: int | None = None) -> int | None:
-    """Save checked values as a new entry, or into an existing one. Returns its number (None if it is gone)."""
+    """Save checked values as a new entry, or the part that was sent into a saved one: nothing else in it changes.
+    Returns its number (None if it is gone)."""
     with db.tx() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        saved, read = [], {}
+        old = {"type": "", "fields": "[]", "sources": "[]"}
         if entry_id is not None:
-            old = conn.execute("SELECT fields, sources FROM library_entries WHERE id = ?", (entry_id,)).fetchone()
+            old = conn.execute("SELECT type, fields, sources FROM library_entries WHERE id = ?", (entry_id,)).fetchone()
             if old is None:
                 return None
-            saved = db.loads(old["fields"], [])
+        row = {key: values[key] for key in ("type", "title", "confirmed") if key in values}
+        row["fields"] = db.dumps(_fields(db.loads(old["fields"], []), values, entry_types.get(row.get("type", old["type"]))))
+        if "sources" in values:
             read = {s["ref"]: s for s in db.loads(old["sources"], [])}  # a line that stays keeps when it was read
-        row = {
-            "type": values["type"], "title": values["title"], "confirmed": int(values["confirmed"]),
-            "fields": db.dumps(_fields(saved, values, entry_types.get(values["type"]))),
-            "sources": db.dumps([read.get(ref, {"ref": ref}) for ref in dict.fromkeys(library.lines(values["sources"]))]),
-            "gaps": db.dumps(library.lines(values["gaps"])), "updated_at": db.now(),
-        }
+            row["sources"] = db.dumps([read.get(ref, {"ref": ref}) for ref in dict.fromkeys(library.lines(values["sources"]))])
+        if "gaps" in values:
+            row["gaps"] = db.dumps(library.lines(values["gaps"]))
+        row["updated_at"] = db.now()
         if entry_id is not None:
             conn.execute(f"UPDATE library_entries SET {', '.join(f'{key} = ?' for key in row)} WHERE id = ?",
                          (*row.values(), entry_id))
-            if values["confirmed"]:
-                conn.execute("UPDATE stories SET draft = 0 WHERE entry_id = ?", (entry_id,))
             return entry_id
         row["created_at"] = row["updated_at"]
         return conn.execute(f"INSERT INTO library_entries ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",

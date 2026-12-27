@@ -1,16 +1,15 @@
 {% extends "base.html" %}
-{% from "macros.html" import attrs, note, required, field, stories_after %}
-{% block title %}{{ 'Edit ' ~ entry.title if entry else 'New entry' }}{% endblock %}
+{% from "macros.html" import attrs, note, required, field %}
+{% block title %}New entry{% endblock %}
 
 {% macro achievement(i, a, one) %}
 {% set key = 'achievement-' ~ i %}
-<div class="achievement" data-row="Remove this achievement? Saved resumes that cite it keep their text. It is gone when you save the entry." data-saved="{{ a.id }}">
-  <input type="hidden" name="achievement_id" value="{{ a.id }}">
-  <label><span><span data-number="{{ one }}">{{ one }}</span>{% if a.draft %} <span class="status lib-draft">Draft</span>{% endif %}</span>
+<div class="achievement" data-row="Remove this achievement and its text?">
+  <input type="hidden" name="achievement_id" value="">
+  <label><span><span data-number="{{ one }}">{{ one }}</span></span>
     <span class="help">What challenge or problem you faced, what you did, and what the result was.</span>
     <textarea name="achievement_text" rows="2"{{ attrs(errors, key) }}>{{ a.text }}</textarea></label>
   {{ note(errors, key) }}
-  {% if a.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ a.id }}" {{ 'checked' if a.ok }}> This achievement is true (confirm)</label>{% endif %}
   <button class="btn small danger" type="button" data-remove-row>Remove…</button>
 </div>
 {% endmacro %}
@@ -19,7 +18,7 @@
 {% set one = 'Achievement' if name == 'Achievements' else name %}
 <div class="wide stack">
   {% for a in v.achievements %}{{ achievement(loop.index0, a, one) }}{% endfor %}
-  <template id="new-achievement">{{ achievement('new', {'id': '', 'text': ''}, one) }}</template>
+  <template id="new-achievement">{{ achievement('new', {'text': ''}, one) }}</template>
   <div><button class="btn small" type="button" data-add="new-achievement">＋ Add an achievement</button></div>
 </div>
 {% endmacro %}
@@ -34,8 +33,8 @@
 
 {% macro own_field(i, p) %}
 {% set key = 'own-' ~ i %}
-<div class="prop-row" data-row="Remove “{name}” and its text? It is gone when you save the entry." data-saved="{{ p.id }}">
-  <input type="hidden" name="own_id" value="{{ p.id }}">
+<div class="prop-row" data-row="Remove “{name}” and its text?">
+  <input type="hidden" name="own_id" value="">
   <div class="field"><label>Name <input name="own_name" value="{{ p.name }}" placeholder="For example, Team size" data-name{{ attrs(errors, key ~ '-name') }}></label>{{ note(errors, key ~ '-name') }}</div>
   <div class="field"><label>Text <textarea name="own_value" rows="1"{{ attrs(errors, key ~ '-value') }}>{{ p.value }}</textarea></label>{{ note(errors, key ~ '-value') }}</div>
   <div class="field"><label>Who may see it <select name="own_seen_by"{{ attrs(errors, key ~ '-seen_by') }}>
@@ -45,18 +44,17 @@
 {% endmacro %}
 
 {% block content %}
-<div class="crumbs"><span><a href="/library">Library</a> › {% if entry %}<a href="/library/entries/{{ entry.id }}">Entry #{{ entry.id }}</a> › Edit{% else %}New entry{% endif %}</span></div>
-<h1 class="break">{{ 'Edit ' ~ entry.title if entry else 'New entry' }}</h1>
-{% if not entry %}<p class="muted">Is it in a folder, a file or a Lark page already? <a href="/library/import">Import it</a>, and the AI writes the entry.</p>{% endif %}
+<div class="crumbs"><span><a href="/library">Library</a> › New entry</span></div>
+<h1>New entry</h1>
+<p class="muted">Is it in a folder, a file or a Lark page already? <a href="/library/import">Import it</a>, and the AI writes the entry.</p>
 
-<form method="post" action="/library/entries{{ '/' ~ entry.id if entry }}" class="tall-text" novalidate data-form {{ 'data-unsaved' if typed }}>
-  {% for ident in v.removed %}<input type="hidden" name="removed" value="{{ ident }}">{% endfor %}
+<form method="post" action="/library/entries" class="tall-text" novalidate data-form {{ 'data-unsaved' if typed }}>
   <section class="card">
     <h2>Details</h2>
     <div class="form-grid">
       <div class="field"><label><span>Type{{ required() }}</span>
         <select name="type" id="type" data-redraw{{ attrs(errors, 'type') }}>
-          {% if not entry %}<option value="">Choose one</option>{% endif %}
+          <option value="">Choose one</option>
           {% for key, t in types.items() %}<option value="{{ key }}" {{ 'selected' if key == v.type }}>{{ t.name }}</option>{% endfor %}</select></label>{{ note(errors, 'type') }}</div>
       <div class="gap"></div>
       {% if fields.asks %}
@@ -65,7 +63,6 @@
           {{ field(errors, 'sources', 'Source', v.sources, rows=2, hint='(one per line)', id='sources', help='The folder, link or file this entry comes from.') }}
           <div class="actions"><button class="btn small" type="button" data-choose-folder="sources">Choose folder…</button><span class="small" role="status"></span></div>
         </div>
-        {% if v.gaps or (entry and entry.gaps_list) %}{{ field(errors, 'gaps', 'Missing information', v.gaps, rows=2, hint='(one per line)', help='Questions the AI still has. Take one out when you have added the answer.') }}{% endif %}
       {% else %}<p class="wide help">The fields appear when you choose a type.</p>{% endif %}
     </div>
   </section>
@@ -83,7 +80,7 @@
     <h2>Your own fields</h2>
     <p class="help">Add anything the fields above don’t cover. You choose who may see it.</p>
     {% for p in v.own %}{{ own_field(loop.index0, p) }}{% endfor %}
-    <template id="new-field">{{ own_field('new', {'id': '', 'name': '', 'value': '', 'seen_by': 'all'}) }}</template>
+    <template id="new-field">{{ own_field('new', {'name': '', 'value': '', 'seen_by': 'all'}) }}</template>
     {{ note(errors, 'own') }}
     <div><button class="btn small" type="button" data-add="new-field">＋ Add a field</button></div>
   </section>
@@ -91,12 +88,8 @@
   <label class="check"><input type="checkbox" name="confirmed" {{ 'checked' if v.confirmed }}> This entry is correct (confirmed)</label>
   <div class="actions form-end">
     <button class="btn primary">Save entry</button>
-    <a class="btn" href="/library{{ '/entries/' ~ entry.id if entry }}">Cancel</a>
-    {% if entry %}
-      <button class="btn danger" form="remove-entry" data-confirm="Remove this entry? {{ stories_after(entry) }}Saved resumes that cite it keep their text. You can’t undo this.">Remove entry…</button>
-    {% endif %}
+    <a class="btn" href="/library">Cancel</a>
   </div>
   {% else %}<input type="hidden" name="confirmed" value="on">{% endif %}
 </form>
-{% if entry %}<form id="remove-entry" method="post" action="/library/entries/{{ entry.id }}/delete"></form>{% endif %}
 {% endblock %}

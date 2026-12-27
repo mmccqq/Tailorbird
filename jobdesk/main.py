@@ -248,12 +248,15 @@ def choose_file() -> Any:
 # the entry's type changes which fields the form has. With a problem, nothing is saved and what was typed stays.
 
 
-def _entry_form(request: Request, values: dict[str, Any], entry: dict[str, Any] | None = None,
-                errors: dict[str, str] | None = None, typed: bool = False) -> Any:
+def _types(*used: str) -> dict[str, dict[str, Any]]:
+    """The types to choose from: the ones that aren't hidden, and the ones in use here."""
+    return {key: t for key, t in entry_types.all_types().items() if t["show"] or key in used}
+
+
+def _entry_form(request: Request, values: dict[str, Any], errors: dict[str, str] | None = None, typed: bool = False) -> Any:
     projects.warm_chooser()  # so "Choose folder…" opens at once
-    types = {key: t for key, t in entry_types.all_types().items() if t["show"] or key in (values["type"], (entry or {}).get("type"))}
-    return page(request, "entry_form.html", nav="library", v=values, entry=entry, types=types,
-                fields=entry_form.layout(values, entry), errors=errors or {}, typed=typed or bool(errors),
+    return page(request, "entry_form.html", nav="library", v=values, types=_types(values["type"]),
+                fields=entry_form.layout(values, None), errors=errors or {}, typed=typed or bool(errors),
                 err=NOT_SAVED if errors else "")
 
 
@@ -270,15 +273,15 @@ async def create_entry(request: Request) -> Any:
         return _entry_form(request, values, typed=True)
     errors = entry_form.problems(values)
     if errors:
-        return _entry_form(request, values, errors=errors)
+        return _entry_form(request, values, errors)
     return go(f"/library/entries/{entry_form.save(values)}", msg="Entry saved.")
 
 
-@app.get("/library/entries/{entry_id}")
-def entry_page(request: Request, entry_id: int, read: bool = False) -> Any:
-    entry = library.get_entry(entry_id)
-    if entry is None:  # an old resume can still name it
-        return go("/library", err=f"Entry #{entry_id} is not in your library any more.")
+def _entry_page(request: Request, entry: dict[str, Any], edit: str = "", sent: dict[str, Any] | None = None,
+                errors: dict[str, str] | None = None, **ctx: Any) -> Any:
+    """One entry, with at most one part open. edit: that part, such as "summary" or "achievement:<id>". sent: what was
+    typed in it."""
+    entry_id = entry["id"]
     importing = imports.current()
     new = [e["id"] for e in importing["entries"]] if importing and importing["open"] else []
     order = new if entry_id in new else [e["id"] for e in library.list_entries()]  # same order as the list page
@@ -286,11 +289,21 @@ def entry_page(request: Request, entry_id: int, read: bool = False) -> Any:
     task = tasks.latest_for("entry", entry_id, "read_entry")
     if task and task["status"] == "error" and task["updated_at"] < entry["updated_at"]:
         task = None  # the entry was saved after the read failed, maybe with another Source
+    if edit == "source":
+        projects.warm_chooser()  # so "Choose folder…" opens at once
+    if ctx.pop("read", False) and task and task["status"] == "done":
+        ctx["msg"] = task["progress"]
+    values = entry_form.for_page(entry, sent)
     return page(
         request,
         "entry.html",
         nav="library",
         entry=entry,
+        v=values,
+        types=_types(entry["type"], values["type"]),
+        edit=edit,
+        typed=sent is not None,
+        errors=errors or {},
         new=entry_id in new,
         prev_id=order[at - 1] if at > 0 else None,
         next_id=order[at + 1] if at + 1 < len(order) else None,
@@ -298,33 +311,41 @@ def entry_page(request: Request, entry_id: int, read: bool = False) -> Any:
         read_task=task if task and task["status"] != "done" else None,
         waiting=len(suggestions.waiting(entry)),
         skipped=len(suggestions.skipped(entry)),
-        **({"msg": task["progress"]} if read and task and task["status"] == "done" else {}),
+        **ctx,
     )
 
 
-@app.get("/library/entries/{entry_id}/edit")
-def edit_entry_page(request: Request, entry_id: int) -> Any:
+@app.get("/library/entries/{entry_id}")
+def entry_page(request: Request, entry_id: int, read: bool = False, edit: str = "", at: str = "", saved: bool = False) -> Any:
+    """at: the part that was just closed, which gets the focus back."""
     entry = library.get_entry(entry_id)
-    if entry is None:
-        raise HTTPException(404)
-    return _entry_form(request, entry_form.from_entry(entry), entry)
+    if entry is None:  # an old resume can still name it
+        return go("/library", err=f"Entry #{entry_id} is not in your library any more.")
+    return _entry_page(request, entry, edit, read=read, at=at, saved=saved)
 
 
 @app.post("/library/entries/{entry_id}")
-async def save_entry(request: Request, entry_id: int) -> Any:
+async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
+    """Save one part of an entry, or remove one of its achievements or own fields."""
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
     data = await request.form()
     values = entry_form.from_form(data, entry)
     if data.get("redraw"):
-        return _entry_form(request, values, entry, typed=True)
-    errors = entry_form.problems(values)
+        return _entry_page(request, entry, part, values)
+    errors = entry_form.problems(values, entry)
     if errors:
-        return _entry_form(request, values, entry, errors)
+        return _entry_page(request, entry, part, values, errors)
     if entry_form.save(values, entry_id) is None:
         raise HTTPException(404)
-    return go(f"/library/entries/{entry_id}", msg="Entry saved.")
+    kind, _, ident = part.partition(":")
+    url = f"/library/entries/{entry_id}?at="
+    if values["removed"]:
+        return go(url + quote(f"{kind}:new"), msg=f"{'Achievement' if kind == 'achievement' else 'Field'} removed.")
+    if ident == "new":  # the last one in the list now
+        part = f"{kind}:{library.get_entry(entry_id)['achievements_list' if kind == 'achievement' else 'own_list'][-1]['id']}"
+    return go(f"{url}{quote(part)}&saved=1")
 
 
 @app.post("/library/entries/{entry_id}/confirm")

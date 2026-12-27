@@ -1,6 +1,88 @@
 {% extends "base.html" %}
-{% from "macros.html" import entry_status, task_status %}
+{% from "macros.html" import attrs, note, field, entry_status, task_status, stories_after %}
 {% block title %}{{ entry.title }}{% endblock %}
+{% block main_class %}in-place{% endblock %}
+{% set here = '/library/entries/%d'|format(entry.id) %}
+
+{# Each part of the page has a name, such as "summary" or "achievement:<id>". Edit opens one part in its place. #}
+{% macro edit_link(part, what, at_too='') %}{% if edit != part %}<a class="edit" href="{{ here }}?edit={{ part|urlencode }}" aria-label="Edit {{ what }}"{{ ' autofocus' if at and at in (part, at_too) }}>Edit</a>{% if saved and at == part %} <span class="muted small" role="status">Saved</span>{% endif %}{% endif %}{% endmacro %}
+
+{% macro editor(part) %}
+<form class="editor tall-text" method="post" action="{{ here }}?part={{ part|urlencode }}" novalidate {{ 'data-unsaved' if typed }}>
+  {{ caller() }}
+  <div class="actions"><button class="btn primary">Save</button><a class="btn" href="{{ here }}?at={{ part|urlencode }}">Cancel</a>
+    {% if part.startswith('own:') and part != 'own:new' %}<button class="btn danger" form="remove-own" data-confirm="Remove this field and its text? You can’t undo this.">Remove…</button>{% endif %}</div>
+</form>
+{% endmacro %}
+
+{% macro box(name, label, value, rows, help='', id='') %}<textarea name="{{ name }}" rows="{{ rows }}" aria-label="{{ label }}"{% if id %} id="{{ id }}"{% endif %} autofocus{{ attrs(errors, name, help) }}>{{ value }}</textarea>
+  {{ note(errors, name, help) }}{% endmacro %}
+
+{% macro one_field(f) %}
+<div data-part="{{ f.id }}">
+  <div class="sec"><h3>{{ f.name }}{{ ' ' ~ f.hint if f.hint and edit == f.id }}</h3>{{ edit_link(f.id, f.name) }}</div>
+  {% if edit == f.id %}{% call editor(f.id) %}
+    {% set name, text = 'field-' ~ f.id, v.texts.get(f.id, '') %}
+    {% if f.rows %}{{ box(name, f.name, text, f.rows, f.help) }}
+    {% else %}<input name="{{ name }}" value="{{ text }}" aria-label="{{ f.name }}" autofocus{{ attrs(errors, name, f.help) }}>{{ note(errors, name, f.help) }}{% endif %}
+    {% if f.field_type == 'link' %}<label class="check"><input type="checkbox" name="public" {{ 'checked' if v.public }}> This link is public and may go on my resume</label>{% endif %}
+  {% endcall %}
+  {% elif f.field_type == 'link' %}
+    <p><a href="{{ f.value }}" target="_blank" rel="noopener">{{ f.value }}</a></p>
+    <p class="muted small">{{ 'It may go on your resume.' if f.public else 'Not on your resume.' }} No AI step gets it.</p>
+  {% else %}
+    {% if f.field_type == 'skills' %}<ul class="chips">{% for s in f.value %}<li>{{ s }}</li>{% endfor %}</ul>
+    {% elif f.id in PER_LINE %}<ul>{% for x in f.value.splitlines() if x.strip() %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% else %}<p class="pre">{{ f.value }}</p>{% endif %}
+    {% if SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro achievement(a, title) %}
+{% set part = 'achievement:' ~ (a.id or 'new') %}
+<div class="ach" data-part="{{ part }}">
+  <div class="sec"><h4>{{ title }}</h4>{% if a.draft %}<span class="status lib-draft">Draft</span>{% endif %}{{ edit_link(part, title) }}
+    {% if edit != part %}<form method="post" action="{{ here }}?part={{ part|urlencode }}"><input type="hidden" name="removed" value="{{ a.id }}"><button class="link edit remove" aria-label="Remove {{ title }}" data-confirm="Remove this achievement? Saved resumes that cite it keep their text. You can’t undo this.">Remove…</button></form>{% endif %}</div>
+  {% if edit == part %}{% call editor(part) %}
+    <div class="help" id="achievement-help">What challenge or problem you faced, what you did, and what the result was.</div>
+    <input type="hidden" name="achievement_id" value="{{ a.id }}">
+    <textarea name="achievement_text" rows="2" aria-label="{{ title }}" autofocus{{ attrs(errors, 'achievement-0') or ' aria-describedby="achievement-help"'|safe }}>{{ a.text }}</textarea>
+    {{ note(errors, 'achievement-0') }}
+    {% if a.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ a.id }}" {{ 'checked' if a.ok }}> This achievement is true (confirm)</label>{% endif %}
+  {% endcall %}
+  {% else %}<p class="pre">{{ a.text }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro achievements(f) %}
+{% set one = 'Achievement' if f.name == 'Achievements' else f.name %}
+<h3>{{ f.name }}</h3>
+{% for a in v.achievements %}{{ achievement(a, one ~ (' ' ~ loop.index if v.achievements|length > 1 else '')) }}{% endfor %}
+{% if v.achievements|selectattr('draft')|list %}<p class="muted small">The AI doesn’t use a draft until you confirm it. Click its Edit.</p>{% endif %}
+{% if edit == 'achievement:new' %}{{ achievement(v.new_achievements, 'New achievement') }}
+{% else %}<a class="btn small" href="{{ here }}?edit=achievement%3Anew"{{ ' autofocus' if at == 'achievement:new' }}>＋ Add an achievement</a>{% endif %}
+{% if SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
+{% endmacro %}
+
+{% macro own_field(p) %}
+{% set part = 'own:' ~ (p.id or 'new') %}
+<div class="own" data-part="{{ part }}">
+  {% if edit == part %}{% call editor(part) %}
+    <input type="hidden" name="own_id" value="{{ p.id }}">
+    <div class="form-grid">
+      {{ field(errors, 'own_name', 'Name', p.name, key='own-0-name', must=True, placeholder='For example, Team size', autofocus=True) }}
+      <div class="field"><label>Who may see it <select name="own_seen_by"{{ attrs(errors, 'own-0-seen_by') }}>
+        {% for value, text in SEEN_BY.items() %}<option value="{{ value }}" {{ 'selected' if p.seen_by == value }}>{{ text }}</option>{% endfor %}</select></label>{{ note(errors, 'own-0-seen_by') }}</div>
+      {{ field(errors, 'own_value', 'Text', p.value, key='own-0-value', rows=2) }}
+    </div>
+    {{ note(errors, 'own') }}
+  {% endcall %}
+  {% if p.id %}<form id="remove-own" method="post" action="{{ here }}?part={{ part|urlencode }}"><input type="hidden" name="removed" value="{{ p.id }}"></form>{% endif %}
+  {% else %}<dl class="props"><dt>{{ p.name }}<br><span class="seen">{{ SEEN_BY[p.seen_by] }}</span></dt><dd>{{ p.value }}</dd><dd>{{ edit_link(part, p.name) }}</dd></dl>{% endif %}
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="crumbs">
   <span><a href="/library">Library</a> › {% if new %}<a href="/library/import/entries">New entries</a> › {% endif %}Entry #{{ entry.id }}</span>
@@ -11,19 +93,33 @@
   </span>
 </div>
 
-<div class="page-head">
+{% if edit == 'head' %}
+<section class="card" data-part="head">
+  {% set redrawn = typed and not errors %}
+  {% call editor('head') %}
+  <div class="form-grid">
+    <div class="field"><label>Type <select name="type" data-redraw{{ ' autofocus' if redrawn }}>
+      {% for key, t in types.items() %}<option value="{{ key }}" {{ 'selected' if key == v.type }}>{{ t.name }}</option>{% endfor %}</select></label></div>
+    {% for f in v.head %}{{ field(errors, 'title' if f.id == 'title' else 'field-' ~ f.id, f.name, v.title if f.id == 'title' else v.texts.get(f.id, ''),
+      help=f.help, must=f.id == 'title', autofocus=f.id == 'title' and not redrawn) }}{% endfor %}
+  </div>
+  {% endcall %}
+</section>
+{% else %}
+<div class="page-head" data-part="head">
   <div>
     <span class="tag">{{ entry.type_name }}</span>
     <h1 class="inline break">{{ entry.title }}</h1>
+    {{ edit_link('head', 'the name and details') }}
     {% set facts = [entry.organization, entry.location, entry.dates] + [entry.gpa] %}
     {% if facts|select|list %}<div class="muted break">{{ facts|select|join(' · ') }}</div>{% endif %}
   </div>
   <div class="actions">
     {{ entry_status(entry) }}
     {% if not entry.confirmed %}<form method="post" action="/library/entries/{{ entry.id }}/confirm"><button class="btn primary" name="value" value="1">Confirm</button></form>{% endif %}
-    <a class="btn" href="/library/entries/{{ entry.id }}/edit">Edit</a>
   </div>
 </div>
+{% endif %}
 
 {{ task_status(read_task, next='/library/entries/%d?read=1'|format(entry.id)) }}
 {% if waiting %}
@@ -34,32 +130,28 @@
   <div class="callout warn"><strong>Not confirmed yet.</strong> Check the text below, also the achievements{{ ' and stories' if entry.stories_list }}. If it is all true, click Confirm. Then the AI can use it.</div>
 {% endif %}
 
-{% set shown = entry.fields_list|rejectattr('id', 'in', ['organization', 'location', 'dates', 'gpa'])|rejectattr('id', 'in', entry.own_list|map(attribute='id')|list)|list %}
 <section class="card detail">
-  {% for f in shown %}
-    <h3>{{ f.name }}</h3>
-    {% if f.field_type == 'link' %}
-      <p><a href="{{ f.value }}" target="_blank" rel="noopener">{{ f.value }}</a></p>
-      <p class="muted small">{{ 'It may go on your resume.' if f.public else 'Not on your resume.' }} No AI step gets it.</p>
-    {% elif f.field_type == 'achievements' %}
-      <ul>{% for a in f.value %}<li><span class="pre">{{ a.text }}</span>{% if not a.confirmed %} <span class="status lib-draft">Draft</span>{% endif %}</li>{% endfor %}</ul>
-      {% if f.value|rejectattr('confirmed')|list %}<p class="muted small">The AI doesn’t use a draft until you confirm it in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endif %}
-    {% elif f.field_type == 'skills' %}<ul class="chips">{% for s in f.value %}<li>{{ s }}</li>{% endfor %}</ul>
-    {% elif f.id in PER_LINE %}<ul>{% for x in f.value.splitlines() if x.strip() %}<li>{{ x }}</li>{% endfor %}</ul>
-    {% else %}<p class="pre">{{ f.value }}</p>{% endif %}
-    {% if f.field_type != 'link' and SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
+  {% set missing = [] %}
+  {% for f in v.body %}
+    {% if f.field_type == 'achievements' %}
+      {% if v.achievements or edit == 'achievement:new' %}{{ achievements(f) }}{% else %}{% set _ = missing.append(('achievement:new', f.name)) %}{% endif %}
+    {% elif f.value or edit == f.id %}{{ one_field(f) }}
+    {% else %}{% set _ = missing.append((f.id, f.name)) %}{% endif %}
   {% endfor %}
   {% if entry.section == 'coursework' %}<h3>On a resume</h3><p>Under Relevant coursework, when you tick this entry in an application.</p>
   {% elif entry.section == 'education' %}<h3>On a resume</h3><p>The Education section comes from your Word file, so a change here doesn’t change it. The AI reads this entry.</p>
-  {% elif not shown %}<p class="muted">No details yet. Use Edit to add them.</p>{% endif %}
+  {% elif not v.body %}<p class="muted">This type has no other fields. You can add your own below.</p>{% endif %}
+  {% if missing %}<div class="missing"><span class="muted small">Not filled in yet:</span>
+    {% for part, name in missing %}<a class="btn small" href="{{ here }}?edit={{ part|urlencode }}"{{ ' autofocus' if at == part }}>＋ {{ name }}</a>{% endfor %}</div>{% endif %}
 </section>
 
-{% if entry.own_list %}
 <section class="card">
   <h2>Your own fields</h2>
-  <dl class="props">{% for p in entry.own_list %}<dt>{{ p.name }}<br><span class="seen">{{ SEEN_BY[p.seen_by] }}</span></dt><dd>{{ p.value }}</dd>{% endfor %}</dl>
+  {% if not v.own %}<p class="help">Add anything the fields above don’t cover. You choose who may see it.</p>{% endif %}
+  {% for p in v.own %}{{ own_field(p) }}{% endfor %}
+  {% if edit == 'own:new' %}{{ own_field(v.new_own) }}
+  {% else %}<div class="compact"><a class="btn small" href="{{ here }}?edit=own%3Anew"{{ ' autofocus' if at == 'own:new' }}>＋ Add a field</a></div>{% endif %}
 </section>
-{% endif %}
 
 {% if entry.stories_list %}
 <section class="card detail"><h2>Behavioral stories</h2>
@@ -68,16 +160,23 @@
 {% endif %}
 
 {% if entry.gaps_list %}
-<section class="card detail"><h2>Missing information</h2>
-  <ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>
+<section class="card detail" data-part="gaps">
+  <div class="sec"><h2>Missing information</h2>{{ edit_link('gaps', 'Missing information') }}</div>
+  {% if edit == 'gaps' %}{% call editor('gaps') %}{{ box('gaps', 'Missing information', v.gaps, 2, 'One question per line. Take one out when you have added the answer.') }}{% endcall %}
+  {% else %}<ul class="gaps">{% for g in entry.gaps_list %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
 </section>
 {% endif %}
 
 {% set readable = entry.sources_list|selectattr('ref', 'readable')|list %}
-<section class="card">
-  <div class="section-head in-card"><h2>Source</h2>
-    {% if readable %}{% set busy = read_task and read_task.status in ('queued', 'running', 'waiting') %}
+<section class="card" data-part="source">
+  <div class="section-head in-card"><div class="sec"><h2>Source</h2>{{ edit_link('source', 'Source', at_too='' if entry.gaps_list else 'gaps') }}</div>
+    {% if readable and edit != 'source' %}{% set busy = read_task and read_task.status in ('queued', 'running', 'waiting') %}
     <form method="post" action="/library/entries/{{ entry.id }}/read" class="actions">{% if busy %}<span class="muted small" id="reading">{{ 'Paused.' if read_task.status == 'waiting' else 'Reading now.' }}</span>{% endif %}<button class="btn small" {{ 'disabled aria-describedby=reading' if busy }}>Read</button></form>{% endif %}</div>
+  {% if edit == 'source' %}{% call editor('source') %}
+    {{ box('sources', 'Source', v.sources, 2, 'The folder, link or file this entry comes from. One per line.', id='sources') }}
+    <div class="actions"><button class="btn small" type="button" data-choose-folder="sources">Choose folder…</button><span class="small" role="status"></span></div>
+  {% endcall %}
+  {% else %}
   {% for s in entry.sources_list %}
   <div class="row-item"><div class="path-text">{{ s.ref }}
     {% if s.ref is not readable %}<div class="muted small">The app can’t read this{{ ' link' if '://' in s.ref }}. It is only saved here.</div>
@@ -88,7 +187,10 @@
       {% if s.skipped %}<p>Skipped:</p><ul>{% for f in s.skipped %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}</details>
     {% else %}<div class="muted small">Last read {{ s.read_at|fdate }}</div>{% endif %}
   </div></div>
-  {% else %}<p class="muted">No Source. Add a folder, link or file in <a href="/library/entries/{{ entry.id }}/edit">Edit</a>.</p>{% endfor %}
+  {% else %}<p class="muted">No Source. Click Edit to add a folder, link or file.</p>{% endfor %}
   {% if readable %}<p class="help">Read looks for something new in these places. It only suggests: your text stays until you choose.{% if skipped %} <a href="/library/entries/{{ entry.id }}/suggestions">{{ skipped }} skipped suggestion{{ '' if skipped == 1 else 's' }}</a>{% endif %}</p>{% endif %}
+  {% endif %}
 </section>
+
+<form class="form-end" method="post" action="{{ here }}/delete"><button class="btn danger" data-confirm="Remove this entry? {{ stories_after(entry) }}Saved resumes that cite it keep their text. You can’t undo this.">Remove entry…</button></form>
 {% endblock %}

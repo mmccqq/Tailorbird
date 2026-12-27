@@ -285,6 +285,24 @@ table.list td:first-child { min-width: 220px; }
 .achievement { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .achievement label:not(.check) { width: 100%; }
 .achievement .help { font-weight: 400; }
+/* The entry page: each part has its own Edit, which opens it in its place */
+.sec { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 6px; }
+.sec h2, .detail .sec h3, .sec h4 { margin: 0; }
+.detail > .sec:first-child, .detail > :first-child > .sec, .section-head .sec { margin-top: 0; }
+.section-head .sec { margin-bottom: 0; }
+.edit, button.link.edit { font-size: 14px; font-weight: 600; padding: 2px 4px; margin: -2px 0; flex: none; }
+.edit:hover { text-decoration: underline; }
+button.link.remove { color: var(--bad); }
+.editor { display: flex; flex-direction: column; gap: 8px; }
+.ach { margin: 10px 0 14px; }
+.ach .sec { margin: 0 0 2px; }
+.ach h4 { font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.ach p { margin: 0; }
+.missing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+.missing:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.detail > [data-part] > :last-child { margin-bottom: 0; }
+.own { border-top: 1px solid var(--line); padding: 10px 0; }
+.own .props { grid-template-columns: 170px minmax(0, 1fr) auto; }
 .prop-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 220px; gap: 8px 12px; align-items: start;
   border-top: 1px solid var(--line); padding: 12px 0; }
 .prop-row .btn { justify-self: start; }
@@ -293,7 +311,7 @@ table.list td:first-child { min-width: 220px; }
 .props dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .props .seen { font-weight: 400; }
 @media (max-width: 860px) {
-  .prop-row, .props { grid-template-columns: 1fr; }
+  .prop-row, .props, .own .props { grid-template-columns: 1fr; }
   .props { gap: 2px; }
   .props dd { margin-bottom: 8px; }
 }

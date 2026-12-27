@@ -13,7 +13,7 @@ from jobdesk.ai import engine as ai_engine
 from jobdesk.ai import prompts, schemas
 from jobdesk.main import app
 from jobdesk.services import courses, entry_types, imports, lark, library, projects, sources
-from conftest import add_entry, entry_form_data
+from conftest import add_entry, entry_form_data, save_part
 from test_courses import make_course
 
 WORK = {"type": "work", "title": "Backend Intern", "organization": "Example Startup", "location": "", "dates": "May 2022 - Aug 2022",
@@ -103,7 +103,7 @@ def test_pasted_text_has_no_source_and_isnt_kept(client, env):
     assert "text the user pasted" in env["fake"].calls[-1][1] and "I was a backend intern." in env["fake"].calls[-1][1]
     assert library.get_entry(1)["sources_list"] == [] and "Pasted text" in page
     assert db.one("SELECT text FROM imports")["text"] == ""
-    assert "No Source. Add a folder, link or file in" in visible(client.get("/library/entries/1").text)
+    assert "No Source. Click Edit to add a folder, link or file." in visible(client.get("/library/entries/1").text)
 
 
 def test_a_lark_page(client, env, monkeypatch):
@@ -161,8 +161,7 @@ def test_reading_the_same_thing_again_adds_nothing(client, env, folder):
     page = bring_in(client, folder)
     assert len(library.list_entries()) == 1 and "No new entries · already in your library: Recipe Finder" in visible(page)
     # An entry that the user renamed is named too, because it has this Source.
-    data = entry_form_data(client.get("/library/entries/1/edit").text)
-    client.post("/library/entries/1", data={**data, "title": "My Recipes"})
+    save_part(client, 1, "head", title="My Recipes")
     page = visible(bring_in(client, folder))
     assert "1 new entry · already in your library: My Recipes" in page and len(library.list_entries()) == 2
 
@@ -196,10 +195,9 @@ def test_new_skills_of_an_entry_that_is_left_out_are_named(client, env):
     env["fake"].responses["structure_document"] = {"entries": [skills]}
     page = bring_in(client, text="x")
     assert "New skills left out: Docker, Rust. To add them, edit Skills." in visible(page).replace(" .", ".")  # Redis is in another entry
-    assert f'href="/library/entries/{known}/edit"' in page
+    assert f'href="/library/entries/{known}?edit=skills"' in page
     assert library.get_entry(known)["skills_list"] == ["Python", "Go"]  # the import changes nothing in it
-    data = entry_form_data(client.get(f"/library/entries/{known}/edit").text)
-    client.post(f"/library/entries/{known}", data={**data, "field-skills": "Python, Go, docker"})
+    save_part(client, known, "skills", field__skills="Python, Go, docker")
     assert "New skills left out: Rust ." in visible(client.get("/library/import/entries").text)
 
 
@@ -244,7 +242,7 @@ def test_removing_a_new_entry_takes_its_draft_stories_and_keeps_yours(client):
     mine = library.save_story("My own", "I wrote this one.", 1)
     page = client.get("/library/import/entries").text
     question = "The story that came with it goes too. Its story stays in Behavioral stories."
-    assert question in page and question in client.get("/library/entries/1/edit").text
+    assert question in page and question in client.get("/library/entries/1").text
     r = client.post("/library/entries/1/delete", data={"list": "1"})
     assert r.url.path == "/library/import/entries" and library.list_entries() == []
     assert [s["id"] for s in library.list_stories()] == [mine]

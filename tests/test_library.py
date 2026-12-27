@@ -18,8 +18,7 @@ from jobdesk import config, db
 from jobdesk.ai import prompts
 from jobdesk.main import app
 from jobdesk.services import basics, documents, entry_types, library, skills
-from conftest import add_entry, add_two_entries, entry_form_data
-from test_entries import edit
+from conftest import add_entry, add_two_entries, entry_form_data, save_part
 
 
 @pytest.fixture
@@ -145,7 +144,7 @@ def test_a_failed_start_of_the_new_library_changes_nothing(old_app, monkeypatch,
 
 def test_nothing_speaks_of_a_list_of_sources(client):
     add_entry()
-    for url in ("/", "/library", "/library/entries/new", "/library/entries/1", "/library/entries/1/edit", "/settings", "/guide"):
+    for url in ("/", "/library", "/library/entries/new", "/library/entries/1", "/library/entries/1?edit=source", "/settings", "/guide"):
         page = client.get(url).text.lower()
         for old in ("a source", "all sources", "your sources", "sync", "re-read", "wiki space id", "/library/docs"):
             assert old not in page, (url, old)
@@ -234,13 +233,13 @@ def test_removing_a_field_keeps_its_text_and_adding_it_again_brings_it_back(clie
     add_entry(title="Engineer", **{ident: "Four people"})
     add_entry(title="Helper")
     page = client.get("/settings/types/work").text
-    assert "Filled in 1 entry" in page and "the text in your entries stays there, under “More fields”." in page
+    assert "Filled in 1 entry" in page and "the text in your entries stays there." in page
     assert "Remove “" not in page  # nothing is lost, so removing a field from a type asks nothing
     save_type(client, "work", without_field(type_form(client, "work"), "Team size"))
-    assert "More fields · 1 filled in" in client.get("/library/entries/1/edit").text
-    assert "More fields" not in client.get("/library/entries/2/edit").text
+    assert "<h3>Team size</h3>" in client.get("/library/entries/1").text  # it can still be edited there
+    assert "Team size" not in client.get("/library/entries/2").text
     assert "Four people" in client.get("/library/entries/1").text
-    edit(client, 1, title="Senior Engineer")  # another save keeps it too
+    save_part(client, 1, "head", title="Senior Engineer")  # another save keeps it too
     assert "Team size: Four people" in prompts.format_entries(library.confirmed_entries(), letter=True)
     assert "Four people" not in prompts.format_entries(library.confirmed_entries())
     # Back again, now for all AI steps: the app asks first.
@@ -249,7 +248,7 @@ def test_removing_a_field_keeps_its_text_and_adding_it_again_brings_it_back(clie
     assert "Let more AI steps see “team size”" in r.text and "1 entry has text in it" in r.text
     assert len(entry_types.get("work")["fields"]) == 7
     save_type(client, "work", {**again, "sure": "team size"})
-    assert "More fields" not in client.get("/library/entries/1/edit").text
+    assert "＋ team size</a>" in client.get("/library/entries/2").text  # the type asks for it again
     assert "team size: Four people" in prompts.format_entries(library.confirmed_entries())
 
 
@@ -314,7 +313,7 @@ def test_a_type_in_use_keeps_its_section_and_cant_be_removed(client):
 def test_a_hidden_type_is_not_offered_but_its_entries_stay(client):
     add_entry("other", "Skills from my resume", skills="Docker")
     assert 'value="other"' not in client.get("/library/entries/new").text
-    assert '<option value="other" selected' in client.get("/library/entries/1/edit").text
+    assert '<option value="other" selected' in client.get("/library/entries/1?edit=head").text
     assert "Docker" in prompts.format_entries(library.confirmed_entries())
 
 

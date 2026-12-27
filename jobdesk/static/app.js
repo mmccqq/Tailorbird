@@ -8,6 +8,7 @@
     if (!ACTIVE.has(initial)) return;
     const timer = setInterval(async () => {
       if (!el.isConnected) { clearInterval(timer); return; }  // the page was swapped in place
+      if (document.querySelector("main.in-place .editor")) return;  // a part is open for editing: wait until it closes
       try {
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
@@ -319,12 +320,18 @@
     let unsaved = null, busy = false;  // the form with typed text; a second click while the app works does nothing
     const mayLeave = () => !unsaved || confirm("Leave without saving what you typed?");
     const tableTop = () => main.querySelector("table")?.getBoundingClientRect().top;
+    const partTop = (part) => part?.isConnected ? part.getBoundingClientRect().top : undefined;
     const load = async (el, url, options) => {
       if (busy) return;
       busy = true;
       let fresh;
       try {
         const res = await fetch(url, options);
+        if (res.ok && res.redirected && new URL(res.url).pathname !== location.pathname) {  // for example, the entry is removed
+          unsaved = null;
+          location.href = res.url;
+          return;
+        }
         fresh = res.ok && new DOMParser().parseFromString(await res.text(), "text/html").querySelector("main.in-place");
       } catch (_) { /* told below */ }
       busy = false;
@@ -335,8 +342,13 @@
       const before = scrollY && el.closest("table") ? tableTop() : undefined;
       const tables = () => [...main.querySelectorAll("table")];
       const table = tables().indexOf(el.closest("table")), row = el.closest("tr")?.rowIndex ?? 1;
+      const part = el.closest("[data-part]"), partBefore = partTop(part);
       main.replaceChildren(...fresh.childNodes);
       if (before !== undefined && tableTop() !== undefined) scrollBy(0, tableTop() - before);
+      if (part) {  // the part that was opened or closed stays where it was. A new one has another name after Save
+        const after = partTop(main.querySelector(`[data-part="${part.dataset.part}"]`) || main.querySelector("[autofocus]")?.closest("[data-part]"));
+        if (after !== undefined) scrollBy(0, after - partBefore);
+      }
       unsaved = main.querySelector("form[data-unsaved]");
       const next = main.querySelector("[aria-invalid=true]") || main.querySelector("[autofocus]");
       if (next) next.focus();
@@ -345,6 +357,7 @@
         rows?.[Math.min(row, rows.length - 1)].querySelector("a, button")?.focus({ preventScroll: true });
       }
       if (next?.matches("input")) next.select();
+      if (next?.matches("textarea")) next.setSelectionRange(next.value.length, next.value.length);
       history.replaceState(null, "", location.pathname);
       watchAll();
     };
@@ -357,7 +370,13 @@
     });
     main.addEventListener("submit", (ev) => {
       ev.preventDefault();
-      if (unsaved === ev.target || mayLeave()) load(ev.target, ev.target.action, { method: "POST", body: new FormData(ev.target) });
+      if (unsaved === ev.target || mayLeave()) load(ev.target, ev.target.action, { method: "POST", body: new FormData(ev.target, ev.submitter) });
+    });
+    main.addEventListener("change", (ev) => {  // another type has other fields
+      if (!ev.target.matches("[data-redraw]")) return;
+      const form = ev.target.form, data = new FormData(form);
+      data.set("redraw", "1");
+      load(ev.target, form.action, { method: "POST", body: data });
     });
     window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
   }

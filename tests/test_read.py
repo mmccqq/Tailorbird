@@ -12,7 +12,7 @@ from jobdesk import db, tasks
 from jobdesk.ai import prompts
 from jobdesk.main import app
 from jobdesk.services import entry_types, lark, library, sources, suggestions
-from conftest import add_entry, entry_form_data
+from conftest import add_entry, save_part
 from test_courses import make_course
 
 LINK = "https://example.larksuite.com/wiki/notes"
@@ -90,8 +90,7 @@ def test_an_unchanged_place_needs_no_ai(client, env, folder):
     page = read(client, env, ident, DOCKER)
     assert "Nothing changed there since" in page and "so no AI step ran" in page and len(env["fake"].calls) == 1
     # Editing the entry keeps when a line was read. A new line has not been read.
-    data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-    client.post(f"/library/entries/{ident}", data={**data, "sources": f"{folder}\n{folder}\n/Users/you/other.md"})
+    save_part(client, ident, "source", sources=f"{folder}\n{folder}\n/Users/you/other.md")
     one, two = library.get_entry(ident)["sources_list"]
     assert one["read_at"] and one["files"] == ["README.md"] and two == {"ref": "/Users/you/other.md"}
     change_file(folder)
@@ -107,8 +106,7 @@ def test_a_place_that_is_gone_changes_nothing_and_the_others_go_on(client, env, 
     assert [bool(s.get("read_at")) for s in library.get_entry(ident)["sources_list"]] == [False, True, False]
     # Fixing the Source in Edit takes the old error away.
     db.execute("UPDATE tasks SET updated_at = '2026-01-01T00:00:00'")
-    data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-    client.post(f"/library/entries/{ident}", data={**data, "sources": str(folder)})
+    save_part(client, ident, "source", sources=str(folder))
     assert "isn’t there" not in client.get(f"/library/entries/{ident}").text
 
 
@@ -267,8 +265,7 @@ def test_skipped_ones_stay_away_and_can_still_be_used(client, env, folder):
     change, docker = ids()
     assert "Added 1." in client.post(f"/library/entries/{ident}/suggestions/{docker}/use").text and value(ident, "skills")[-1] == "Docker"
     # A skipped change whose words are gone can't be used any more.
-    data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-    client.post(f"/library/entries/{ident}", data={**data, "field-results": "All new"})
+    save_part(client, ident, "results", field__results="All new")
     page = client.get(f"/library/entries/{ident}/suggestions").text
     assert "doesn’t fit your entry any more" in page and "/use" not in page
     assert "1 no longer fits your entry" in client.post(f"/library/entries/{ident}/suggestions/{change}/use").text
@@ -279,8 +276,7 @@ def test_waiting_ones_follow_the_entry_and_the_place(client, env, folder):
     ident = notes_app(folder)
     read(client, env, ident, CHANGE, DOCKER, suggestion("skills", "SQLite", quote="start the sync server"))
     # An edit of the entry: a suggestion that doesn't fit any more isn't shown.
-    data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-    client.post(f"/library/entries/{ident}", data={**data, "field-results": "Conflicts fell from 40 to 2"})
+    save_part(client, ident, "results", field__results="Conflicts fell from 40 to 2")
     assert "2 suggestions for this entry." in client.get(f"/library/entries/{ident}").text
     # A new read keeps the ones that the place still says, and tells the AI about them.
     (folder / "README.md").write_text("Run docker compose up. Uses Redis.")
@@ -295,8 +291,7 @@ def test_a_page_that_is_out_of_date_decides_only_what_it_showed(client, env, fol
     seen = ids()
     change_file(folder, "Uses Redis.")
     read(client, env, ident, suggestion("skills", "Redis", quote="Uses Redis."))
-    data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-    client.post(f"/library/entries/{ident}", data={**data, "field-results": "All new"})
+    save_part(client, ident, "results", field__results="All new")
     r = client.post(f"/library/entries/{ident}/suggestions", data={"seen": seen, "tick": [seen[1], 99]})
     assert "Skipped 1. 1 no longer fits your entry, so nothing was changed there." in r.text
     assert value(ident, "results") == "All new" and "1 suggestion for this entry." in r.text  # the new one still waits
@@ -306,8 +301,8 @@ def test_text_you_wrote_during_the_read_wins(client, env, folder):
     ident = notes_app(folder)
 
     def answer(prompt: str) -> dict:
-        data = entry_form_data(client.get(f"/library/entries/{ident}/edit").text)
-        client.post(f"/library/entries/{ident}", data={**data, "field-skills": "Docker", "field-results": "Mine"})
+        save_part(client, ident, "skills", field__skills="Docker")
+        save_part(client, ident, "results", field__results="Mine")
         return {"unclear": "", "suggestions": [DOCKER, CHANGE], "files_consulted": []}
 
     env["fake"].responses["suggest_from_folder"] = answer

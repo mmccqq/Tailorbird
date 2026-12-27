@@ -284,6 +284,7 @@ table.list td:first-child { min-width: 220px; }
 }
 .achievement { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .achievement label:not(.check) { width: 100%; }
+.achievement .help { font-weight: 400; }
 .prop-row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 220px; gap: 8px 12px; align-items: start;
   border-top: 1px solid var(--line); padding: 12px 0; }
 .prop-row .btn { justify-self: start; }

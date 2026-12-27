@@ -7,6 +7,7 @@
 <div class="achievement" data-row="Remove this achievement? Saved resumes that cite it keep their text. It is gone when you save the entry." data-saved="{{ a.id }}">
   <input type="hidden" name="achievement_id" value="{{ a.id }}">
   <label><span><span data-number="{{ one }}">{{ one }}</span>{% if a.draft %} <span class="status lib-draft">Draft</span>{% endif %}</span>
+    <span class="help">What challenge or problem you faced, what you did, and what the result was.</span>
     <textarea name="achievement_text" rows="2"{{ attrs(errors, key) }}>{{ a.text }}</textarea></label>
   {{ note(errors, key) }}
   {% if a.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ a.id }}" {{ 'checked' if a.ok }}> This achievement is true (confirm)</label>{% endif %}
@@ -19,7 +20,6 @@
 <div class="wide stack">
   {% for a in v.achievements %}{{ achievement(loop.index0, a, one) }}{% endfor %}
   <template id="new-achievement">{{ achievement('new', {'id': '', 'text': ''}, one) }}</template>
-  <div class="help">One plain text each. Say what you did yourself, and what the team did.</div>
   <div><button class="btn small" type="button" data-add="new-achievement">＋ Add an achievement</button></div>
 </div>
 {% endmacro %}

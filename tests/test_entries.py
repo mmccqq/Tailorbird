@@ -120,6 +120,14 @@ def test_text_boxes_grow_with_their_text(client):
     assert "field-sizing: content" in rule and "min-height" in rule
 
 
+def test_each_achievement_has_the_note_between_its_title_and_its_box(client):
+    entry_id = add_entry("project", "Tide Clock", achievements=["I built it.", "I sold it."])
+    labels = re.findall(r'<label><span><span data-number.*?</label>', client.get(f"/library/entries/{entry_id}/edit").text, re.S)
+    note = "What challenge or problem you faced, what you did, and what the result was."
+    assert len(labels) == 3  # the two saved ones, and the one that Add an achievement copies
+    assert all(label.index("data-number") < label.index(note) < label.index("<textarea") for label in labels)
+
+
 def test_an_entry_has_at_most_twenty_own_fields(client):
     many = own(*(("", f"Field {i}", "x", "all") for i in range(21)))
     assert "at most 20 fields of your own" in client.post("/library/entries", data={**FIELDS, **many}).text

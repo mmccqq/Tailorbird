@@ -62,12 +62,15 @@ def fit(fields: list[dict[str, Any]], entry_type: dict[str, Any], follow: set[st
     type doesn't have stays after them, with its own name and who may see it.
 
     A text with the same name as a field of the type becomes that field, so a field that was removed and added again has
-    its text back. More AI steps see a text only for the field ids in "follow", after the user said yes.
+    its text back. Not the title: it is saved outside this list. More AI steps see a text only for the field ids in
+    "follow", after the user said yes.
     """
     left = list(fields)
     ids = {f["id"] for f in entry_type["fields"]}
     result = []
     for f in entry_type["fields"]:
+        if f["id"] == "title":
+            continue
         same = next((x for x in left if x["id"] == f["id"]), None) or next(
             (x for x in left if f["field_type"] == x["field_type"] == "text" and x["id"] not in ids
              and x["name"].casefold() == f["name"].casefold()), None)

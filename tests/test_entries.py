@@ -269,6 +269,30 @@ def test_stories_on_the_entry_page(client):
     assert library.get_entry(1) == before  # the entry itself didn't change
 
 
+def test_an_own_field_with_the_name_of_a_normal_field(client):
+    """It becomes that field. The page then goes to that field."""
+    add_entry("project", "Clock", summary="Built it")
+    page = save_part(client, 1, "own:new", own_name="lessons learned", own_value="Order early").text
+    assert library.get_entry(1)["own_list"] == [] and value(1, "lessons") == "Order early"
+    assert 'aria-label="Edit Lessons learned" autofocus' in page and page.count('role="status">Saved<') == 1
+    save_part(client, 1, "own:new", own_name="Team size", own_value="4")
+    page = save_part(client, 1, "own:new", own_name="Organization", own_value="Example Lab").text  # with another own field there
+    assert 'aria-label="Edit the name and details" autofocus' in page and value(1, "organization") == "Example Lab"
+    own = library.get_entry(1)["own_list"]
+    assert [p["name"] for p in own] == ["Team size"]
+    page = save_part(client, 1, f"own:{own[0]['id']}", own_name="Project background", own_value="A lab needed it").text  # renamed
+    assert library.get_entry(1)["own_list"] == [] and value(1, "background") == "A lab needed it"
+    assert 'aria-label="Edit Project background" autofocus' in page
+
+
+def test_an_own_field_with_the_name_of_the_title_stays_an_own_field(client):
+    """A project's title is called Name. The entry has a title already, so the text must not disappear behind it."""
+    add_entry("project", "Clock")
+    page = save_part(client, 1, "own:new", own_name="Name", own_value="Its old name was Tock").text
+    assert [p["name"] for p in library.get_entry(1)["own_list"]] == ["Name"] and library.get_entry(1)["title"] == "Clock"
+    assert "Its old name was Tock" in page and 'aria-label="Edit Name" autofocus' in page
+
+
 def test_confirm_and_remove(client):
     add_entry(confirmed=False)
     story = library.save_story("The outage", "I fixed it.", 1)

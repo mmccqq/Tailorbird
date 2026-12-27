@@ -324,6 +324,19 @@ def entry_page(request: Request, entry_id: int, read: bool = False, edit: str = 
     return _entry_page(request, entry, edit, read=read, at=at, saved=saved)
 
 
+def _saved_part(part: str, before: dict[str, Any], after: dict[str, Any]) -> str:
+    """The part to go back to after a save. A new row has its ID now, and an own field with the name of a field of the
+    type has become that field (see entry_types.fit)."""
+    kind = part.partition(":")[0]
+    rows = {"achievement": "achievements_list", "story": "stories_list", "own": "fields_list"}.get(kind)
+    old = {row["id"] for row in before[rows]} if rows else set()
+    for row in after[rows] if rows else []:
+        if row["id"] not in old:
+            became = kind == "own" and not library.is_own(row)
+            return f"{kind}:{row['id']}" if not became else "head" if row["id"] in entry_form.FACTS else row["id"]
+    return part
+
+
 @app.post("/library/entries/{entry_id}")
 async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
     """Save one part of an entry, or remove one of its achievements, own fields or stories."""
@@ -338,7 +351,6 @@ async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
     if errors:
         return _entry_page(request, entry, part, values, errors)
     kind, _, ident = part.partition(":")
-    name, rows = {"achievement": ("Achievement", "achievements_list"), "story": ("Story", "stories_list")}.get(kind, ("Field", "own_list"))
     if kind == "story":  # it has its own table, and can also be changed on its own page
         if ident != "new" and ident not in {str(s["id"]) for s in entry["stories_list"]}:
             raise HTTPException(404)
@@ -350,10 +362,9 @@ async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
         raise HTTPException(404)
     url = f"/library/entries/{entry_id}?at="
     if values["removed"]:
+        name = {"achievement": "Achievement", "story": "Story"}.get(kind, "Field")
         return go(url + quote(f"{kind}:new"), msg=f"{name} removed.")
-    if ident == "new":  # the last one in the list now
-        part = f"{kind}:{library.get_entry(entry_id)[rows][-1]['id']}"
-    return go(f"{url}{quote(part)}&saved=1")
+    return go(f"{url}{quote(_saved_part(part, entry, library.get_entry(entry_id)))}&saved=1")
 
 
 @app.post("/library/entries/{entry_id}/confirm")

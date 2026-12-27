@@ -49,7 +49,7 @@
 <h1 class="break">{{ 'Edit ' ~ entry.title if entry else 'New entry' }}</h1>
 {% if not entry %}<p class="muted">Is it in a folder, a file or a Lark page already? <a href="/library/import">Import it</a>, and the AI writes the entry.</p>{% endif %}
 
-<form method="post" action="/library/entries{{ '/' ~ entry.id if entry }}" novalidate data-form {{ 'data-unsaved' if typed }}>
+<form method="post" action="/library/entries{{ '/' ~ entry.id if entry }}" class="tall-text" novalidate data-form {{ 'data-unsaved' if typed }}>
   {% for ident in v.removed %}<input type="hidden" name="removed" value="{{ ident }}">{% endfor %}
   <section class="card">
     <h2>Details</h2>

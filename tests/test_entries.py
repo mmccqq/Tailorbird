@@ -111,6 +111,15 @@ def test_errors_keep_everything_typed_and_save_nothing(client):
     assert "Choose a type." in client.post("/library/entries", data={**FIELDS, "type": ""}).text
 
 
+def test_text_boxes_grow_with_their_text(client):
+    entry_id = add_entry("project", "Tide Clock")
+    for url in [f"/library/entries/{entry_id}/edit", "/library/stories/new"]:
+        form = re.search(r"<form[^>]*data-form.*?</form>", client.get(url).text, re.S).group()
+        assert "<textarea" in form and 'class="tall-text"' in form.split(">")[0], url
+    rule = re.search(r"\.tall-text textarea \{(.*?)\}", client.get("/static/style.css").text, re.S).group(1)
+    assert "field-sizing: content" in rule and "min-height" in rule
+
+
 def test_an_entry_has_at_most_twenty_own_fields(client):
     many = own(*(("", f"Field {i}", "x", "all") for i in range(21)))
     assert "at most 20 fields of your own" in client.post("/library/entries", data={**FIELDS, **many}).text

@@ -269,6 +269,23 @@ def test_stories_on_the_entry_page(client):
     assert library.get_entry(1) == before  # the entry itself didn't change
 
 
+def test_after_a_removal_the_focus_goes_to_the_next_one(client):
+    """It moves up into the empty place, so the page doesn't have to scroll."""
+    add_entry(achievements=["First", "Second", "Third"], own=[("Team size", "4", "all"), ("Budget", "None", "all")])
+    def remove(part):
+        page = client.post("/library/entries/1", params={"part": part}, data={"removed": part.partition(":")[2]}).text
+        assert " removed." in page and page.count("autofocus") == 1
+        return page
+    entry = library.get_entry(1)
+    first, second, third = (f"achievement:{a['id']}" for a in entry["achievements_list"])
+    assert f'edit={second.replace(":", "%3A")}" aria-label="Edit Achievement 1" autofocus' in remove(first)
+    assert 'edit=achievement%3Anew" autofocus' in remove(third)  # the last one: the button after it
+    assert 'edit=achievement%3Anew" autofocus' in remove(second)  # none left
+    own = entry["own_list"]
+    assert 'aria-label="Edit Budget" autofocus' in remove(f"own:{own[0]['id']}")
+    assert 'edit=achievement%3Anew" autofocus' in remove(first)  # it was removed in another tab already
+
+
 def test_an_own_field_with_the_name_of_a_normal_field(client):
     """It becomes that field. The page then goes to that field."""
     add_entry("project", "Clock", summary="Built it")

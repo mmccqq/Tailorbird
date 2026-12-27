@@ -345,12 +345,12 @@
       const part = el.closest("[data-part]"), partBefore = partTop(part);
       main.replaceChildren(...fresh.childNodes);
       if (before !== undefined && tableTop() !== undefined) scrollBy(0, tableTop() - before);
-      if (part) {  // the part that was opened or closed stays where it was. A new one has another name after Save
-        const after = partTop(main.querySelector(`[data-part="${part.dataset.part}"]`) || main.querySelector("[autofocus]")?.closest("[data-part]"));
+      const next = main.querySelector("[aria-invalid=true]") || main.querySelector("[autofocus]");
+      if (part) {  // the part that was used stays where it was. If it is gone or has a new name, what gets the focus takes its place
+        const after = partTop(main.querySelector(`[data-part="${part.dataset.part}"]`) || next?.closest("[data-part]") || next);
         if (after !== undefined) scrollBy(0, after - partBefore);
       }
       unsaved = main.querySelector("form[data-unsaved]");
-      const next = main.querySelector("[aria-invalid=true]") || main.querySelector("[autofocus]");
       if (next) next.focus();
       else {  // the button that was used may be gone: stay at its row, so the Tab key goes on from there
         const rows = tables().at(table)?.rows;

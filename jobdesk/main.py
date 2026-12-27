@@ -362,8 +362,10 @@ async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
         raise HTTPException(404)
     url = f"/library/entries/{entry_id}?at="
     if values["removed"]:
-        name = {"achievement": "Achievement", "story": "Story"}.get(kind, "Field")
-        return go(url + quote(f"{kind}:new"), msg=f"{name} removed.")
+        name, rows = {"achievement": ("Achievement", "achievements_list"), "story": ("Story", "stories_list")}.get(kind, ("Field", "own_list"))
+        ids = [str(row["id"]) for row in entry[rows]]
+        after = ids[ids.index(ident) + 1:] if ident in ids else []  # the next one moves up into its place
+        return go(url + quote(f"{kind}:{after[0] if after else 'new'}"), msg=f"{name} removed.")
     return go(f"{url}{quote(_saved_part(part, entry, library.get_entry(entry_id)))}&saved=1")
 
 

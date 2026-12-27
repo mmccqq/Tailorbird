@@ -47,12 +47,12 @@
 {% if entries %}
 <div class="list-scroll">
 <table class="card list">
-  <tr><th>ID</th><th>Entry</th><th>Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
+  <tr><th>ID</th><th>Entry</th><th class="wide-only">Type</th><th class="wide-only">Dates</th><th class="wide-only">Achievements</th><th>Status</th></tr>
   {% for e in entries %}
     <tr data-href="/library/entries/{{ e.id }}">
       <td class="small muted id">#{{ e.id }}</td>
       <td><a href="/library/entries/{{ e.id }}"><strong>{{ e.title }}</strong></a>{% if e.organization %} <span class="muted">· {{ e.organization }}</span>{% endif %}</td>
-      <td><span class="tag">{{ e.type_name }}</span></td>
+      <td class="wide-only"><span class="tag">{{ e.type_name }}</span></td>
       <td class="small wide-only dates-cell">{{ e.dates or '—' }}</td>
       <td class="small wide-only">{% set drafts = e.achievements_list|rejectattr('confirmed')|list|length %}{{ e.achievements_list|length or '—' }}{% if drafts %} · {{ drafts }} draft{{ '' if drafts == 1 else 's' }}{% endif %}</td>
       <td>{{ entry_status(e) }}</td>

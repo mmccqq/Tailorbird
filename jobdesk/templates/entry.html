@@ -39,29 +39,31 @@
 </div>
 {% endmacro %}
 
-{% macro achievement(a, title) %}
-{% set part = 'achievement:' ~ (a.id or 'new') %}
+{# One achievement or lesson, see ROWS in services/entry_form.py. #}
+{% macro one_row(look, row, title) %}
+{% set part = look.one ~ ':' ~ (row.id or 'new') %}{% set name = look.one ~ '_text' %}{% set key = look.one ~ '-0' %}{% set help = look.one ~ '-help' %}
 <div class="ach" data-part="{{ part }}">
-  <div class="sec"><h4>{{ title }}</h4>{% if a.draft %}<span class="status lib-draft">Draft</span>{% endif %}{{ edit_link(part, title) }}
-    {% if edit != part %}<form method="post" action="{{ here }}?part={{ part|urlencode }}"><input type="hidden" name="removed" value="{{ a.id }}"><button class="link edit remove" aria-label="Remove {{ title }}" data-confirm="Remove this achievement? Saved resumes that cite it keep their text. You can’t undo this.">Remove…</button></form>{% endif %}</div>
+  <div class="sec"><h4>{{ title }}</h4>{% if row.draft %}<span class="status lib-draft">Draft</span>{% endif %}{{ edit_link(part, title) }}
+    {% if edit != part %}<form method="post" action="{{ here }}?part={{ part|urlencode }}"><input type="hidden" name="removed" value="{{ row.id }}"><button class="link edit remove" aria-label="Remove {{ title }}" data-confirm="Remove this {{ look.one }}? {{ look.kept }}You can’t undo this.">Remove…</button></form>{% endif %}</div>
   {% if edit == part %}{% call editor(part) %}
-    <div class="help" id="achievement-help">What challenge or problem you faced, what you did, and what the result was.</div>
-    <input type="hidden" name="achievement_id" value="{{ a.id }}">
-    <textarea name="achievement_text" rows="2" aria-label="{{ title }}" autofocus{{ attrs(errors, 'achievement-0') or ' aria-describedby="achievement-help"'|safe }}>{{ a.text }}</textarea>
-    {{ note(errors, 'achievement-0') }}
-    {% if a.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ a.id }}" {{ 'checked' if a.ok }}> This achievement is true (confirm)</label>{% endif %}
+    <div class="help" id="{{ help }}">{{ look.help }}</div>
+    <input type="hidden" name="{{ look.one }}_id" value="{{ row.id }}">
+    <textarea name="{{ name }}" rows="2" aria-label="{{ title }}" autofocus{{ attrs(errors, key) or (' aria-describedby="' ~ help ~ '"')|safe }}>{{ row.text }}</textarea>
+    {{ note(errors, key) }}
+    {% if row.draft %}<label class="check"><input type="checkbox" name="achievement_ok" value="{{ row.id }}" {{ 'checked' if row.ok }}> This achievement is true (confirm)</label>{% endif %}
   {% endcall %}
-  {% else %}<p class="pre">{{ a.text }}</p>{% endif %}
+  {% else %}<p class="pre">{{ row.text }}</p>{% endif %}
 </div>
 {% endmacro %}
 
-{% macro achievements(f) %}
-{% set one = 'Achievement' if f.name == 'Achievements' else f.name %}
+{% macro rows_of(f) %}
+{% set look, rows = ROWS[f.field_type], v[f.field_type] %}
+{% set one, new = look.one|capitalize if f.name in look.usual else f.name, look.one ~ ':new' %}
 <h3>{{ f.name }}</h3>
-{% for a in v.achievements %}{{ achievement(a, one ~ (' ' ~ loop.index if v.achievements|length > 1 else '')) }}{% endfor %}
-{% if v.achievements|selectattr('draft')|list %}<p class="muted small">The AI doesn’t use a draft until you confirm it. Click its Edit.</p>{% endif %}
-{% if edit == 'achievement:new' %}{{ achievement(v.new_achievements, 'New achievement') }}
-{% else %}<a class="btn small" href="{{ here }}?edit=achievement%3Anew"{{ ' autofocus' if at == 'achievement:new' }}>＋ Add an achievement</a>{% endif %}
+{% for row in rows %}{{ one_row(look, row, one ~ (' ' ~ loop.index if rows|length > 1 else '')) }}{% endfor %}
+{% if rows|selectattr('draft')|list %}<p class="muted small">The AI doesn’t use a draft until you confirm it. Click its Edit.</p>{% endif %}
+{% if edit == new %}{{ one_row(look, v['new_' ~ f.field_type], 'New ' ~ look.one) }}
+{% else %}<a class="btn small" href="{{ here }}?edit={{ new|urlencode }}"{{ ' autofocus' if at == new }}>＋ {{ look.add }}</a>{% endif %}
 {% if SEEN_HELP[f.seen_by] %}<p class="muted small">{{ SEEN_HELP[f.seen_by] }}</p>{% endif %}
 {% endmacro %}
 
@@ -150,8 +152,8 @@
 <section class="card detail">
   {% set missing = [] %}
   {% for f in v.body %}
-    {% if f.field_type == 'achievements' %}
-      {% if v.achievements or edit == 'achievement:new' %}{{ achievements(f) }}{% else %}{% set _ = missing.append(('achievement:new', f.name)) %}{% endif %}
+    {% if f.field_type in ROWS %}{% set new = ROWS[f.field_type].one ~ ':new' %}
+      {% if v[f.field_type] or edit == new %}{{ rows_of(f) }}{% else %}{% set _ = missing.append((new, f.name)) %}{% endif %}
     {% elif f.value or edit == f.id %}{{ one_field(f) }}
     {% else %}{% set _ = missing.append((f.id, f.name)) %}{% endif %}
   {% endfor %}

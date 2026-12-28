@@ -61,6 +61,7 @@ def _decorate(entry: dict[str, Any], types: dict[str, dict[str, Any]], stories: 
         "type_name": entry_type["name"], "section": entry_type["section"], "built_in": entry_type["built_in"],
         "skills_list": by_id.get("skills", {}).get("value", []),
         "achievements_list": by_id.get("achievements", {}).get("value", []),
+        "lessons_list": by_id.get("lessons", {}).get("value", []),
         "link": by_id.get("link", {}), "own_list": [f for f in fields if is_own(f)],
         "sources_list": db.loads(entry["sources"], []), "gaps_list": db.loads(entry["gaps"], []),
         "stories_list": [s for s in stories if s["entry_id"] == entry["id"]],

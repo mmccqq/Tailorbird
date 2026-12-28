@@ -15,7 +15,7 @@ from .. import config, db
 SECTIONS = {"experience": "Experience", "projects": "Projects", "coursework": "Relevant coursework",
             "backs": "No section, but the AI reads it", "education": "Education"}
 OWN_SECTIONS = {key: name for key, name in SECTIONS.items() if key != "education"}  # that section is fixed text
-FIELD_TYPES = {"text": "Plain text", "skills": "Skills", "achievements": "Achievements", "link": "Link"}
+FIELD_TYPES = {"text": "Plain text", "skills": "Skills", "achievements": "Achievements", "lessons": "Lessons", "link": "Link"}
 SEEN_BY = {"all": "All AI steps", "letter": "Letter and interview only", "me": "Only me"}
 SEEN_HELP = {"letter": "Only the cover letter and interview steps get this.", "me": "No AI step gets this."}
 _WIDTH = ("me", "letter", "all")
@@ -57,13 +57,20 @@ def definition(field_id: str) -> dict[str, Any] | None:
     return min(found, key=lambda f: _WIDTH.index(f["seen_by"]), default=None)
 
 
+def new_rows(field_type: str, texts: list[str]) -> list[dict[str, Any]]:
+    """Texts as the value of an Achievements or Lessons field. Only an achievement can be a draft, so only that one says
+    that it is confirmed."""
+    more = {"confirmed": True} if field_type == "achievements" else {}
+    return [{"id": uuid.uuid4().hex[:12], "text": text, **more} for text in texts if text]
+
+
 def fit(fields: list[dict[str, Any]], entry_type: dict[str, Any], follow: set[str] = frozenset()) -> list[dict[str, Any]]:
     """An entry's fields in the order and with the names of its type. Nothing is ever dropped: text in a field that the
     type doesn't have stays after them, with its own name and who may see it.
 
     A text with the same name as a field of the type becomes that field, so a field that was removed and added again has
-    its text back. Not the title: it is saved outside this list. More AI steps see a text only for the field ids in
-    "follow", after the user said yes.
+    its text back, for Lessons as one lesson. Not the title: it is saved outside this list. More AI steps see a text only
+    for the field ids in "follow", after the user said yes.
     """
     left = list(fields)
     ids = {f["id"] for f in entry_type["fields"]}
@@ -72,11 +79,13 @@ def fit(fields: list[dict[str, Any]], entry_type: dict[str, Any], follow: set[st
         if f["id"] == "title":
             continue
         same = next((x for x in left if x["id"] == f["id"]), None) or next(
-            (x for x in left if f["field_type"] == x["field_type"] == "text" and x["id"] not in ids
+            (x for x in left if f["field_type"] in ("text", "lessons") and x["field_type"] == "text" and x["id"] not in ids
              and x["name"].casefold() == f["name"].casefold()), None)
         if same:
             left.remove(same)
             seen_by = f["seen_by"] if f["id"] in follow or wider(same["seen_by"], f["seen_by"]) else same["seen_by"]
+            if f["field_type"] == "lessons" and same["field_type"] == "text":
+                same = {**same, "field_type": "lessons", "value": new_rows("lessons", [same["value"]])}
             result.append({**same, "id": f["id"], "name": f["name"], "seen_by": seen_by})
     return result + left
 
@@ -168,7 +177,7 @@ def problems(values: dict[str, Any], entry_type: dict[str, Any] | None = None) -
 
 
 def _with_ids(fields: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Give new fields their id. The app knows a Skills, Achievements or Link field by its field type."""
+    """Give new fields their id. The app knows every field but a plain text by its field type."""
     result = []
     taken = {f["id"] for f in fields if f["field_type"] == "text" and f["id"] not in FIELD_TYPES}
     for f in fields:

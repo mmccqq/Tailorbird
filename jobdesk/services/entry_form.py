@@ -16,6 +16,15 @@ MAX_VALUE = 2000
 STORY_TITLE = "Write a title, so you can find this story."
 FACTS = ("organization", "location", "dates", "gpa")  # shown under the title, and edited together with it
 
+# The fields with several texts, each with its own Edit. one: the word for one of them, if the field has a usual name.
+ROWS = {
+    "achievements": {"one": "achievement", "add": "Add an achievement", "usual": ("Achievements",),
+                     "help": "What challenge or problem you faced, what you did, and what the result was.",
+                     "kept": "Saved resumes that cite it keep their text. "},
+    "lessons": {"one": "lesson", "add": "Add a lesson", "usual": ("Lessons", "Lessons learned"),
+                "help": "What you learned, or what you would do better next time.", "kept": ""},
+}
+
 # How the known fields look in the form: rows (0 is one line), a hint next to the name, and a help line.
 LOOK = {
     "organization": (0, "", ""), "location": (0, "", ""), "dates": (0, "", ""), "gpa": (0, "", ""),
@@ -24,7 +33,6 @@ LOOK = {
     "results": (3, "(one per line)", ""),
     "topics": (2, "", "What the course was about."),
     "courses": (4, "(one per line)", ""),
-    "lessons": (3, "", ""),
     "skills": (2, "(comma-separated)", "Each one also goes into your skills list."),
     "link": (0, "", "The project’s page or code. No AI step gets it."),
 }
@@ -45,19 +53,19 @@ def split_skills(text: str) -> list[str]:
 
 def blank() -> dict[str, Any]:
     """New entry. It counts as confirmed, because the user writes it."""
-    return {"type": "", "title": "", "texts": {}, "public": False, "achievements": [{"id": "", "text": ""}], "own": [],
+    return {"type": "", "title": "", "texts": {}, "public": False, **{kind: [{"id": "", "text": ""}] for kind in ROWS}, "own": [],
             "sources": "", "gaps": "", "confirmed": True, "removed": []}
 
 
 def from_entry(entry: dict[str, Any]) -> dict[str, Any]:
     fields = entry["fields_list"]
-    achievements = [{"id": a["id"], "text": a["text"], "draft": not a["confirmed"]} for a in entry["achievements_list"]]
     return {
         "type": entry["type"], "title": entry["title"], "confirmed": bool(entry["confirmed"]), "removed": [],
         "texts": {f["id"]: ", ".join(f["value"]) if f["field_type"] == "skills" else f["value"]
-                  for f in fields if not library.is_own(f) and f["field_type"] != "achievements"},
+                  for f in fields if not library.is_own(f) and f["field_type"] not in ROWS},
         "public": bool(entry["link"].get("public")),
-        "achievements": achievements or [{"id": "", "text": ""}],
+        "achievements": [{"id": a["id"], "text": a["text"], "draft": not a["confirmed"]} for a in entry["achievements_list"]],
+        "lessons": entry["lessons_list"],
         "own": [f for f in fields if library.is_own(f)],
         "sources": "\n".join(s["ref"] for s in entry["sources_list"]), "gaps": "\n".join(entry["gaps_list"]),
     }
@@ -69,8 +77,9 @@ def from_form(data: FormData, entry: dict[str, Any] | None = None) -> dict[str, 
     An incomplete row stops the save (strict), so typed text is never dropped without a word."""
     drafts = {a["id"] for a in entry["achievements_list"] if not a["confirmed"]} if entry else set()
     ticked = set(data.getlist("achievement_ok"))
-    achievements = [{"id": ident, "text": clean(text), "draft": ident in drafts, "ok": ident in ticked}
-                    for ident, text in zip(data.getlist("achievement_id"), data.getlist("achievement_text"), strict=True)]
+    rows = {kind: [{"id": ident, "text": clean(text), "draft": ident in drafts, "ok": ident in ticked}
+                   for ident, text in zip(data.getlist(f"{look['one']}_id"), data.getlist(f"{look['one']}_text"), strict=True)]
+            for kind, look in ROWS.items()}
     own = [{"id": ident, "field_type": "text", "name": " ".join(name.split()), "value": clean(value), "seen_by": seen}
            for ident, name, value, seen in zip(*(data.getlist(f"own_{key}") for key in ("id", "name", "value", "seen_by")),
                                                strict=True)]
@@ -79,11 +88,11 @@ def from_form(data: FormData, entry: dict[str, Any] | None = None) -> dict[str, 
     values = {
         **{key: clean(data.get(key)) for key in ("type", "title", "sources", "gaps") if key in data or not entry},
         "texts": {key.removeprefix("field-"): clean(value) for key, value in data.items() if key.startswith("field-")},
-        "public": data.get("public") == "on", "achievements": achievements, "own": own, "stories": stories,
+        "public": data.get("public") == "on", **rows, "own": own, "stories": stories,
         "removed": data.getlist("removed"),
     }
     if not entry:
-        values |= {"confirmed": data.get("confirmed") == "on", "achievements": achievements or [{"id": "", "text": ""}]}
+        values |= {"confirmed": data.get("confirmed") == "on", **{kind: rows[kind] or [{"id": "", "text": ""}] for kind in ROWS}}
     return values
 
 
@@ -107,9 +116,8 @@ def layout(values: dict[str, Any], entry: dict[str, Any] | None) -> dict[str, li
     asks = [shown(f) for f in entry_type["fields"]]
     ids = {f["id"] for f in asks}
     filled = {key for key, text in values["texts"].items() if text}
-    if any(a["text"] or a["id"] for a in values["achievements"]):
-        filled.add("achievements")
-    order = [*saved, *(key for key in [*values["texts"], "achievements"] if key not in saved)]
+    filled |= {kind for kind in ROWS if any(row["text"] or row["id"] for row in values[kind])}
+    order = [*saved, *(key for key in [*values["texts"], *ROWS] if key not in saved)]
     more = [saved.get(key) or entry_types.definition(key) for key in order if key in filled and key not in ids]
     return {"asks": asks, "more": [shown(f) for f in more if f]}
 
@@ -119,14 +127,13 @@ def for_page(entry: dict[str, Any], sent: dict[str, Any] | None = None) -> dict[
 
     head: the title and the facts under it. body: the other fields that the type asks for or that have text.
     """
-    values, sent = from_entry(entry), sent or {"texts": {}, "achievements": [], "own": [], "stories": []}
+    values, sent = from_entry(entry), sent or {"texts": {}, **{kind: [] for kind in ROWS}, "own": [], "stories": []}
     values |= {key: sent[key] for key in ("type", "title", "sources", "gaps") if key in sent}
     values["texts"] = {**values["texts"], **sent["texts"]}
     if "link" in sent["texts"]:
         values["public"] = sent["public"]
-    values["achievements"] = [a for a in values["achievements"] if a["id"]]
     values["stories"] = [{**s, "id": str(s["id"])} for s in entry["stories_list"]]
-    empty = {"achievements": {"id": "", "text": ""}, "own": {"id": "", "name": "", "value": "", "seen_by": "all"},
+    empty = {**{kind: {"id": "", "text": ""} for kind in ROWS}, "own": {"id": "", "name": "", "value": "", "seen_by": "all"},
              "stories": {"id": "", "title": "", "text": ""}}
     for key, blank_row in empty.items():
         typed = {row["id"]: row for row in sent[key]}
@@ -155,9 +162,10 @@ def problems(values: dict[str, Any], entry: dict[str, Any] | None = None) -> dic
     url = values["texts"].get("link", "")
     if url and (not url.startswith(("https://", "http://")) or not jobs.clean_url(url)):
         found["field-link"] = "Use the full link, starting with https:// or http://."
-    for i, a in enumerate(values["achievements"]):
-        if entry and not a["text"]:
-            found[f"achievement-{i}"] = f"Write the text, or click Cancel{' and remove this achievement' if a['id'] else ''}."
+    for kind, look in ROWS.items():
+        for i, row in enumerate(values[kind]):
+            if entry and not row["text"]:
+                found[f"{look['one']}-{i}"] = f"Write the text, or click Cancel{' and remove this ' + look['one'] if row['id'] else ''}."
     for i, p in enumerate(values["own"]):
         if not (p["name"] or p["value"] or entry):
             continue
@@ -180,17 +188,17 @@ def problems(values: dict[str, Any], entry: dict[str, Any] | None = None) -> dic
     return found
 
 
-def _achievements(saved: list[dict[str, Any]], values: dict[str, Any]) -> list[dict[str, Any]]:
-    typed = {a["id"]: a for a in values["achievements"] if a["id"]}
+def _rows(kind: str, saved: list[dict[str, Any]], values: dict[str, Any]) -> list[dict[str, Any]]:
+    typed = {row["id"]: row for row in values[kind] if row["id"]}
     result = []
-    for a in saved:
-        if a["id"] in values["removed"]:
+    for old in saved:
+        if old["id"] in values["removed"]:
             continue
-        row = typed.pop(a["id"], None)
-        result.append({**a, "text": row["text"], "confirmed": a["confirmed"] or bool(row.get("ok"))} if row else a)
+        row = typed.pop(old["id"], None)
+        result.append({**old, "text": row["text"], **({"confirmed": True} if row.get("ok") else {})} if row else old)
     # New ones, and a changed one that was removed elsewhere in the meantime: the typed text is not lost.
-    new = [a for a in values["achievements"] if not a["id"] or a["id"] in typed]
-    return result + [{"id": uuid.uuid4().hex[:12], "confirmed": True, "text": a["text"]} for a in new if a["text"]]
+    new = [row for row in values[kind] if not row["id"] or row["id"] in typed]
+    return result + entry_types.new_rows(kind, [row["text"] for row in new])
 
 
 def _own(saved: list[dict[str, Any]], values: dict[str, Any]) -> list[dict[str, Any]]:
@@ -209,11 +217,13 @@ def _fields(saved: list[dict[str, Any]], values: dict[str, Any], entry_type: dic
         if field is None:
             continue
         value = split_skills(text) if field["field_type"] == "skills" else text
+        if field["field_type"] == "lessons":  # from a page that was open since before there could be several
+            value = entry_types.new_rows("lessons", [text])
         result[key] = {**field, "value": value, **({"public": values["public"]} if key == "link" else {})}
-    achievements = _achievements(result.get("achievements", {}).get("value", []), values)
-    field = result.get("achievements") or known.get("achievements") or entry_types.definition("achievements")
-    if field:
-        result["achievements"] = {**field, "value": achievements}
+    for kind in ROWS:
+        field = result.get(kind) or known.get(kind) or entry_types.definition(kind)
+        if field:
+            result[kind] = {**field, "value": _rows(kind, result.get(kind, {}).get("value", []), values)}
     own = _own([f for f in saved if library.is_own(f)], values)
     return entry_types.fit([f for f in result.values() if f["value"]] + own, entry_type)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any, Iterator
@@ -280,6 +281,21 @@ def init_db() -> None:
         for t in config.built_in_types():
             conn.execute("INSERT OR IGNORE INTO entry_types (key, name, section, fields, show, built_in) VALUES (?, ?, ?, ?, ?, 1)",
                          (t["key"], t["name"], t["section"], dumps(t["fields"]), int(t["show"])))
+        _several_lessons(conn)
+
+
+def _several_lessons(conn: sqlite3.Connection) -> None:
+    """Lessons learned was one text and is a list now. A saved text becomes the first lesson, unchanged."""
+    for table in ("entry_types", "library_entries"):
+        for row in conn.execute(f"SELECT rowid AS at, fields FROM {table}").fetchall():
+            fields = loads(row["fields"], [])
+            old = [f for f in fields if f["id"] == "lessons" and f["field_type"] == "text"]
+            for f in old:
+                f["field_type"] = "lessons"
+                if "value" in f:  # a type only names the field
+                    f["value"] = [{"id": uuid.uuid4().hex[:12], "text": f["value"]}]
+            if old:
+                conn.execute(f"UPDATE {table} SET fields = ? WHERE rowid = ?", (dumps(fields), row["at"]))
 
 
 def _start_new_library() -> None:

@@ -13,7 +13,7 @@ The types, and the fields each one has:
 The fields:
 - Names, dates, places and grades exactly as written. Leave a field empty when the document doesn't say it.
 - summary: two to four sentences in the user's first-person voice ("I built…"): what it is and what the user did. Only one summary, and nothing that another field already says.
-- background (project): why it existed and who it was for. results (project): one outcome each, every number exactly as written. lessons (project): what the user says they learned.
+- background (project): why it existed and who it was for. results (project): one outcome each, every number exactly as written. lessons (project): what the user says they learned, one lesson each. Otherwise an empty list.
 - topics (course): what the course was about, as one text. courses (education): one course name each. A course that is only named under a degree goes here, and gets no entry of its own.
 - skills: one tool, language or method each, by its usual short name. Only those the document connects to this item. A topic that a course only explained is a topic, not a skill.
 - achievements: what the user did. An outcome of a job goes here, because a job has no results field.

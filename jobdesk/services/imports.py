@@ -4,7 +4,6 @@ user has confirmed them."""
 from __future__ import annotations
 
 import re
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -123,8 +122,8 @@ def _fields(item: dict[str, Any], entry_type: dict[str, Any]) -> list[dict[str, 
             continue
         if f["field_type"] == "skills":
             value = entry_form.split_skills(",".join(value))
-        elif f["field_type"] == "achievements":
-            value = [{"id": uuid.uuid4().hex[:12], "text": text.strip(), "confirmed": True} for text in value if text.strip()]
+        elif f["field_type"] in entry_form.ROWS:
+            value = entry_types.new_rows(f["field_type"], [text.strip() for text in value])
         elif isinstance(value, list):
             value = "\n".join(" ".join(x.split()) for x in value if x.strip())
         else:

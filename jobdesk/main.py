@@ -120,6 +120,7 @@ templates.env.globals["STATUSES"] = applications.STATUSES
 templates.env.globals["SEEN_BY"] = entry_types.SEEN_BY
 templates.env.globals["SEEN_HELP"] = entry_types.SEEN_HELP
 templates.env.globals["PER_LINE"] = config.PER_LINE
+templates.env.globals["ROWS"] = entry_form.ROWS
 templates.env.tests["readable"] = sources.can_read
 templates.env.globals["copy_label"] = config.COPY_LABEL
 
@@ -328,18 +329,21 @@ def _saved_part(part: str, before: dict[str, Any], after: dict[str, Any]) -> str
     """The part to go back to after a save. A new row has its ID now, and an own field with the name of a field of the
     type has become that field (see entry_types.fit)."""
     kind = part.partition(":")[0]
-    rows = {"achievement": "achievements_list", "story": "stories_list", "own": "fields_list"}.get(kind)
+    rows = {"achievement": "achievements_list", "lesson": "lessons_list", "story": "stories_list", "own": "fields_list"}.get(kind)
     old = {row["id"] for row in before[rows]} if rows else set()
     for row in after[rows] if rows else []:
         if row["id"] not in old:
-            became = kind == "own" and not library.is_own(row)
-            return f"{kind}:{row['id']}" if not became else "head" if row["id"] in entry_form.FACTS else row["id"]
+            if kind != "own" or library.is_own(row):
+                return f"{kind}:{row['id']}"
+            if row["id"] == "lessons":
+                return f"lesson:{row['value'][0]['id']}"
+            return "head" if row["id"] in entry_form.FACTS else row["id"]
     return part
 
 
 @app.post("/library/entries/{entry_id}")
 async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
-    """Save one part of an entry, or remove one of its achievements, own fields or stories."""
+    """Save one part of an entry, or remove one of its achievements, lessons, own fields or stories."""
     entry = library.get_entry(entry_id)
     if entry is None:
         raise HTTPException(404)
@@ -362,7 +366,8 @@ async def save_entry(request: Request, entry_id: int, part: str = "") -> Any:
         raise HTTPException(404)
     url = f"/library/entries/{entry_id}?at="
     if values["removed"]:
-        name, rows = {"achievement": ("Achievement", "achievements_list"), "story": ("Story", "stories_list")}.get(kind, ("Field", "own_list"))
+        name, rows = {"achievement": ("Achievement", "achievements_list"), "lesson": ("Lesson", "lessons_list"),
+                      "story": ("Story", "stories_list")}.get(kind, ("Field", "own_list"))
         ids = [str(row["id"]) for row in entry[rows]]
         after = ids[ids.index(ident) + 1:] if ident in ids else []  # the next one moves up into its place
         return go(url + quote(f"{kind}:{after[0] if after else 'new'}"), msg=f"{name} removed.")

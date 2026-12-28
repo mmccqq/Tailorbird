@@ -12,7 +12,7 @@ The entry:
 - background: why the project exists and who it is for, if a file says so.
 - results: only outcomes stated in the files (test counts, metrics, users, performance numbers), one each. Keep numbers exactly.
 - skills: the languages, frameworks, services and tools the project really uses, one each, by their usual short name. Not what is only planned.
-- lessons: what the user says they learned, if a file says so.
+- lessons: what the user says they learned, one lesson each, if a file says so. Otherwise an empty list.
 - stories: only if the files tell how a problem came up and how it was solved. title, and one text with the situation, what the user did and how it ended.
 - gaps: the missing information that would help a resume, such as results, the role or the number of users.
 - files_consulted: the relative paths of the files you read.

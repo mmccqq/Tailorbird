@@ -4,7 +4,6 @@ the user sees it, and nothing in the entry changes until the user chooses."""
 from __future__ import annotations
 
 import re
-import uuid
 from collections import Counter
 from datetime import datetime
 from typing import Any
@@ -42,7 +41,7 @@ def open_fields(entry: dict[str, Any]) -> list[dict[str, Any]]:
 def items(field: dict[str, Any]) -> list[str]:
     """A field's texts, one for each item of a list."""
     value = field["value"]
-    if field["field_type"] == "achievements":
+    if field["field_type"] in entry_form.ROWS:
         return [a["text"] for a in value]
     if field["field_type"] == "skills":
         return list(value)
@@ -149,9 +148,9 @@ def _use(s: dict[str, Any], entry: dict[str, Any], stories: list[tuple[str, str]
     if kind == "skills":
         value = [*field["value"], new] if add else [new if x == old else x for x in field["value"]]
         field["value"] = entry_form.split_skills(",".join(value))
-    elif kind == "achievements" and add:
-        field["value"] = [*field["value"], {"id": uuid.uuid4().hex[:12], "text": new, "confirmed": True}]
-    elif kind == "achievements":
+    elif kind in entry_form.ROWS and add:
+        field["value"] = [*field["value"], *entry_types.new_rows(kind, [new])]
+    elif kind in entry_form.ROWS:
         field["value"] = [{**a, "text": a["text"].replace(old, new, 1)} for a in field["value"]]
     elif add:
         field["value"] = (field["value"] + ("\n" if field["id"] in config.PER_LINE else " ") + new).strip()

@@ -283,6 +283,8 @@ def format_entries(entries: list[dict[str, Any]], letter: bool = False) -> str:
             elif f["field_type"] == "achievements":  # on one line, so a quote across two lines can still be found
                 lines += ["Achievement " + db.dumps({**a, "text": " ".join(a["text"].split())})
                           for a in f["value"] if a["confirmed"]]
+            elif f["field_type"] == "lessons":
+                lines += [f"{f['name']}: {x['text']}" for x in f["value"]]
             elif f["id"] in config.PER_LINE:
                 lines.append(f"{f['name']}:\n" + "\n".join(f"- {x}" for x in f["value"].splitlines() if x.strip()))
             else:

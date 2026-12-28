@@ -36,7 +36,7 @@ def value(entry_id: int, field: str):
 def asked(page: str) -> list[str]:
     """The fields a form asks for, by name, in order. "More fields" are not part of it."""
     card = re.sub(r"<template.*?</template>", "", page.split("<h2>Details</h2>")[1].split("</section>")[0], flags=re.S)
-    return [m[1] or m[2] for m in re.finditer(r'name="(?:field-)?([a-z]+)"|name="(achievement_text)"', card)]
+    return [m[1] or m[2] for m in re.finditer(r'name="(?:field-)?([a-z]+)"|name="((?:achievement|lesson)_text)"', card)]
 
 
 # ------------------------------------------------------------------ making and editing an entry
@@ -73,7 +73,7 @@ def test_new_entry_by_hand(client):
 
 @pytest.mark.parametrize("key,fields", [
     ("work", "type title organization location dates summary skills achievement_text sources"),
-    ("project", "type title organization summary background results skills achievement_text lessons link public sources"),
+    ("project", "type title organization summary background results skills achievement_text lesson_text link public sources"),
     ("course", "type title organization dates topics skills achievement_text gpa sources"),
     ("education", "type title organization dates gpa courses sources"),
 ])
@@ -116,15 +116,19 @@ def test_text_boxes_grow_with_their_text(client):
     assert "field-sizing: content" in rule and "min-height" in rule
 
 
-def test_each_achievement_has_the_note_between_its_title_and_its_box(client):
-    entry_id = add_entry("project", "Tide Clock", achievements=["I built it.", "I sold it."])
-    note = "What challenge or problem you faced, what you did, and what the result was."
-    labels = re.findall(r"<label><span><span data-number.*?</label>",
-                        client.post("/library/entries", data={"type": "project", "redraw": "1"}).text, re.S)
+@pytest.mark.parametrize("one,note", [
+    ("achievement", "What challenge or problem you faced, what you did, and what the result was."),
+    ("lesson", "What you learned, or what you would do better next time."),
+])
+def test_each_achievement_and_lesson_has_the_note_between_its_title_and_its_box(client, one, note):
+    entry_id = add_entry("project", "Tide Clock", **{f"{one}s": ["I built it.", "I sold it."]})
+    labels = [label for label in re.findall(r"<label><span><span data-number.*?</label>",
+                                            client.post("/library/entries", data={"type": "project", "redraw": "1"}).text, re.S)
+              if f'name="{one}_text"' in label]
     assert len(labels) == 2  # the empty one, and the one that Add an achievement copies
     assert all(label.index("data-number") < label.index(note) < label.index("<textarea") for label in labels)
-    second = library.get_entry(entry_id)["achievements_list"][1]["id"]
-    for part, title in ((f"achievement:{second}", "Achievement 2"), ("achievement:new", "New achievement")):
+    second = library.get_entry(entry_id)[f"{one}s_list"][1]["id"]
+    for part, title in ((f"{one}:{second}", f"{one.capitalize()} 2"), (f"{one}:new", f"New {one}")):
         page = client.get(f"/library/entries/{entry_id}", params={"edit": part}).text
         assert page.index(f"<h4>{title}</h4>") < page.index(note) < page.index("<textarea") and page.count("<textarea") == 1
 
@@ -141,10 +145,10 @@ def test_each_part_shows_what_is_saved_and_changes_only_that_part(client):
     before = library.get_entry(1)
     text = prompts.format_entries([before])
     parts = re.findall(r'\?edit=([^"]+)"', client.get("/library/entries/1").text)
-    a, p = before["achievements_list"][0]["id"], before["own_list"][0]["id"]
+    a, p, n = before["achievements_list"][0]["id"], before["own_list"][0]["id"], before["lessons_list"][0]["id"]
     assert [part.replace("%3A", ":") for part in parts] == [
         "head", "summary", "results", f"achievement:{a}", f"achievement:{before['achievements_list'][1]['id']}", "achievement:new",
-        "lessons", "link", "background", "skills", f"own:{p}", "own:new", "story:new", "gaps", "source"]
+        f"lesson:{n}", "lesson:new", "link", "background", "skills", f"own:{p}", "own:new", "story:new", "gaps", "source"]
     for part in parts:
         if "new" in part:
             continue
@@ -154,14 +158,15 @@ def test_each_part_shows_what_is_saved_and_changes_only_that_part(client):
         assert {k for k in before if before[k] != after[k]} <= {"updated_at"}, part
         assert prompts.format_entries([after]) == text  # opening and saving never makes a match look out of date
     changes = {"head": {"title": "Tide Clock"}, "summary": {"field__summary": "New"}, "link": {"field__link": "https://example.org/new"},
-               f"achievement:{a}": {"achievement_text": "One, edited"}, f"own:{p}": {"own_value": "5"}, "source": {"sources": "/y"}}
+               f"achievement:{a}": {"achievement_text": "One, edited"}, f"lesson:{n}": {"lesson_text": "Ask early"}, f"own:{p}": {"own_value": "5"}, "source": {"sources": "/y"}}
     for part, change in changes.items():
         old = library.get_entry(1)
         assert ">Saved<" in save_part(client, 1, part, **change).text, part
         new = library.get_entry(1)
         same = {f["id"]: f for f in old["fields_list"]}
         changed = [f["id"] for f in new["fields_list"] if f != same[f["id"]]] + [k for k in ("title", "sources", "gaps", "type", "confirmed") if new[k] != old[k]]
-        assert changed == [{"head": "title", "source": "sources", f"achievement:{a}": "achievements", f"own:{p}": p}.get(part, part)]
+        assert changed == [{"head": "title", "source": "sources", f"achievement:{a}": "achievements", f"lesson:{n}": "lessons",
+                            f"own:{p}": p}.get(part, part)]
     assert library.get_entry(1)["gaps_list"] == ["Dates?"]
     # Missing information can be taken out, and no AI step ever gets it.
     assert "Dates?" not in text and "Dates?" in client.get("/library/entries/1").text
@@ -191,6 +196,45 @@ def test_achievements_keep_their_place_and_number(client):
     assert re.search(r'aria-label="Edit Achievement 4" autofocus>Edit</a> <span[^>]*>Saved<', page)  # the focus goes to the new one
     saved = library.get_entry(1)["achievements_list"]
     assert [a["id"] for a in saved][:3] == ids and [a["text"] for a in saved] == ["First, edited", "Second", "Third", "Fourth"]
+
+
+def test_several_lessons_each_with_its_own_edit_and_remove(client):
+    add_entry("project", "Clock", lessons=["Order early", "Ask first"])
+    one, two = (f"lesson:{x['id']}" for x in library.get_entry(1)["lessons_list"])
+    page = save_part(client, 1, "lesson:new", lesson_text=" Test on paper.\r\nThen build. ").text
+    assert re.findall(r"<h4>(.*?)</h4>", page) == ["Lesson 1", "Lesson 2", "Lesson 3"]
+    assert re.search(r'aria-label="Edit Lesson 3" autofocus>Edit</a> <span[^>]*>Saved<', page) and "＋ Add a lesson</a>" in page
+    save_part(client, 1, two, lesson_text="Ask two users first")
+    assert [x["text"] for x in library.get_entry(1)["lessons_list"]] == ["Order early", "Ask two users first", "Test on paper.\nThen build."]
+    for part, message in ((two, "Write the text, or click Cancel and remove this lesson."), ("lesson:new", "Write the text, or click Cancel.")):
+        page = save_part(client, 1, part, lesson_text=" ").text
+        assert message in page and page.count('class="editor') == 1 and len(library.get_entry(1)["lessons_list"]) == 3
+    page = client.get("/library/entries/1").text
+    assert 'data-confirm="Remove this lesson? You can’t undo this."' in page
+    page = client.post("/library/entries/1", params={"part": one}, data={"removed": one.partition(":")[2]}).text
+    assert "Lesson removed." in page and 'aria-label="Edit Lesson 1" autofocus' in page and "Order early" not in page
+    # Only the steps that write a letter or an answer get them, each one on its own.
+    entries = library.confirmed_entries()
+    assert "Lessons learned: Ask two users first\nLessons learned: Test on paper.\nThen build." in prompts.format_entries(entries, letter=True)
+    assert "Ask two users" not in prompts.format_entries(entries)
+
+
+def test_a_new_entry_with_several_lessons(client):
+    typed = {**FIELDS, "lesson_id": ["", "", ""], "lesson_text": ["Order early", "", "Ask first"]}
+    page = client.post("/library/entries", data={**typed, "redraw": "1"}).text
+    assert entry_form_data(page)["lesson_text"] == typed["lesson_text"] and "Only the cover letter and interview steps get this." in page
+    client.post("/library/entries", data=typed)
+    lessons = library.get_entry(1)["lessons_list"]
+    assert [x["text"] for x in lessons] == ["Order early", "Ask first"] and len({x["id"] for x in lessons}) == 2
+
+
+def test_a_form_from_before_there_could_be_several_lessons_still_saves(client):
+    """It was open while the app was updated, so it sends one text."""
+    client.post("/library/entries", data={**FIELDS, "field-lessons": "Order early"})
+    assert [x["text"] for x in library.get_entry(1)["lessons_list"]] == ["Order early"]
+    client.post("/library/entries/1", params={"part": "lessons"}, data={"field-lessons": "Order very early"})
+    assert [x["text"] for x in library.get_entry(1)["lessons_list"]] == ["Order very early"]
+    assert client.get("/library/entries/1").status_code == 200
 
 
 def test_only_what_you_removed_is_deleted(client):
@@ -239,7 +283,7 @@ def test_a_field_without_text_is_a_button_until_it_has_some(client):
     add_entry("project", "Clock", summary="Built it")
     page = client.get("/library/entries/1").text
     assert "<h3>Lessons learned</h3>" not in page and "＋ Lessons learned</a>" in page and "＋ Achievements</a>" in page
-    page = save_part(client, 1, "lessons", field__lessons="Order early").text
+    page = save_part(client, 1, "lesson:new", lesson_text="Order early").text
     assert "<h3>Lessons learned</h3>" in page and "Order early" in page and "＋ Lessons learned</a>" not in page
     page = save_part(client, 1, "summary", field__summary="").text  # and back again, with the focus on its button
     assert "<h3>Summary</h3>" not in page and 'edit=summary" autofocus>＋ Summary</a>' in page and value(1, "summary") is None
@@ -290,8 +334,8 @@ def test_an_own_field_with_the_name_of_a_normal_field(client):
     """It becomes that field. The page then goes to that field."""
     add_entry("project", "Clock", summary="Built it")
     page = save_part(client, 1, "own:new", own_name="lessons learned", own_value="Order early").text
-    assert library.get_entry(1)["own_list"] == [] and value(1, "lessons") == "Order early"
-    assert 'aria-label="Edit Lessons learned" autofocus' in page and page.count('role="status">Saved<') == 1
+    assert library.get_entry(1)["own_list"] == [] and [x["text"] for x in value(1, "lessons")] == ["Order early"]
+    assert 'aria-label="Edit Lesson" autofocus' in page and page.count('role="status">Saved<') == 1
     save_part(client, 1, "own:new", own_name="Team size", own_value="4")
     page = save_part(client, 1, "own:new", own_name="Organization", own_value="Example Lab").text  # with another own field there
     assert 'aria-label="Edit the name and details" autofocus' in page and value(1, "organization") == "Example Lab"
@@ -357,10 +401,10 @@ def test_changing_the_type_keeps_every_text(client):
 
 
 def test_text_typed_before_the_type_changed_is_not_lost(client):
-    typed = {"type": "course", "title": "Clock", "field-background": "Typed for a project", "field-lessons": "Private-ish",
-             "achievement_id": "", "achievement_text": "Typed too"}
+    typed = {"type": "course", "title": "Clock", "field-background": "Typed for a project",
+             "lesson_id": "", "lesson_text": "Private-ish", "achievement_id": "", "achievement_text": "Typed too"}
     page = client.post("/library/entries", data={**typed, "redraw": "1"}).text
-    assert "Typed for a project" in page and "Typed too" in page and "More fields · 2 filled in" in page
+    assert "Typed for a project" in page and "Typed too" in page and "Private-ish" in page and "More fields · 2 filled in" in page
     client.post("/library/entries", data={**typed, "confirmed": "on"})
     lessons = next(f for f in library.get_entry(1)["fields_list"] if f["id"] == "lessons")
     assert lessons["name"] == "Lessons learned" and lessons["seen_by"] == "letter"

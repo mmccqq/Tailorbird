@@ -22,7 +22,7 @@ WORK = {"type": "work", "title": "Backend Intern", "organization": "Example Star
         "gaps": ["How many people used it?"]}
 PROJECT = {"type": "project", "title": "Recipe Finder", "organization": "Personal project", "summary": "I built a small web app.",
            "background": "I kept throwing food away.", "results": ["Finds a recipe in under a second", "5,000 recipes"],
-           "skills": ["JavaScript"], "achievements": ["I wrote the search."], "lessons": "", "stories": [], "gaps": []}
+           "skills": ["JavaScript"], "achievements": ["I wrote the search."], "lessons": [], "stories": [], "gaps": []}
 COURSE = {"type": "course", "title": "", "organization": "", "dates": "", "topics": "Key-value stores and load testing", "skills": ["Go"],
           "achievements": ["I implemented a key-value store in homework 1."], "gpa": "", "stories": [], "gaps": []}
 
@@ -75,6 +75,17 @@ def test_a_project_folder_gives_one_unconfirmed_entry(client, folder):
     assert "Recipe Finder" not in prompts.format_entries(library.confirmed_entries())
     shown = visible(client.get("/library/entries/1").text)
     assert "2 files read · 1 skipped" in shown and "Check the text below, also the achievements." in shown
+
+
+def test_an_import_writes_each_lesson_on_its_own(client, env, folder):
+    env["fake"].responses["read_project"] = {"entry": {**PROJECT, "lessons": [" Order early ", " ", "Ask first"]}, "files_consulted": []}
+    bring_in(client, folder)
+    lessons = library.get_entry(1)["lessons_list"]
+    assert [x["text"] for x in lessons] == ["Order early", "Ask first"] and all(set(x) == {"id", "text"} for x in lessons)
+    page = visible(client.get("/library/entries/1").text)
+    assert "Lesson 1 Edit Remove… Order early" in page and "Lesson 2 Edit Remove… Ask first" in page
+    for schema in (schemas.PROJECT["properties"]["entry"], schemas.STRUCTURE_DOC["properties"]["entries"]["items"]["anyOf"][1]):
+        assert schema["properties"]["lessons"] == schemas.STR_LIST
 
 
 def test_a_file_can_give_several_entries_and_confirm_covers_everything(client, env):

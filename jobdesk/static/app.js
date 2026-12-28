@@ -223,14 +223,14 @@
 
     const typedIn = (row) => [...row.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox])")]
       .some((el) => el.value.trim());
-    const number = () => {
-      const rows = [...form.querySelectorAll(".achievement")];
+    const number = () => form.querySelectorAll("[data-rows]").forEach((field) => {  // achievements and lessons, each from 1
+      const rows = [...field.querySelectorAll(".text-row")];
       rows.forEach((row, i) => {
         const label = row.querySelector("[data-number]");
         label.textContent = label.dataset.number + (rows.length > 1 ? ` ${i + 1}` : "");
         row.querySelector("[data-remove-row]").hidden = rows.length === 1 && !row.dataset.saved;
       });
-    };
+    });
 
     // A type has at most one field of each field type other than plain text, so a choice that another row has is off.
     const onlyOnce = () => {

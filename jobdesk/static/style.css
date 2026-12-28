@@ -283,9 +283,9 @@ table.list td.id { min-width: 0; white-space: nowrap; }
   field-sizing: content; contain: inline-size; min-height: calc(2lh + 18px);
   min-height: calc(attr(rows type(<integer>), 2) * 1lh + 18px);
 }
-.achievement { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.achievement label:not(.check) { width: 100%; }
-.achievement .help { font-weight: 400; }
+.text-row { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.text-row label:not(.check) { width: 100%; }
+.text-row .help { font-weight: 400; }
 /* The entry page: each part has its own Edit, which opens it in its place */
 .sec { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 6px; }
 .sec h2, .sec h3, .sec h4 { margin: 0; }

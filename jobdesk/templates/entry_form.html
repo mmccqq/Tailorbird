@@ -2,29 +2,31 @@
 {% from "macros.html" import attrs, note, required, field %}
 {% block title %}New entry{% endblock %}
 
-{% macro achievement(i, a, one) %}
-{% set key = 'achievement-' ~ i %}
-<div class="achievement" data-row="Remove this achievement and its text?">
-  <input type="hidden" name="achievement_id" value="">
-  <label><span><span data-number="{{ one }}">{{ one }}</span></span>
-    <span class="help">What challenge or problem you faced, what you did, and what the result was.</span>
-    <textarea name="achievement_text" rows="2"{{ attrs(errors, key) }}>{{ a.text }}</textarea></label>
+{# One achievement or lesson, see ROWS in services/entry_form.py. #}
+{% macro one_row(i, look, title, text) %}
+{% set key = look.one ~ '-' ~ i %}
+<div class="text-row" data-row="Remove this {{ look.one }} and its text?">
+  <input type="hidden" name="{{ look.one }}_id" value="">
+  <label><span><span data-number="{{ title }}">{{ title }}</span></span>
+    <span class="help">{{ look.help }}</span>
+    <textarea name="{{ look.one }}_text" rows="2"{{ attrs(errors, key) }}>{{ text }}</textarea></label>
   {{ note(errors, key) }}
   <button class="btn small danger" type="button" data-remove-row>Remove…</button>
 </div>
 {% endmacro %}
 
-{% macro achievements(name) %}
-{% set one = 'Achievement' if name == 'Achievements' else name %}
-<div class="wide stack">
-  {% for a in v.achievements %}{{ achievement(loop.index0, a, one) }}{% endfor %}
-  <template id="new-achievement">{{ achievement('new', {'text': ''}, one) }}</template>
-  <div><button class="btn small" type="button" data-add="new-achievement">＋ Add an achievement</button></div>
+{% macro rows_of(f) %}
+{% set look = ROWS[f.field_type] %}{% set title = look.one|capitalize if f.name in look.usual else f.name %}
+<div class="wide stack" data-rows>
+  {% for row in v[f.field_type] %}{{ one_row(loop.index0, look, title, row.text) }}{% endfor %}
+  <template id="new-{{ look.one }}">{{ one_row('new', look, title, '') }}</template>
+  <div><button class="btn small" type="button" data-add="new-{{ look.one }}">＋ {{ look.add }}</button></div>
+  {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
 </div>
 {% endmacro %}
 
 {% macro type_field(f) %}
-{% if f.field_type == 'achievements' %}{{ achievements(f.name) }}
+{% if f.field_type in ROWS %}{{ rows_of(f) }}
 {% elif f.id == 'title' %}{{ field(errors, 'title', f.name, v.title, help=f.help, must=True) }}
 {% elif f.field_type == 'link' %}<div class="stack">{{ field(errors, 'field-link', f.name, v.texts.get('link', ''), help=f.help) }}
   <label class="check"><input type="checkbox" name="public" {{ 'checked' if v.public }}> This link is public and may go on my resume</label></div>

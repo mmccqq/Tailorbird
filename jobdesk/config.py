@@ -75,7 +75,7 @@ def built_in_types() -> list[dict]:
         {"key": "project", "name": "Project", "section": "projects", "show": True,
          "fields": [_field("title", "Name"), organization, summary, _field("background", "Project background"),
                     _field("results", "Results"), skills, achievements,
-                    _field("lessons", "Lessons learned", seen_by="letter"), _field("link", "Link", "link", "me")]},
+                    _field("lessons", "Lessons learned", "lessons", "letter"), _field("link", "Link", "link", "me")]},
         {"key": "course", "name": "Course", "section": "coursework", "show": True,
          "fields": [_field("title", "Course name"), university, dates, _field("topics", "Topics"), skills, achievements, gpa]},
         {"key": "education", "name": "Education", "section": "education", "show": True,

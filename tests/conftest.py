@@ -65,14 +65,16 @@ def make_resume(path: Path) -> Path:
 
 
 def add_entry(type: str = "work", title: str = "Software Engineer", *, confirmed: bool = True, achievements: Any = (),
-              drafts: Any = (), own: Any = (), public: bool = False, sources: str = "", gaps: str = "", **texts: str) -> int:
+              drafts: Any = (), lessons: Any = (), own: Any = (), public: bool = False, sources: str = "", gaps: str = "", **texts: str) -> int:
     """An entry as the form saves it. texts: its fields by id, such as organization or skills. own: the user's own fields
-    as (name, text, who may see it). drafts: achievements that nobody has confirmed. Returns its number."""
+    as (name, text, who may see it). drafts: achievements that nobody has confirmed. lessons: one text or several. Returns
+    its number."""
     from jobdesk.services import entry_form
 
     ident = entry_form.save({
         **entry_form.blank(), "type": type, "title": title, "texts": texts, "public": public, "sources": sources, "gaps": gaps,
         "confirmed": confirmed, "achievements": [{"id": "", "text": text} for text in (*achievements, *drafts)],
+        "lessons": [{"id": "", "text": text} for text in ([lessons] if isinstance(lessons, str) else lessons)],
         "own": [{"id": "", "field_type": "text", "name": n, "value": v, "seen_by": seen} for n, v, seen in own]})
     if drafts:
         fields = db.loads(db.one("SELECT fields FROM library_entries WHERE id = ?", (ident,))["fields"], [])

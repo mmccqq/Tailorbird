@@ -142,6 +142,46 @@ def test_a_failed_start_of_the_new_library_changes_nothing(old_app, monkeypatch,
     assert {table: rows(table) for table in before} == before
 
 
+def test_one_text_with_lessons_becomes_the_first_lesson(env):
+    """A library from before an entry could have several. The user renamed the field, and only they may see one text."""
+    project, other = add_entry("project", "Clock", summary="I built it", skills="Rust"), add_entry()
+    old = {"id": "lessons", "field_type": "text", "name": "What I learned", "seen_by": "letter"}
+    text = "1. Order early\n\n2. Ask “first”"
+    entry = db.loads(rows("library_entries")[0]["fields"], [])
+    db.execute("UPDATE library_entries SET fields = ? WHERE id = ?", (db.dumps([*entry, {**old, "value": text, "seen_by": "me"}]), project))
+    fields = [old if f["id"] == "lessons" else f for f in entry_types.get("project")["fields"]]
+    db.execute("UPDATE entry_types SET fields = ? WHERE key = 'project'", (db.dumps(fields),))
+    before = rows("library_entries"), rows("entry_types")
+    db.init_db()
+    after = rows("library_entries"), rows("entry_types")
+    [lesson] = library.get_entry(project)["lessons_list"]
+    assert lesson == {"id": lesson["id"], "text": text} and lesson["id"]
+    assert db.loads(after[0][0]["fields"], []) == [*entry, {**old, "field_type": "lessons", "value": [lesson], "seen_by": "me"}]
+    assert entry_types.get("project")["fields"] == [{**f, "field_type": "lessons"} if f["id"] == "lessons" else f for f in fields]
+    # Nothing else changes, and a second start changes nothing.
+    for one, two in zip((*before[0], *before[1]), (*after[0], *after[1]), strict=True):
+        assert {k for k in one if one[k] != two[k]} == ({"fields"} if one.get("id") == project or one.get("key") == "project" else set())
+    db.init_db()
+    assert (rows("library_entries"), rows("entry_types")) == after and library.get_entry(other)["lessons_list"] == []
+
+
+def test_a_failed_change_of_the_lessons_changes_nothing(env, monkeypatch):
+    add_entry("project", "One"), add_entry("project", "Two")
+    old = [{"id": "lessons", "field_type": "text", "name": "Lessons learned", "seen_by": "letter", "value": "Order early"}]
+    db.execute("UPDATE library_entries SET fields = ?", (db.dumps(old),))
+    before, dumps, calls = rows("library_entries"), db.dumps, []
+
+    def full(value):
+        calls.append(value)
+        if len(calls) > len(config.built_in_types()) + 1:  # the types, then the first entry
+            raise OSError("No space left")
+        return dumps(value)
+    monkeypatch.setattr(db, "dumps", full)
+    with pytest.raises(OSError):
+        db.init_db()
+    assert rows("library_entries") == before
+
+
 def test_nothing_speaks_of_a_list_of_sources(client):
     add_entry()
     for url in ("/", "/library", "/library/entries/new", "/library/entries/1", "/library/entries/1?edit=source", "/settings", "/guide"):
@@ -291,6 +331,20 @@ def test_achievements_can_be_removed_from_a_type_and_added_again(client):
     assert [(f["id"], f["name"]) for f in entry_types.get("award")["fields"]] == [("title", "Title"), ("achievements", "Wins")]
     twice = with_field(type_form(client, "award"), "More wins", "achievements")
     assert "This type already has a field of the type Achievements." in save_type(client, "award", twice).text
+
+
+def test_a_type_can_ask_for_lessons(client):
+    ident = add_entry("course", "Example Systems", own=[("Lessons learned", "Start early", "me")])
+    data = with_field(type_form(client, "course"), "Lessons learned", "lessons", seen_by="letter")
+    assert "Lessons</strong>: several texts" in client.get("/settings/types/course").text
+    # The user's own field with that name becomes the first lesson. It was private, so the app asks first.
+    assert "Let more AI steps see “Lessons learned”" in save_type(client, "course", data).text and library.get_entry(ident)["own_list"]
+    save_type(client, "course", {**data, "sure": "Lessons learned"})
+    assert entry_types.get("course")["fields"][-1] == {"id": "lessons", "field_type": "lessons", "name": "Lessons learned", "seen_by": "letter"}
+    entry = library.get_entry(ident)
+    assert entry["own_list"] == [] and [x["text"] for x in entry["lessons_list"]] == ["Start early"]
+    page = save_part(client, ident, "lesson:new", lesson_text="Read the paper first").text
+    assert "<h3>Lessons learned</h3>" in page and "<h4>Lesson 2</h4>" in page
 
 
 def test_a_type_in_use_keeps_its_section_and_cant_be_removed(client):

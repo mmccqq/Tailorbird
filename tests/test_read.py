@@ -62,7 +62,7 @@ def change_file(folder, text: str = "More.") -> None:
 
 def value(ident: int, field: str):
     found = next((f["value"] for f in library.get_entry(ident)["fields_list"] if f["id"] == field), "")
-    return [a["text"] for a in found] if field == "achievements" else found
+    return [a["text"] for a in found] if field in ("achievements", "lessons") else found
 
 
 def ids(where: str = "") -> list[int]:
@@ -147,6 +147,18 @@ def test_the_ai_gets_the_entry_without_private_fields(client, env, folder):
     # So it can't suggest anything for them either, nor for the title, the organization or a field that doesn't exist.
     left_out = "7 suggestions were left out: 7 for a field that your entry doesn’t have or that is filled in."
     assert f"Nothing you can use. {left_out}" in page and left_out in client.get(f"/library/entries/{ident}/suggestions").text and ids() == []
+
+
+def test_lessons_that_all_ai_steps_may_see_get_suggestions(client, env, folder):
+    fields = [{**f, "seen_by": "all"} if f["id"] == "lessons" else f for f in entry_types.get("project")["fields"]]
+    db.execute("UPDATE entry_types SET fields = ? WHERE key = 'project'", (db.dumps(fields),))
+    ident = notes_app(folder, lessons=["Conflicts went from 40 to 3", "Ask first"])
+    read(client, env, ident, suggestion("lessons", "Write the guide early"), suggestion("lessons", "40 to 2", "change", "40 to 3"),
+         suggestion("lessons", "ask  first"))
+    assert '"value": ["Conflicts went from 40 to 3", "Ask first"]' in env["fake"].calls[-1][1] and len(ids()) == 2
+    client.post(f"/library/entries/{ident}/suggestions", data={"seen": ids(), "tick": ids()})
+    assert value(ident, "lessons") == ["Conflicts went from 40 to 2", "Ask first", "Write the guide early"]
+    assert all(set(x) == {"id", "text"} for x in library.get_entry(ident)["lessons_list"])
 
 
 def test_an_entry_of_your_own_type_with_another_title_is_read(client, env, folder):

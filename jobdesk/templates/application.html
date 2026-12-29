@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import task_status, match_report, deadline, score_badge %}
 {% block title %}{{ app.title }} · {{ app.company }}{% endblock %}
+{% block main_class %}stay{% endblock %}
 {% block content %}
 <p><a href="/tracker">← Tracker</a></p>
 <div class="page-head">

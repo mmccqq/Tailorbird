@@ -888,6 +888,7 @@ def test_only_the_resume_page_tucks_the_menu_away(scenario):
     page = c.get(f"{url}/resume").text
     assert 'popovertarget="menu"' in page and re.search(r'<aside class="sidebar" id="menu" popover', page)
     assert "popover" not in c.get(url).text
+    assert '<main class="wide stay">' in page and '<main class="stay">' in c.get(url).text  # app.js keeps the place after a click
 
 
 def test_every_resume_button_comes_back_to_its_page(scenario, monkeypatch):

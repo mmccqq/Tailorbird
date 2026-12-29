@@ -134,6 +134,7 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
 .flash { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
 /* A page that changes in place keeps its result message in view. */
 .in-place > .flash { position: sticky; top: 12px; z-index: 1; }
+.stay > .flash { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); z-index: 3; border: 1px solid; }
 .flash.ok, .callout.ok { background: var(--ok-soft); color: var(--ok); }
 .flash.bad, .callout.bad { background: var(--bad-soft); color: var(--bad); }
 .callout { padding: 10px 14px; border-radius: 8px; margin: 10px 0; background: var(--bg); }

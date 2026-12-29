@@ -10,6 +10,7 @@
     const timer = setInterval(async () => {
       if (!el.isConnected) { clearInterval(timer); return; }  // the page was swapped in place
       if (document.querySelector("main.in-place .editor")) return;  // a part is open for editing: wait until it closes
+      if (document.querySelector(".stay > .flash.ok")) return;  // the message has its 3 seconds
       try {
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
@@ -335,6 +336,35 @@
     });
   }
 
+  // The application and resume pages stay where they are when a button brings the user back to the same page. The message is
+  // on top of the page: a good one for 3 seconds, an error until the next click.
+  const sameForms = (action) => [...document.querySelectorAll("main form")].filter((form) => form.getAttribute("action") === action);
+  function stay() {
+    const was = JSON.parse(sessionStorage.getItem("stay"));
+    sessionStorage.removeItem("stay");
+    const main = document.querySelector("main.stay");
+    if (!main) return;
+    const back = was?.path === location.pathname;
+    history.replaceState(null, "", location.pathname + (back ? "" : location.hash));  // a reload doesn't say the message again
+    if (back) {
+      const button = sameForms(was.action)[was.form]?.querySelectorAll("button")[was.button];
+      const fold = button?.closest("details");
+      if (fold) fold.open = true;
+      scrollTo(0, button ? scrollY + button.getBoundingClientRect().top - was.top : was.scroll);
+    }
+    const note = main.querySelector(":scope > .flash");
+    if (note?.matches(".ok")) setTimeout(() => note.remove(), 3000);
+    else if (note) document.addEventListener("click", () => note.remove(), { once: true });
+  }
+  function rememberPlace() {
+    document.addEventListener("submit", (ev) => {
+      if (ev.defaultPrevented || !document.querySelector("main.stay")) return;
+      const action = ev.target.getAttribute("action"), button = ev.submitter || ev.target;
+      sessionStorage.setItem("stay", JSON.stringify({ path: location.pathname, scroll: scrollY, top: button.getBoundingClientRect().top,
+        action, form: sameForms(action).indexOf(ev.target), button: [...ev.target.querySelectorAll("button")].indexOf(ev.submitter) }));
+    });
+  }
+
   // A main button that says what it will do with the ticks on the page.
   function buttonTexts() {
     const some = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -419,6 +449,7 @@
     window.addEventListener("beforeunload", (ev) => { if (unsaved) ev.preventDefault(); });
   }
 
+  stay();  // before the page is painted
   document.addEventListener("DOMContentLoaded", () => {
     rows();
     confirms();
@@ -430,6 +461,7 @@
     dataForm();
     draftForms();
     busyButtons();
+    rememberPlace();  // after draftForms(), which can stop the click
     inPlace();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>

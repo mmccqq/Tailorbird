@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import task_status %}
 {% block title %}Resume · {{ app.title }} · {{ app.company }}{% endblock %}
-{% block main_class %}wide{% endblock %}
+{% block main_class %}wide stay{% endblock %}
 {% block sidebar %}id="menu" popover aria-label="Menu"{% endblock %}
 {% block content %}
 <div class="crumbs"><div class="row"><button type="button" class="btn small" popovertarget="menu">☰ Menu</button><span><a href="/tracker">Tracker</a> › <a href="/applications/{{ app.id }}">{{ app.title }}, {{ app.company }}</a> › Resume</span></div></div>

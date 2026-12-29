@@ -66,7 +66,12 @@ function grabPosting() {
   });
   const job = postings[0];
   if (job && job.description) {
-    const html = String(job.description)
+    let source = String(job.description);
+    // Some sites escape their HTML (&lt;p&gt;). Reading that once would show the tags as text.
+    if (!/<[a-z]/i.test(source) && /&lt;(p|div|br|ul|ol|li|h[1-6]|span|b|strong)\b/i.test(source)) {
+      source = new DOMParser().parseFromString(source, "text/html").body.textContent;
+    }
+    const html = source
       .replace(/<\s*br\s*\/?>/gi, "\n")
       .replace(/<\s*li[^>]*>/gi, "\n\u2022 ")
       .replace(/<\/\s*(p|div|h[1-6]|ul|ol|tr)\s*>/gi, "\n");

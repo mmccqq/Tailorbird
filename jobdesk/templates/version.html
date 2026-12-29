@@ -2,7 +2,7 @@
 {% block content %}
 {% set kind = version.kind %}
 {% set prefix = '/applications/' ~ version.application_id %}
-<a href="{{ prefix }}">← Application</a>
+<a href="{{ prefix }}{{ '/resume' if kind == 'resume' else '#cover' }}">← {{ 'Resume' if kind == 'resume' else 'Cover letter' }}</a>
 <h1>{{ kind|replace('_',' ')|capitalize }} #{{ version.id }}</h1>
 <p>{{ version.label }} · {{ version.created_at|replace('T',' ') }} {{ '· Approved' if version.approved_at }}</p>
 {% if version.publication != 'published' %}<p class="callout warn">This revision was saved for comparison only. Restoring it will create a new working draft.</p>{% endif %}

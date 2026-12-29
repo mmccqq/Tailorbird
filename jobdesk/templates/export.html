@@ -34,7 +34,7 @@
       {{ 'exported' if f.state in ('current', 'old', 'no edit') else 'changed' }} {{ f.time }}</span></div>
     <div>
       {% if f.pdf %}<a href="/applications/{{ app.id }}/file?name={{ f.name|urlencode }}" target="_blank">Open PDF</a>
-      {% else %}<form method="post" action="/applications/{{ app.id }}/open" class="inline"><input type="hidden" name="name" value="{{ f.name }}"><button class="link">Open in Word</button></form>
+      {% else %}<form method="post" action="/applications/{{ app.id }}/open" class="inline"><input type="hidden" name="name" value="{{ f.name }}">{% if kind == 'resume' %}<input type="hidden" name="back" value="resume">{% endif %}<button class="link">Open in Word</button></form>
         · <a href="/applications/{{ app.id }}/file?name={{ f.name|urlencode }}" download>Download</a>{% endif %}
     </div>
   </div>

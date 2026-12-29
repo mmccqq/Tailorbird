@@ -17,18 +17,22 @@ paragraph; every generated line of that kind follows it.
 
 from __future__ import annotations
 
+import io
 import re
 import subprocess
 import threading
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 from docx import Document
-from docx.enum.text import WD_TAB_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Emu
+from docx.shared import Cm, Emu, Pt
+from docx.table import Table
+from docx.text.hyperlink import Hyperlink
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
 from pypdf import PdfReader
@@ -473,6 +477,91 @@ def render_cover_letter(template: Path, letter: dict[str, Any], name: str, date_
     add(name)
     out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(out))
+
+
+# --------------------------------------------------------------- preview
+
+
+def paragraphs(part: Any) -> list[Paragraph]:
+    """All paragraphs with text of a Word file in their order, also in tables, which many resumes and syllabuses use."""
+    found: list[Paragraph] = []
+    for block in part.iter_inner_content():
+        if isinstance(block, Table):
+            cells = {id(c._tc): c for row in block.rows for c in row.cells}  # a merged cell comes back once for each column
+            found += [p for c in cells.values() for p in paragraphs(c)]
+        elif block.text.strip():
+            found.append(block)
+    return found
+
+
+def normal_style(doc: Any) -> Any:
+    return doc.styles["Normal"] if "Normal" in doc.styles else None  # a file that Word didn't make can lack it
+
+
+def font_values(run: Run, paragraph: Paragraph, normal: Any, *names: str) -> dict[str, Any]:
+    """Font properties of a run, from itself or its styles. None when the file doesn't say."""
+    fonts = [s.font for s in (run, run.style, paragraph.style, normal) if s is not None]
+    return {name: next((v for font in fonts if (v := getattr(font, name)) is not None), None) for name in names}
+
+
+def _columns(p: Paragraph, normal: Any) -> list[list[dict[str, Any]]]:
+    """The pieces of text of a paragraph, split at its tabs."""
+    columns: list[list[dict[str, Any]]] = [[]]
+    for item in p.iter_inner_content():
+        for r in item.runs if isinstance(item, Hyperlink) else [item]:
+            look = font_values(r, p, normal, "bold", "italic", "size") if r.text else {}
+            for n, text in enumerate(r.text.split("\t")):
+                if n:
+                    columns.append([])
+                if text:
+                    columns[-1].append({"text": text, **look})
+    return columns
+
+
+def _tab_places(p: Paragraph, columns: list[Any], width: int) -> list[dict[str, Any]]:
+    """Each column with the share of the line that it takes, and whether its tab moves it to the right edge."""
+    stops = list(p.paragraph_format.tab_stops)
+    out, start = [], 0
+    for n, parts in enumerate(columns):
+        stop = stops[n] if n < len(stops) else None
+        left = stop is not None and stop.alignment != WD_TAB_ALIGNMENT.RIGHT
+        moved = n > 0 and (n > len(stops) or stops[n - 1].alignment == WD_TAB_ALIGNMENT.RIGHT)
+        if parts:
+            out.append({"parts": parts, "right": moved, "wide": round(100 * (stop.position - start) / width) if left else 0})
+        start = stop.position if left else start
+    return out
+
+
+def preview(word: bytes) -> list[dict[str, Any]]:
+    """What a Word file says, as simple blocks for a page: headings, lines and bullet lists. This doesn't open Word, so fonts,
+    line breaks and page breaks can differ from the real document."""
+    doc = Document(io.BytesIO(word))
+    section = doc.sections[0]
+    width = section.page_width - section.left_margin - section.right_margin
+    top = [] if section.header.is_linked_to_previous else paragraphs(section.header)  # some resumes have the name there
+    normal = normal_style(doc)
+    lines = [(p, _columns(p, normal)) for p in [*top, *paragraphs(doc)]]
+    usual = doc.styles.element.xpath("w:docDefaults/w:rPrDefault/w:rPr/w:sz/@w:val")  # in half points
+    sizes: Counter[int] = Counter()
+    for part in (part for _, columns in lines for column in columns for part in column):
+        part["size"] = part["size"] or Pt(int(usual[0]) / 2 if usual else 10)
+        sizes[part["size"]] += len(part["text"])
+    body = max(sizes, key=sizes.__getitem__, default=None)
+    blocks: list[dict[str, Any]] = []
+    for p, columns in lines:
+        for part in (part for column in columns for part in column):
+            part["size"] = round(part["size"] / body, 2) if part["size"] != body else None
+        border = p._p.pPr is not None and p._p.pPr.find(f"{qn('w:pBdr')}/{qn('w:bottom')}") is not None
+        line = {"kind": "heading" if section_key(p) or border else "line", "columns": _tab_places(p, columns, width),
+                "center": WD_ALIGN_PARAGRAPH.CENTER == (p.alignment if p.alignment is not None or p.style is None
+                                                        else p.style.paragraph_format.alignment)}
+        if line["kind"] == "line" and (_is_numbered(p) or (p.style is not None and (p.style.name or "").startswith("List"))):
+            if not blocks or blocks[-1]["kind"] != "list":
+                blocks.append({"kind": "list", "items": []})
+            blocks[-1]["items"].append(line)
+        else:
+            blocks.append(line)
+    return blocks
 
 
 # ------------------------------------------------------------ PDF + text

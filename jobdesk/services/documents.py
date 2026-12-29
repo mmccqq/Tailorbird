@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import tempfile
 from datetime import date
@@ -13,6 +14,8 @@ from ..ai import prompts, schemas
 from . import applications, jobs, library, resume_doc, scoring, versions
 
 # -------------------------------------------------------------- template
+
+log = logging.getLogger("jobdesk.documents")
 
 
 def template_status() -> dict[str, Any]:
@@ -96,6 +99,16 @@ def _render(kind: str, content: dict[str, Any]) -> bytes:
             name = (resume_doc.header_lines(template) or [""])[0]
             resume_doc.render_cover_letter(template, content, name, date.today().strftime("%B %-d, %Y"), docx)
         return docx.read_bytes()
+
+
+def preview(app_id: int, kind: str) -> list[dict[str, Any]] | None:
+    """The current text for the page, or None when its Word file can't be read. That must not take the page away."""
+    doc = get(app_id, kind)
+    try:
+        return resume_doc.preview(versions.word_now(doc))
+    except Exception:  # noqa: BLE001 - the page says it, with what to do
+        log.exception("No preview for the %s of application %s", kind, app_id)
+        return None
 
 
 def export_pdf(app: dict[str, Any], kind: str) -> int:

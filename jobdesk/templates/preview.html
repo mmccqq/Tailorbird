@@ -1,0 +1,13 @@
+{# The current text as a sheet of paper, from documents.preview(). Without spaces between the tags, because the text keeps its own. #}
+{% macro words(parts) %}{% for part in parts %}<span class="{{ 'p-bold' if part.bold }}{{ ' p-italic' if part.italic }}"{% if part.size %} style="font-size: {{ part.size }}em"{% endif %}>{{ part.text }}</span>{% endfor %}{% endmacro %}
+{% macro line(block) %}{% if block.columns|length > 1 %}<span class="p-row">{% for column in block.columns %}<span class="{{ 'p-right' if column.right }}"{% if column.wide %} style="min-width: {{ column.wide }}%"{% endif %}>{{ words(column.parts) }}</span>{% endfor %}</span>{% elif block.columns %}{{ words(block.columns[0].parts) }}{% endif %}{% endmacro %}
+{% if preview is none %}<div class="callout warn"><strong>The preview can't read this resume's Word file.</strong> Export the .docx and open it in Word to see it.</div>
+{% else %}
+<div class="paper-box"><article class="paper" aria-label="Preview of the resume">
+{% for block in preview %}
+  {% if block.kind == 'list' %}<ul>{% for item in block['items'] %}<li>{{ line(item) }}</li>{% endfor %}</ul>
+  {% elif block.kind == 'heading' %}<h3>{{ line(block) }}</h3>
+  {% else %}<p class="{{ 'p-center' if block.center }}">{{ line(block) }}</p>{% endif %}
+{% endfor %}
+</article></div>
+{% endif %}

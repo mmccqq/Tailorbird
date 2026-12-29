@@ -814,6 +814,11 @@ def tracker_page(request: Request) -> Any:
     )
 
 
+def _place(app_id: int, kind: str) -> str:
+    """Where the user works on a document: the resume has its own page."""
+    return f"/applications/{app_id}#cover" if kind == "cover_letter" else f"/applications/{app_id}/resume"
+
+
 @app.get("/applications/{app_id}")
 def application_page(request: Request, app_id: int) -> Any:
     app_row = applications.get(app_id)
@@ -821,16 +826,18 @@ def application_page(request: Request, app_id: int) -> Any:
         raise HTTPException(404)
     resume = documents.get(app_id, "resume")
     cover = documents.get(app_id, "cover_letter")
+    work = reviews.workspace(app_row, resume, cover)
+    written = tasks.latest_for("application", app_id, "tailor_resume")
     return page(
         request,
         "application.html",
         nav="tracker",
         app=app_row,
         resume=resume,
-        work=reviews.workspace(app_row, resume, cover),
+        preview=documents.preview(app_id, "resume") if resume else None,
+        resume_tasks=[t for t in (written, work["shorten_task"], *work["review_tasks"][:2]) if t and t["status"] != "done"],
+        work=work,
         cover=cover,
-        keywords=documents.keyword_report(app_row, resume["content_data"]) if resume else None,
-        resume_task=tasks.latest_for("application", app_id, "tailor_resume"),
         cover_task=tasks.latest_for("application", app_id, "cover_letter"),
         suggest_task=tasks.latest_for("application", app_id, "suggest_questions"),
         files=applications.files(app_row),
@@ -838,6 +845,25 @@ def application_page(request: Request, app_id: int) -> Any:
         questions=interview.questions(app_id),
         rounds=interview.rounds(app_id),
         kinds=interview.KINDS,
+    )
+
+
+@app.get("/applications/{app_id}/resume")
+def resume_page(request: Request, app_id: int) -> Any:
+    app_row = applications.get(app_id)
+    if app_row is None:
+        raise HTTPException(404)
+    resume = documents.get(app_id, "resume")
+    return page(
+        request,
+        "resume.html",
+        nav="tracker",
+        app=app_row,
+        resume=resume,
+        preview=documents.preview(app_id, "resume") if resume else None,
+        work=reviews.workspace(app_row, resume, documents.get(app_id, "cover_letter")),
+        keywords=documents.keyword_report(app_row, resume["content_data"]) if resume else None,
+        resume_task=tasks.latest_for("application", app_id, "tailor_resume"),
     )
 
 
@@ -867,8 +893,8 @@ def generate_resume(app_id: int) -> Any:
     try:
         documents.queue_resume(app_id)
     except ValueError as exc:
-        return go(f"/applications/{app_id}#resume", err=str(exc))
-    return go(f"/applications/{app_id}#resume", msg="Tailoring the resume. This can take a few minutes.")
+        return go(f"/applications/{app_id}/resume", err=str(exc))
+    return go(f"/applications/{app_id}/resume", msg="Tailoring the resume. This can take a few minutes.")
 
 
 @app.post("/applications/{app_id}/resume/save")
@@ -896,8 +922,8 @@ async def save_resume(request: Request, app_id: int) -> Any:
     try:
         documents.save_resume_edits(app_id, content)
     except Exception as exc:  # noqa: BLE001
-        return go(f"/applications/{app_id}#resume", err=f"Couldn't save: {exc}")
-    return go(f"/applications/{app_id}#resume", msg="Resume saved.")
+        return go(f"/applications/{app_id}/resume", err=f"Couldn't save: {exc}")
+    return go(f"/applications/{app_id}/resume", msg="Resume saved.")
 
 
 @app.post("/applications/{app_id}/cover/generate")
@@ -926,7 +952,7 @@ def export_file(app_id: int, kind: str = Form("resume"), file: str = Form("docx"
     app_row = applications.get(app_id)
     if app_row is None or kind not in versions.NAMES:
         raise HTTPException(404)
-    url = f"/applications/{app_id}#" + ("cover" if kind == "cover_letter" else "resume")
+    url = _place(app_id, kind)
     if file == "docx":
         try:
             versions.write_word(app_id, kind)
@@ -971,7 +997,7 @@ async def open_in_finder(request: Request, app_id: int) -> Any:
         folder.mkdir(parents=True, exist_ok=True)
         cmd = ["open", str(folder)]
     subprocess.run(cmd, check=False)
-    return go(f"/applications/{app_id}#files")
+    return go(_place(app_id, "resume") if data.get("back") == "resume" else f"/applications/{app_id}#files")
 
 
 # ---------------------------------------------------------------- interview
@@ -1324,7 +1350,7 @@ async def preferences(app_id: int, request: Request):
                                     else db.today())
         prefs.update(company=company, notes=raw.getlist("notes"), motivation=str(raw.get("motivation", "")).strip())
     db.execute("UPDATE applications SET preferences=? WHERE id=?", (db.dumps(prefs), app_id))
-    return go(f"/applications/{app_id}#{section}", msg="Saved for the next draft.")
+    return go(_place(app_id, "resume" if section == "resume" else "cover_letter"), msg="Saved for the next draft.")
 
 
 @app.get("/applications/{app_id}/versions/{ident}")
@@ -1348,7 +1374,7 @@ async def workflow(app_id: int, action: str, request: Request):
         raise HTTPException(404)
     raw = await request.form()
     kind = "cover_letter" if raw.get("kind") == "cover_letter" else "resume"
-    url = f"/applications/{app_id}#" + ("cover" if kind == "cover_letter" else "resume")
+    url = _place(app_id, kind)
     try:
         ident = int(raw.get("version") or 0)
         if action == "capture":

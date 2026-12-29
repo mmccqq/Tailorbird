@@ -130,7 +130,7 @@ def test_full_flow(env, client):
     tasks.run_pending_sync()
     for file in ("docx", "pdf"):
         client.post(f"{app_url}/export", data={"kind": "resume", "file": file})
-    page = client.get(app_url).text
+    page = client.get(f"{app_url}/resume").text
     assert "1 page" in page and "Open PDF" in page
     assert "Kubernetes" in page  # appears in found keywords
     warnings = db.loads(db.one("SELECT warnings FROM documents WHERE application_id = ? AND kind = 'resume'", (app_id,))["warnings"], [])

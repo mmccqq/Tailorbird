@@ -7,11 +7,10 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from docx import Document
-from docx.table import Table
 
 from .. import db, tasks
 from ..ai import prompts, schemas
-from . import entry_types
+from . import entry_types, resume_doc
 
 OWN = "own-"  # the id of a field that the user added to one entry starts with this
 ORDER = ("experience", "projects", "education", "coursework", "backs")  # entries are listed by resume section
@@ -28,19 +27,7 @@ def lines(text: str) -> list[str]:
 
 
 def docx_text(file: Path | BinaryIO) -> str:
-    """All text of a Word file in its order, also in tables, which many resumes and syllabuses use."""
-
-    def texts(part: Any) -> list[str]:
-        found = []
-        for block in part.iter_inner_content():
-            if isinstance(block, Table):
-                cells = {id(c._tc): c for row in block.rows for c in row.cells}  # a merged cell comes back once for each column
-                found += [text for c in cells.values() for text in texts(c)]
-            elif block.text.strip():
-                found.append(block.text)
-        return found
-
-    return "\n".join(texts(Document(str(file) if isinstance(file, Path) else file)))
+    return "\n".join(p.text for p in resume_doc.paragraphs(Document(str(file) if isinstance(file, Path) else file)))
 
 
 # -------------------------------------------------------------------- entries

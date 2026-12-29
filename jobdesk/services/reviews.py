@@ -17,12 +17,6 @@ from . import documents, jobs, library, resume_doc, scoring, versions
 RUBRIC_VERSION = "2026-12-26"
 
 
-def _font_size(run, paragraph, doc):
-    normal = doc.styles["Normal"] if "Normal" in doc.styles else None
-    styled = (run, run.style, paragraph.style, normal)  # a file that Word didn't make can lack the default styles
-    return next((s.font.size for s in styled if s is not None and s.font.size), None)
-
-
 def inspect_files(word, pdf, keywords):
     doc = Document(io.BytesIO(word))
     paragraphs = [p for p in doc.paragraphs if p.text.strip()]
@@ -59,7 +53,8 @@ def inspect_files(word, pdf, keywords):
         checks["Reading order"] = ("Review" if missing or positions != sorted(positions) else "Pass") if extracted else "Unavailable"
     columns = doc.element.xpath("//w:cols")
     checks["Simple layout"] = "Review" if doc.tables or any(c.get(qn("w:num"), "1") != "1" for c in columns) else "Pass"
-    sizes = [_font_size(r, p, doc) for p in paragraphs for r in p.runs if r.text.strip()]
+    normal = resume_doc.normal_style(doc)
+    sizes = [resume_doc.font_values(r, p, normal, "size")["size"] for p in paragraphs for r in p.runs if r.text.strip()]
     checks["10 pt or larger"] = ("Review" if any(s and s.pt < 10 for s in sizes)
                                   else "Pass" if sizes and all(sizes) else "Unavailable")
     return {"text": extracted or versions.word_text(word), "checks": checks, "pdf": bool(pdf),

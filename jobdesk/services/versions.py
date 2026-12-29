@@ -97,6 +97,14 @@ def files(doc, version):
     return out
 
 
+def word_now(doc):
+    """The Word file of the text as it is now, also with a Word edit that isn't a version yet."""
+    version = current(doc["application_id"], doc["kind"])
+    if not version or any(f["state"] == "edited" for f in files(doc, version)):
+        return disk(doc)[0]
+    return fetch(doc["application_id"], version["id"])["docx"]
+
+
 def _insert(conn, doc, word, pdf, label, resume_id):
     return conn.execute(
         "INSERT INTO versions(application_id,kind,label,content,notes,warnings,docx,pdf,fingerprint,resume_id,created_at) "

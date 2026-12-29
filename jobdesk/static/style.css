@@ -13,6 +13,8 @@
   --bad: #b42318;
   --bad-soft: #fdecea;
   --radius: 10px;
+  --paper: #ffffff;  /* the resume preview is white paper, also in dark mode */
+  --ink: #1b1b1b;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -235,11 +237,30 @@ ul.files { padding-left: 18px; }
 }
 
 /* Review and version controls */
-.step-label {
-  color: var(--accent); font-size: 12px; font-weight: 650; letter-spacing: .06em;
-  margin: 18px 0 8px; text-transform: uppercase;
+/* The resume as a sheet of letter paper: its text grows and shrinks with the sheet, down to a size that can be read. */
+.paper-box { container-type: inline-size; max-width: 816px; margin: 0 auto; }
+.paper { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6.2% 7.4%; min-height: 129cqw;
+  font: max(10.5px, 1.634cqw)/1.32 Calibri, Carlito, "Helvetica Neue", Arial, sans-serif; overflow-wrap: anywhere; }
+.paper p, .paper ul, .paper li { margin: 0; white-space: pre-line; }
+.paper ul { white-space: normal; margin: .15em 0 .55em; padding-left: 1.5em; }
+.paper h3 { font-size: 1.08em; margin: .8em 0 .3em; padding-bottom: .1em; border-bottom: 1px solid var(--ink); }
+.p-bold { font-weight: 700; }
+.p-italic { font-style: italic; }
+.p-center { text-align: center; }
+.p-row { display: flex; gap: 1em; }
+.p-right { margin-left: auto; text-align: right; }
+.resume-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+.resume-layout .card { margin: 0; }
+.resume-layout .props { grid-template-columns: 110px minmax(0, 1fr); }
+/* Half a page is too narrow for five columns: what the reader sees goes under the ratings. */
+.resume-layout .table-wrap tr { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.resume-layout .table-wrap :is(th, td) { border: 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.resume-layout .table-wrap :is(th, td):last-child { grid-column: 1 / -1; padding-top: 0; }
+.resume-layout > .preview { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 1100px) {
+  .resume-layout { grid-template-columns: minmax(0, 1fr); }
+  .resume-layout > .preview { position: static; max-height: none; }
 }
-.step-label:first-child { margin-top: 0; }
 .profile-note { padding: 12px 0; border-top: 1px solid var(--line); }
 .table-wrap { max-width: 100%; overflow-x: auto; }
 .table-wrap td { min-width: 84px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }

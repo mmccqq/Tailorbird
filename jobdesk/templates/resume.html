@@ -2,8 +2,9 @@
 {% from "macros.html" import task_status %}
 {% block title %}Resume · {{ app.title }} · {{ app.company }}{% endblock %}
 {% block main_class %}wide{% endblock %}
+{% block sidebar %}id="menu" popover aria-label="Menu"{% endblock %}
 {% block content %}
-<div class="crumbs"><span><a href="/tracker">Tracker</a> › <a href="/applications/{{ app.id }}">{{ app.title }}, {{ app.company }}</a> › Resume</span></div>
+<div class="crumbs"><div class="row"><button type="button" class="btn small" popovertarget="menu">☰ Menu</button><span><a href="/tracker">Tracker</a> › <a href="/applications/{{ app.id }}">{{ app.title }}, {{ app.company }}</a> › Resume</span></div></div>
 <div class="page-head"><h1>Tailored resume</h1>
   <form method="post" action="/applications/{{ app.id }}/resume/generate">
     <button class="btn {{ '' if resume else 'primary' }}">{{ 'Regenerate with AI' if resume else 'Generate with AI' }}</button></form></div>

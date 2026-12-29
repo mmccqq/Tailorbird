@@ -849,6 +849,13 @@ def test_the_application_page_shows_only_the_preview_of_the_resume(scenario):
     assert c.get("/applications/999/resume").status_code == 404
 
 
+def test_only_the_resume_page_tucks_the_menu_away(scenario):
+    c, _, url, _ = scenario
+    page = c.get(f"{url}/resume").text
+    assert 'popovertarget="menu"' in page and re.search(r'<aside class="sidebar" id="menu" popover', page)
+    assert "popover" not in c.get(url).text
+
+
 def test_every_button_of_the_resume_page_comes_back_to_it(scenario, monkeypatch):
     c, ident, url, _ = scenario
     monkeypatch.setattr("jobdesk.main.subprocess.run", lambda *args, **kwargs: None)

@@ -295,14 +295,14 @@ table.list td.id { min-width: 0; white-space: nowrap; }
 .edit:hover { text-decoration: underline; }
 button.link.remove { color: var(--bad); }
 .editor { display: flex; flex-direction: column; gap: 8px; }
-.ach { margin: 10px 0 14px; }
+.ach { margin: 12px 0; }
 .ach .sec { margin: 0 0 2px; }
 .ach h3, .ach h4 { font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--text); }
 .ach p { margin: 0; }
 .missing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* A line between the parts of an entry, and between the items of one part. With a draft, a note stands before the new item. */
 .detail > :is(h3, [data-part]:not(.ach), .missing):not(:first-child) { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
-.ach + .ach, .ach + p + .ach { border-top: 1px solid var(--line); padding-top: 14px; }
+.ach + .ach, .ach + p + .ach { border-top: 1px solid var(--line); padding-top: 12px; }
 .detail > [data-part] > :last-child { margin-bottom: 0; }
 .own { border-top: 1px solid var(--line); padding: 10px 0; }
 .own .props { grid-template-columns: 170px minmax(0, 1fr) auto; }

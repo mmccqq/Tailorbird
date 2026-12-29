@@ -13,7 +13,9 @@
   {% if report.score is none %}<p>Insufficient posting requirements to score. Check the job analysis.</p>{% endif %}
   {% set issues = report.verification.issues if report.verification else report.issues %}
   {% for issue in issues %}
-    <div class="callout warn"><strong>{{ issue.claim }}</strong> · {{ issue.problem }}<p>{{ issue.correction }}</p><small>Source · {{ issue.source }}</small></div>
+    <div class="callout warn"><dl class="props">
+      {% for label, text in [('In your resume' if kind == 'resume' else 'In your letter', issue.claim), ('Problem', issue.problem), ('Suggested fix', issue.correction), ('Source', issue.source)] if text %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
+    </dl></div>
   {% else %}<p class="small">The source check flagged no discrepancies. Verify names, dates and measurements yourself.</p>{% endfor %}
   {% for r in report.eligibility %}<p><span class="tag">{{ r.status }}</span> {{ r.text }} · {{ r.reason }}</p>{% endfor %}
   {% if report.ratings %}

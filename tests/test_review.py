@@ -94,6 +94,8 @@ def test_independent_review_and_revision(scenario):
     assert citation["entries"] == [1] and citation["requirements"] == ["R1"] and len(citation["achievements"]) == 1
     c.post(f"{url}/workflow/review", data={"version": old})
     finish()
+    parts = [("In your resume", "Unsupported"), ("Problem", "Check"), ("Suggested fix", "Remove"), ("Source", "Entry 1")]
+    assert "".join(f"<dt>{label}</dt><dd>{text}</dd>" for label, text in parts) in c.get(url).text
     report = reviews.latest(old)
     assert report["score"] == report["baseline"]["score"] == 80
     state = lambda: reviews.workspace(applications.get(ident), documents.get(ident, "resume"), None)["resume"]

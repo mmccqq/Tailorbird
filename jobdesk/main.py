@@ -1378,7 +1378,7 @@ async def workflow(app_id: int, action: str, request: Request):
                 versions.approved_resume(app_id)
                 task_kind, label = "review_letter", "Review cover letter"
             else:
-                task_kind, label = "review_resume", "Compare resume with original"
+                task_kind, label = "review_resume", "Review resume"
         elif action == "revise" and kind == "resume":
             report = reviews.latest(ident)
             if raw.get("review_id") and str(report.get("review_id")) != raw["review_id"]:

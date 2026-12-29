@@ -105,6 +105,7 @@ def test_independent_review_and_revision(scenario):
         if task == "verify_resume":
             assert "Library-only detail" in text
     page = c.get(url).text
+    assert "Your base resume<strong>80" in page and "This resume<strong>80" in page
     assert "Explain a decision" in page and "Unsupported" in page and "Export the PDF to check its pages" in page
     export(c, url, "pdf")  # the checks of the file need no new review
     assert state()["inspection"]["checks"]["One page"] == "Pass" and "Export the PDF to check its pages" not in c.get(url).text

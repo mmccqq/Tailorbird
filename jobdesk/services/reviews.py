@@ -98,7 +98,7 @@ def _baseline(task, job):
     cached = db.one("SELECT report FROM baseline_reviews WHERE job_id=? AND cache_key=?", (job["id"], key))
     if cached:
         return db.loads(cached["report"], {})
-    tasks.set_progress(task["id"], "Reviewing the original Word resume independently…")
+    tasks.set_progress(task["id"], "Reviewing your base resume against the posting…")
     report = _rate(task, job, versions.word_text(original))
     report.update(fingerprint=fingerprint, cache_key=key)
     db.execute("INSERT INTO baseline_reviews(job_id,cache_key,report) VALUES (?,?,?) "
@@ -108,11 +108,11 @@ def _baseline(task, job):
 
 
 def _review(task, job, entries, version):
-    text = versions.word_text(version["docx"])  # like the original, so the two scores compare the same thing
+    text = versions.word_text(version["docx"])  # like the base resume, so the two scores compare the same thing
     if not text.strip():
         raise ValueError("No readable text. Check your document before reviewing.")
     baseline = _baseline(task, job)
-    tasks.set_progress(task["id"], "Reviewing the resume against the posting…")
+    tasks.set_progress(task["id"], "Reviewing this resume against the posting…")
     report = _rate(task, job, text)
     report["baseline"] = baseline
     # Compare only after the independent calls. Never put the candidate ratings in the reviewer prompt.

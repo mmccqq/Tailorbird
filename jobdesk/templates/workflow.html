@@ -21,7 +21,7 @@
     <span class="tag">#{{ current.id }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
     <form method="post" action="{{ prefix }}/workflow/review">
       <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
-      <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Compare with original' }}</button>
+      <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Review resume' }}</button>
     </form>
     {% if not state.approved or outdated or (letter and state.stale) %}
     <form method="post" action="{{ prefix }}/workflow/approve">
@@ -30,6 +30,7 @@
     </form>
     {% endif %}
   </div>
+  {% if not letter and not report %}<p class="muted small">Review resume: the AI scores this resume and your base resume (the Word file in Settings) against this job, and checks each claim against your library.</p>{% endif %}
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
   {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
   {% with inspection=state.inspection %}{% include 'report.html' %}{% endwith %}

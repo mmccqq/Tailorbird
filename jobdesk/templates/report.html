@@ -2,9 +2,9 @@
 <div class="review-panel">
   <div class="review-scores">
     {% if report.baseline %}
-      <div>Original Word file<strong>{{ report.baseline.score if report.baseline.score is not none else '—' }}</strong></div>
+      <div>Your base resume<strong>{{ report.baseline.score if report.baseline.score is not none else '—' }}</strong></div>
     {% endif %}
-    <div>{{ 'Resume fit' if kind == 'resume' else 'Letter quality' }}<strong>{{ report.score if report.score is not none else '—' }}</strong></div>
+    <div>{{ 'This resume' if kind == 'resume' else 'Letter quality' }}<strong>{{ report.score if report.score is not none else '—' }}</strong></div>
     {% if report.baseline and report.score is not none and report.baseline.score is not none %}
       <div>Change<strong>{{ '%+d'|format(report.score - report.baseline.score) }}</strong></div>
     {% endif %}
@@ -18,7 +18,7 @@
   {% for r in report.eligibility %}<p><span class="tag">{{ r.status }}</span> {{ r.text }} · {{ r.reason }}</p>{% endfor %}
   {% if report.ratings %}
   <details open><summary>Evidence by requirement</summary>
-    <div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Library</th><th>Original</th><th>Draft</th><th>What the reader sees</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Library</th><th>Base resume</th><th>This resume</th><th>What the reader sees</th></tr></thead><tbody>
       {% for r in report.ratings %}
         {% set old = (report.baseline.ratings or [])|selectattr('id','equalto',r.id)|first %}
         <tr><td>{{ r.text }}<br><span class="tag">{{ r.importance }}</span></td>
@@ -26,7 +26,7 @@
           {% if r.candidate and r.candidate.quote %}<details><summary>Source</summary>{{ r.candidate.quote }}</details>{% endif %}</td>
         <td>{{ old.rating ~ '/4' if old else '—' }}</td>
         <td><strong>{{ r.rating }}/4</strong></td><td>{% if r.gap %}<strong>{{ r.gap }}</strong><br>{% endif %}{{ r.reason }}{% if r.quote %}<br><em>{{ r.quote }}</em>{% endif %}
-        {% if old and old.quote %}<details><summary>Original evidence</summary>{{ old.quote }}</details>{% endif %}</td></tr>
+        {% if old and old.quote %}<details><summary>In your base resume</summary>{{ old.quote }}</details>{% endif %}</td></tr>
       {% endfor %}
     </tbody></table></div>
   </details>

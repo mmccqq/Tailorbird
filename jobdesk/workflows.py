@@ -86,7 +86,7 @@ FLOWS: list[dict[str, Any]] = [
          "b": (1, "ai", "Write the resume|from the match plan"),
          "c": (2, "app", "When you export: Word|makes the PDF, count pages", "opt"),
          "d": (3, "you", "Edit in the app|or in Word", "opt"),
-         "e": (4, "ai", "Review the resume, score|your original, check claims"),
+         "e": (4, "ai", "Score this resume and your|base resume, check claims"),
          "f": (5, "you", "Choose|suggested edits"),
          "g": (6, "ai", "Write|one revision"),
          "h": (7, "app", "Keep it only if the score|rises and no claim fails"),
@@ -107,7 +107,7 @@ FLOWS: list[dict[str, Any]] = [
      "prompts": {
          "b": [("tailor_resume", "When you click Generate."),
                ("shorten_resume", "Only when you click Shorten with AI, after an exported PDF has more than one page (the dashed loop).")],
-         "e": [("review_resume", "Scores this resume, and once per job your original resume."),
+         "e": [("review_resume", "Scores this resume, and once per job your base resume."),
                ("verify_resume", "Checks every claim against your confirmed library."),
                ("rating_repair", "Only if a rating is missing, duplicated or unexpected.")],
          "g": [("tailor_resume", "The same prompt, with your chosen edits as revision instructions.")],

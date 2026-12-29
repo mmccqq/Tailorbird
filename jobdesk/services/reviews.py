@@ -307,4 +307,7 @@ def workspace(app, resume, cover):
     state["before_applied"] = _before_applied(state, {"resume": resume, "cover_letter": cover})
     state["review_tasks"] = [tasks.latest_for("application", app["id"], k)
                              for k in ("review_resume", "revise_resume", "review_letter")]
+    shown = versions.numbers(app["id"])
+    for task in filter(None, state["review_tasks"]):
+        task["progress"] = versions.with_numbers(task["progress"], shown)
     return state

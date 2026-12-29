@@ -18,7 +18,7 @@
   </div>
 {% elif current %}
   <div class="actions">
-    <span class="tag">#{{ current.id }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
+    <span class="tag">#{{ current.number }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
     <form method="post" action="{{ prefix }}/workflow/review">
       <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
       <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Review resume' }}</button>
@@ -49,7 +49,7 @@
 {% if state.history %}
   <details><summary>Version history · {{ state.history|length }}</summary>
   {% for v in state.history %}
-    <p><a href="{{ prefix }}/versions/{{ v.id }}{% if not loop.last %}?compare={{ state.history[loop.index].id }}{% endif %}">#{{ v.id }} · {{ v.label }}</a>
+    <p><a href="{{ prefix }}/versions/{{ v.id }}{% if not loop.last %}?compare={{ state.history[loop.index].id }}{% endif %}">#{{ v.number }} · {{ v.label }}</a>
     {% if current and current.id == v.id %}<span class="tag">Current</span>
     {% elif v.publication == 'pending' %}<span class="tag">Review incomplete</span>
     {% elif v.publication == 'held' %}<span class="tag">Archived</span>{% endif %}

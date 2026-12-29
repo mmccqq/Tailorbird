@@ -1361,7 +1361,7 @@ def version_page(request: Request, app_id: int, ident: int, compare: int = 0, fi
         raise HTTPException(404) from exc
     if file in ("pdf", "docx") and row[file]:
         return Response(row[file], media_type="application/pdf" if file == "pdf" else "application/octet-stream",
-                        headers={"Content-Disposition": f'inline; filename="Version-{ident}.{file}"'})
+                        headers={"Content-Disposition": f'inline; filename="{versions.NAMES[row["kind"]]}-{row["number"]}.{file}"'})
     return page(request, "version.html", nav="tracker", version=row, diff=diff, compare=compare, report=report,
                 inspection=reviews.inspection(applications.get(app_id), row) if report else None,
                 history=versions.history(app_id, row["kind"]), content=db.loads(row["content"], {}))

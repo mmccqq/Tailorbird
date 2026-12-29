@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -38,16 +39,33 @@ def pdf_text(blob):
     return "\n".join(p.extract_text() or "" for p in pages).strip(), len(pages)
 
 
+def numbers(app_id):
+    """The number the user sees for each version, by its id: every resume and every letter counts its own versions from 1."""
+    return {v["id"]: v["number"] for v in db.query(
+        "SELECT id, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY id) AS number FROM versions WHERE application_id=?", (app_id,))}
+
+
+def with_numbers(text, shown):
+    """Saved texts, such as "Restored #12", name a version by its id. Put in the number the user sees."""
+    return re.sub(r"#(\d+)", lambda m: f"#{shown.get(int(m[1]), m[1])}", text)
+
+
+def _numbered(app_id, rows):
+    shown = numbers(app_id)
+    return [{**row, "number": shown[row["id"]], "label": with_numbers(row["label"], shown)} for row in rows]
+
+
 def history(app_id, kind):
-    return db.query("SELECT id, label, publication, created_at, approved_at, resume_id, fingerprint, pdf IS NOT NULL AS has_pdf "
-                    "FROM versions WHERE application_id=? AND kind=? ORDER BY id DESC", (app_id, kind))
+    return _numbered(app_id, db.query(
+        "SELECT id, label, publication, created_at, approved_at, resume_id, fingerprint, pdf IS NOT NULL AS has_pdf "
+        "FROM versions WHERE application_id=? AND kind=? ORDER BY id DESC", (app_id, kind)))
 
 
 def fetch(app_id, ident, kind=None):
     row = db.one("SELECT * FROM versions WHERE application_id=? AND id=?", (app_id, ident))
     if not row or (kind and row["kind"] != kind):
         raise ValueError("Version not found for this application.")
-    return row
+    return _numbered(app_id, [row])[0]
 
 
 def current(app_id, kind):

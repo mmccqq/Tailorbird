@@ -422,6 +422,32 @@ def test_a_word_edit_of_an_older_export_is_kept_but_the_newer_text_stays(scenari
     assert len(versions.history(ident, "resume")) == 4  # draft, manual edit, Word edit, restored
 
 
+def test_the_resume_and_the_letter_number_their_own_versions(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    c.post(f"{url}/workflow/approve", data={"version": versions.current(ident, "resume")["id"]})
+    c.post(f"{url}/cover/generate")
+    finish()
+    c.post(f"{url}/resume/save", data={"summary": "The second text."})
+    second = versions.current(ident, "resume")["id"]
+    letter = versions.current(ident, "cover_letter")["id"]
+    assert (letter, second) == (2, 3)  # one table, so the ids go on
+    c.post(f"{url}/workflow/restore", data={"version": second})
+    assert [(v["number"], v["label"]) for v in versions.history(ident, "resume")] == [(3, "Restored #2"), (2, "Manual edit"), (1, "AI draft")]
+    assert [v["number"] for v in versions.history(ident, "cover_letter")] == [1]
+    page = c.get(f"{url}/resume").text
+    assert f'versions/{second}?compare=1">#2 · Manual edit' in page and "#3 · Draft" in page and "#4" not in page
+    opened = c.get(f"{url}/versions/{second}?compare=1")
+    assert "<h1>Resume #2</h1>" in opened.text and "selected>#1 · AI draft" in opened.text
+    assert "<h1>Cover letter #1</h1>" in c.get(f"{url}/versions/{letter}").text
+    assert 'filename="Resume-2.docx"' in c.get(f"{url}/versions/{second}?file=docx").headers["content-disposition"]
+    # The message of a revision is saved with ids, also by an older version of the app.
+    task = tasks.enqueue("revise_resume", "Revise", "application", ident)
+    db.execute("UPDATE tasks SET status='done', progress='Kept #3 current. Compare #4 in version history.', updated_at=? WHERE id=?", (db.now(), task))
+    assert "Kept #2 current. Compare #3 in version history." in c.get(f"{url}/resume").text
+
+
 def test_a_pdf_from_elsewhere_is_kept_when_the_app_exports_its_own(scenario):
     c, ident, url, _ = scenario
     c.post(f"{url}/resume/generate")

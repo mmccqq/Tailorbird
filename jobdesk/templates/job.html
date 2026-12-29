@@ -41,7 +41,7 @@
 {% endif %}
 {% if job.stage == 'review' or editing %}
   {% if problems %}<div class="callout bad"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-  <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid">
+  <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid tall-text">
     <h2 class="wide">{{ 'Edit the details' if job.match_data else 'Check the details' }}</h2>
     <label>Company <input name="company" value="{{ job.company }}" required></label>
     <label>Job title <input name="title" value="{{ job.title }}" required></label>
@@ -60,10 +60,12 @@
     <label>Job link <span class="req-mark">required</span> <input name="url" type="url" required placeholder="https://…" value="{{ job.url }}"></label>
     <details class="wide" {{ 'open' if job.unmatched or problems }}><summary>Posting requirements</summary>
       <p class="muted small">Copy one passage per line from the job description below. Keep alternatives such as “Python or Java” together.</p>
+      <div class="form-grid">
       {% for kind, value in requirement_fields.items() %}
-        <label>{{ kind|capitalize }}<textarea name="requirements_{{ kind }}" rows="3">{{ value }}</textarea></label>
+        <label class="wide">{{ kind|capitalize }}<textarea name="requirements_{{ kind }}" rows="3">{{ value }}</textarea></label>
       {% endfor %}
-      {% if job.unmatched %}<label class="check"><input type="checkbox" name="dismiss_unmatched"> I reviewed the skipped quotations. Clear the warning.</label>{% endif %}
+      {% if job.unmatched %}<label class="check wide"><input type="checkbox" name="dismiss_unmatched"> I reviewed the skipped quotations. Clear the warning.</label>{% endif %}
+      </div>
     </details>
     {% if job.keywords_list %}
       <div class="wide"><span class="muted small">Key terms found in the posting</span>

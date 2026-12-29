@@ -107,7 +107,8 @@ def files(doc, version):
             state = "other"
         else:
             state = "edited" if doc["docx_path"] else "edited old"
-        stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%b %-d, %Y, %H:%M")
+        written = datetime.fromtimestamp(path.stat().st_mtime)
+        stamp = written.strftime("%b %-d, %H:%M" if written.year == datetime.now().year else "%b %-d, %Y, %H:%M")
         out.append({"name": path.name, "pdf": pdf, "state": state, "time": stamp,
                     "pages": doc["page_count"] if pdf and state != "other" else None})
     if [f["state"] for f in out] == ["edited", "current"]:

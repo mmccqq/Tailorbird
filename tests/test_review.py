@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import html
 import io
+import os
 import re
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -468,7 +470,7 @@ def test_an_old_pdf_without_a_saved_page_count_still_shows(scenario):
     export(c, url, "pdf")
     db.execute("UPDATE documents SET page_count = NULL")
     page = c.get(url)
-    assert page.status_code == 200 and "Open PDF" in page.text and "Shorten with AI" not in page.text
+    assert page.status_code == 200 and "Open Resume.pdf" in page.text and "shorten with AI" not in page.text
 
 
 def test_restoring_the_exported_version_makes_the_files_current_again(scenario):
@@ -481,7 +483,11 @@ def test_restoring_the_exported_version_makes_the_files_current_again(scenario):
     assert "newer than" in c.get(url).text
     c.post(f"{url}/workflow/restore", data={"version": first})
     assert "newer than" not in c.get(url).text
-    versions.paths(ident, "resume")[0].unlink()  # the user moved the file: the text is still here
+    word = versions.paths(ident, "resume")[0]
+    os.utime(word, (0, datetime(2025, 3, 4, 5, 6).timestamp()))
+    page = c.get(url).text
+    assert "exported Mar 4, 2025, 05:06" in page and f"exported {datetime.now():%b %-d}, " in page  # the year only for an older file
+    word.unlink()  # the user moved the file: the text is still here
     assert c.get(url).status_code == 200
     export(c, url, "docx")
     assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
@@ -513,9 +519,9 @@ def _two_pages(scenario, monkeypatch):
     monkeypatch.setattr(resume_doc, "page_count", lambda path: 2)
     c.post(f"{url}/resume/generate")
     finish()
-    assert "Shorten with AI" not in c.get(url).text  # nobody knows the pages yet
+    assert "shorten with AI" not in c.get(url).text  # nobody knows the pages yet
     export(c, url, "pdf")
-    assert "Resume.pdf has 2 pages." in c.get(url).text and "Shorten with AI" in c.get(url).text
+    assert "PDF has 2 pages." in c.get(url).text and "shorten with AI" in c.get(url).text
     return versions.current(ident, "resume")["id"]
 
 
@@ -531,7 +537,7 @@ def test_shorten_with_ai_is_one_run_after_a_click(scenario, monkeypatch):
     long = _two_pages(scenario, monkeypatch)
     assert runs() == 1  # neither writing nor exporting shortens by itself
     c.post(f"{url}/workflow/shorten", data={"version": long})
-    assert "Shorten with AI" not in c.get(url).text and "waiting to start" in c.get(url).text
+    assert "shorten with AI" not in c.get(url).text and "waiting to start" in c.get(url).text
     assert "waiting to start" in c.get(f"{url}/resume").text
     finish()
     assert runs() == 2
@@ -539,7 +545,7 @@ def test_shorten_with_ai_is_one_run_after_a_click(scenario, monkeypatch):
     assert "Check coverage after shortening: Python" in doc["notes"] and doc["content_data"]["summary"] == "Short."
     assert version["label"] == "Shortened with AI" and not version["has_pdf"] and versions.fetch(ident, long)["pdf"]
     page = c.get(url).text
-    assert f"/versions/{version['id']}?compare={long}" in page and "Shorten with AI" not in page
+    assert f"/versions/{version['id']}?compare={long}" in page and "shorten with AI" not in page
     assert "Your text is newer than Resume.pdf." in page
     assert "Export the PDF first" in c.post(f"{url}/workflow/shorten", data={"version": version["id"]}).text and runs() == 2
 
@@ -557,7 +563,7 @@ def test_shortening_never_replaces_a_newer_text_or_a_word_edit(scenario, monkeyp
     _edit_in_word(ident, "Edited in Word")
     export(c, url, "pdf")
     page = c.get(url).text
-    assert "Shorten the text in Word" in page and "Shorten with AI" not in page
+    assert "Shorten the text in Word" in page and "shorten with AI" not in page
     r = c.post(f"{url}/workflow/shorten", data={"version": versions.current(ident, "resume")["id"]})
     assert "edited in Word. Shorten it there" in r.text and len(fake.calls) == calls
 
@@ -582,7 +588,7 @@ def test_a_shorten_task_that_waited_works_on_the_text_of_now(scenario, monkeypat
     c.post(f"{url}/workflow/shorten", data={"version": long})
     c.post(f"{url}/resume/save", data={"summary": "The newer text."})
     export(c, url, "pdf")
-    assert "Resume.pdf has 2 pages." not in c.get(url).text  # the task is on the page, and it is for this text too
+    assert "PDF has 2 pages." not in c.get(url).text  # the task is on the page, and it is for this text too
     finish()
     assert "The newer text." in fake.calls[-1][1] and versions.current(ident, "resume")["label"] == "Shortened with AI"
 
@@ -886,7 +892,8 @@ def test_only_the_resume_page_tucks_the_menu_away(scenario):
 
 def test_every_resume_button_comes_back_to_its_page(scenario, monkeypatch):
     c, ident, url, _ = scenario
-    monkeypatch.setattr("jobdesk.main.subprocess.run", lambda *args, **kwargs: None)
+    opened = []
+    monkeypatch.setattr("jobdesk.main.subprocess.run", lambda cmd, **kwargs: opened.append(cmd))
     def place(path, **data):
         return re.sub(r"\?[^#]*", "", c.post(f"{url}/{path}", data=data, follow_redirects=False).headers["location"])
     assert place("resume/generate") == f"{url}/resume"
@@ -900,6 +907,11 @@ def test_every_resume_button_comes_back_to_its_page(scenario, monkeypatch):
                        ("workflow/restore", {"version": version}), ("workflow/capture", {}), ("resume/save", {"summary": "New."})):
         assert place(path, **data) == f"{url}/resume", path
     assert 'name="back" value="resume"' in c.get(url).text
+    folder = Path(applications.get(ident)["folder"]).resolve()
+    assert place("open", name="Resume.pdf", back="resume", reveal="yes") == f"{url}#resume"
+    assert place("open", name="Resume.docx", back="cover_letter", reveal="yes") == f"{url}#cover"
+    assert opened == [["open", "-a", "Microsoft Word", str(folder / "Resume.docx")], ["open", "-R", str(folder / "Resume.pdf")],
+                      ["open", "-R", str(folder / "Resume.docx")]]
     assert place("open", name="Resume.docx") == f"{url}#files" and place("cover/generate") == f"{url}#cover"
     assert place("workflow/capture", kind="cover_letter") == f"{url}#cover" == place("preferences", section="cover")
     assert f'href="{url}/resume">← Resume' in c.get(f"{url}/versions/{version}").text

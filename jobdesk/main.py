@@ -995,13 +995,14 @@ async def open_in_finder(request: Request, app_id: int) -> Any:
         raise HTTPException(404)
     if data.get("name"):
         target = _app_file(app_id, data["name"])
-        cmd = ["open", "-a", "Microsoft Word", str(target)] if target.suffix == ".docx" else ["open", str(target)]
+        cmd = ["open", "-R", str(target)] if data.get("reveal") else \
+            ["open", "-a", "Microsoft Word", str(target)] if target.suffix == ".docx" else ["open", str(target)]
     else:
         folder = applications.folder_for(app_row)
         folder.mkdir(parents=True, exist_ok=True)
         cmd = ["open", str(folder)]
     subprocess.run(cmd, check=False)
-    return go(_section(app_id, "resume") if data.get("back") == "resume" else f"/applications/{app_id}#files")
+    return go(_section(app_id, data["back"]) if data.get("back") else f"/applications/{app_id}#files")
 
 
 # ---------------------------------------------------------------- interview

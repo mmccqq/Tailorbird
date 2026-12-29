@@ -1422,7 +1422,7 @@ async def workflow(app_id: int, action: str, request: Request):
             if not chosen:
                 raise ValueError("Select at least one suggested edit.")
             options.update(chosen=chosen, review_id=report["review_id"])
-            task_kind, label = "revise_resume", "Revise and review resume"
+            task_kind, label = "revise_resume", "Revise resume"
         else:
             raise HTTPException(404)
         tasks.enqueue(task_kind, label, "application", app_id, options=options)

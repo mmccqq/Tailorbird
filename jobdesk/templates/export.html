@@ -10,8 +10,8 @@
   {% if not state.files %}<span class="muted small">Not exported yet.</span>{% endif %}
 </form>
 {% if doc.pdf_error %}<div class="callout bad"><strong>The PDF wasn't exported.</strong> {{ doc.pdf_error }}</div>{% endif %}
-{% if kind == 'resume' and work.shortened_from %}
-  <div class="callout"><strong>The AI shortened your resume.</strong> <a href="/applications/{{ app.id }}/versions/{{ state.current.id }}?compare={{ work.shortened_from }}">See what changed</a></div>
+{% if kind == 'resume' and work.ai_changed %}
+  <div class="callout"><strong>The AI {{ work.ai_changed.word }} your resume.</strong> <a href="/applications/{{ app.id }}/versions/{{ state.current.id }}?compare={{ work.ai_changed.before }}">See what changed</a></div>
 {% endif %}
 {% if old %}<div class="callout warn"><strong>Your text is newer than {{ old }}.</strong> Export again before you send {{ 'them' if ' and ' in old else 'it' }}.</div>{% endif %}
 {% for f in state.files %}

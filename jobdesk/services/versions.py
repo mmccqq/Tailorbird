@@ -18,6 +18,7 @@ from . import applications, library
 LOCK = threading.RLock()
 NAMES = applications.DOC_FILES
 SHORTENED = "Shortened with AI"
+REVISED = "Revised with AI"
 
 
 def _sha(blob):
@@ -132,25 +133,6 @@ def _insert(conn, doc, word, pdf, label, resume_id):
          word, pdf, fingerprint(word, pdf), resume_id, db.now())).lastrowid
 
 
-def stage_revision(task, content, notes, warnings, word):
-    """Persist the revision and retry checkpoint together, without touching the current text."""
-    options = db.loads(task["options"], {})
-    doc = {"application_id": task["ref_id"], "kind": "resume", "content": db.dumps(content),
-           "notes": notes, "warnings": db.dumps(warnings)}
-    with db.tx() as conn:
-        ident = _insert(conn, doc, word, None, "Revision", None)
-        conn.execute("UPDATE versions SET publication='pending' WHERE id=?", (ident,))
-        options["candidate"] = ident
-        conn.execute("UPDATE tasks SET options=? WHERE id=?", (db.dumps(options), task["id"]))
-    return ident
-
-
-def promote(app, candidate, source_id):
-    return publish(app, "resume", db.loads(candidate["content"], {}), candidate["notes"],
-                   db.loads(candidate["warnings"], []), candidate["docx"], "Revision",
-                   expected=source_id, staged=candidate["id"], pdf=candidate["pdf"])
-
-
 def capture(app_id, kind):
     """Archive a Word edit, or a document from before the version history. Returns the current version."""
     with LOCK:
@@ -185,7 +167,7 @@ def _write(path, blob):
     os.replace(tmp.name, path)
 
 
-def publish(app, kind, content, notes, warnings, word, label, resume_id=None, expected=None, staged=None, pdf=None):
+def publish(app, kind, content, notes, warnings, word, label, resume_id=None, expected=None, pdf=None):
     """Make a text the current version, if the draft it was made from is still current. The files in the folder stay as they
     are until the user exports."""
     doc = {"application_id": app["id"], "kind": kind, "content": db.dumps(content),
@@ -198,16 +180,7 @@ def publish(app, kind, content, notes, warnings, word, label, resume_id=None, ex
         docx_path, pdf_path = (str(path) if blob and blob == there else ""
                                for path, blob, there in zip(paths(app["id"], kind), (word, pdf), disk(doc)))
         with db.tx() as conn:
-            if staged is None:
-                ident = _insert(conn, doc, word, pdf, label, resume_id)
-            else:
-                ident = staged
-                updated = conn.execute(
-                    "UPDATE versions SET publication='published' WHERE id=? AND application_id=? "
-                    "AND kind=? AND publication='pending' AND fingerprint=?",
-                    (ident, app["id"], kind, fingerprint(word, pdf)))
-                if updated.rowcount != 1:
-                    raise ValueError("The revision is no longer pending.")
+            ident = _insert(conn, doc, word, pdf, label, resume_id)
             conn.execute(
                 "INSERT INTO documents(application_id,kind,content,notes,warnings,docx_path,pdf_path,created_at,updated_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?) "

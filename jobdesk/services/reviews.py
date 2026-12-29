@@ -164,51 +164,21 @@ def _stale(report, job, digest):
     return False
 
 
-def _check_source(app_id, job_id, options, report):
-    if versions.capture(app_id, "resume") != options["version"]:
-        raise ValueError("A newer draft exists. Review it before revising.")
-    current = latest(options["version"])
-    if (not report or current.get("review_id") != options.get("review_id", report.get("review_id"))
-            or _stale(report, jobs.get(job_id), library.content_hash(prompts.format_entries(library.confirmed_entries())))):
-        raise ValueError("The review or its inputs changed. Refresh the review and select edits again.")
-
-
 @tasks.register("revise_resume")
 def revise_resume(task):
-    """Generate once, resume a pending evaluation on retry, and publish only a clean improvement."""
+    """Write the chosen edits into the resume. It becomes the current draft without a review: the user asks for that."""
     app, job, entries = documents._context(task)
     options = db.loads(task["options"], {})
-    source_id = options["version"]
-    report = latest(source_id)
-    ident = options.get("candidate")
-    if ident:
-        candidate = versions.fetch(app["id"], ident, "resume")
-        if candidate["publication"] != "pending":
-            return  # A restart after the publish/hold transaction only needs to finish the task.
-    _check_source(app["id"], job["id"], options, report)
-    if not ident:
-        source = versions.fetch(app["id"], source_id, "resume")
-        revision = {"draft": versions.word_text(source["docx"]), "changes": options["chosen"],
-                    "instruction": "Apply only supported selected changes. Preserve other facts and manual edits."}
-        ident = documents.write_resume(task, app, job, entries, source_id, revision)
-        candidate = versions.fetch(app["id"], ident, "resume")
-    result = latest(ident) or _review(task, job, entries, candidate)
-    with versions.LOCK:
-        _check_source(app["id"], job["id"], options, report)
-        before, after = report["score"], result["score"]
-        if result["verification"]["issues"]:
-            reason = "Source check flagged factual issues"
-        elif before is None or after is None:
-            reason = "Cannot compare scores"
-        elif after <= before:
-            reason = f"Score did not improve ({before} → {after})"
-        else:
-            versions.promote(app, candidate, source_id)
-            tasks.set_progress(task["id"], f"Revision #{ident} improved the score from {before} to {after}. Check the draft.")
-            return
-        db.execute("UPDATE versions SET publication='held', label=? WHERE id=? AND publication='pending'",
-                   (f"Revision · {reason}", ident))
-        tasks.set_progress(task["id"], f"{reason}. Kept #{source_id} current. Compare #{ident} in version history.")
+    ident = options["version"]
+    if versions.capture(app["id"], "resume") != ident:
+        raise ValueError("A newer draft exists. Review it before revising.")
+    report = latest(ident)
+    if (not report or report["review_id"] != options["review_id"]
+            or _stale(report, job, library.content_hash(prompts.format_entries(entries)))):
+        raise ValueError("The review or its inputs changed. Refresh the review and select edits again.")
+    revision = {"draft": versions.word_text(versions.fetch(app["id"], ident, "resume")["docx"]), "changes": options["chosen"],
+                "instruction": "Apply only supported selected changes. Preserve other facts and manual edits."}
+    documents.write_resume(task, app, job, entries, ident, revision)
 
 
 @tasks.register("review_letter")
@@ -308,11 +278,9 @@ def workspace(app, resume, cover):
         old["approved"] = False
     active = state["resume"]["current"]
     state["shorten_task"] = _shorten_task(app["id"], resume, active)
-    if active and active["label"] == versions.SHORTENED:
-        state["shortened_from"] = next(v["id"] for v in state["resume"]["history"]
-                                       if v["publication"] == "published" and v["id"] < active["id"])
+    if active and active["label"] in (versions.SHORTENED, versions.REVISED):
+        state["ai_changed"] = {"word": "shortened" if active["label"] == versions.SHORTENED else "revised",
+                               "before": next(v["id"] for v in state["resume"]["history"]
+                                              if v["publication"] == "published" and v["id"] < active["id"])}
     state["before_applied"] = _before_applied(state, {"resume": resume, "cover_letter": cover})
-    shown = versions.numbers(app["id"])
-    for task in filter(None, state["review_tasks"]):
-        task["progress"] = versions.with_numbers(task["progress"], shown)
     return state

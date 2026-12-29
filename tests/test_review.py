@@ -121,9 +121,12 @@ def test_independent_review_and_revision(scenario):
     c.post(f"{url}/workflow/revise", data={"version": old, "changes": "0", "rounds": "2"})
     finish()
     history = versions.history(ident, "resume")
-    assert len(history) == 2  # stop if score is unchanged or issues remain
+    assert len(history) == 2
     latest = history[0]["id"]
     assert "Explain a decision" in [p for t,p,_ in fake.calls if t == "tailor_resume"][-1]
+    assert not reviews.latest(latest)  # the user asks for the review
+    c.post(f"{url}/workflow/review", data={"version": latest})
+    finish()
     assert reviews.latest(latest)["score"] == 80
     assert "Scoring breakdown" in c.get(f"{url}/versions/{latest}?compare={old}").text
     assert c.get(f"{url}/versions/{old}?file=pdf").content.startswith(b"%PDF")
@@ -444,10 +447,6 @@ def test_the_resume_and_the_letter_number_their_own_versions(scenario):
     assert "<h1>Resume #2</h1>" in opened.text and "selected>#1 · AI draft" in opened.text
     assert "<h1>Cover letter #1</h1>" in c.get(f"{url}/versions/{letter}").text
     assert 'filename="Resume-2.docx"' in c.get(f"{url}/versions/{second}?file=docx").headers["content-disposition"]
-    # The message of a revision is saved with ids, also by an older version of the app.
-    task = tasks.enqueue("revise_resume", "Revise", "application", ident)
-    db.execute("UPDATE tasks SET status='done', progress='Kept #3 current. Compare #4 in version history.', updated_at=? WHERE id=?", (db.now(), task))
-    assert "Kept #2 current. Compare #3 in version history." in c.get(f"{url}/resume").text
 
 
 def test_a_pdf_from_elsewhere_is_kept_when_the_app_exports_its_own(scenario):
@@ -691,34 +690,39 @@ def _result(rating):
             "suggestions": ["Unselected change A", "Unselected change B"]}
 
 
-@pytest.mark.parametrize("rating,issues", [(1, False), (3, False), (4, True)])
-def test_held_revision_preserves_approved_working_files_and_sent(scenario, rating, issues):
+def test_a_revision_becomes_the_draft_without_a_review(scenario):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
     before = versions.fetch(ident, original)
-    fake.responses["review_resume"] = lambda _: _result(rating)
-    if not issues:
-        fake.responses["verify_resume"] = {"issues": [], "opportunities": []}
+    page = client.get(f"{url}/resume").text
+    assert ">Revise with AI</button>" in page and "The AI revised" not in page and "Unsupported" in page
+    assert page.index("Scoring breakdown") < page.index("Unsupported") < page.index("Optional improvements")
+    start = len(fake.calls)
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     finish()
-    history = versions.history(ident, "resume")
-    assert len(history) == 2 and history[0]["publication"] == "held"
-    assert reviews.latest(history[0]["id"])["score"] == 35 + 15 * rating
-    assert versions.approved_resume(ident)["id"] == original
+    assert [kind for kind, _, _ in fake.calls[start:]] == ["tailor_resume"]
+    new, old = versions.history(ident, "resume")
+    assert (new["label"], new["publication"], new["approved_at"]) == ("Revised with AI", "published", None) and old["approved_at"]
+    assert versions.current(ident, "resume")["id"] == new["id"] and "Revised Python" in versions.word_text(current_word(ident))
+    page = client.get(f"{url}/resume").text
+    assert "The AI revised your resume." in page and f"/versions/{new['id']}?compare={original}" in page and "click Review resume" in page
+    assert "Unsupported" not in page and "Optional improvements" not in page  # they were about the old text
+    assert "The AI revised your resume." in client.get(url).text
+    client.post(f"{url}/workflow/review", data={"version": new["id"]})
+    finish()
+    page = client.get(f"{url}/resume").text
+    assert "The AI revised your resume." in page and "click Review resume" not in page and "Unsupported" in page and "Optional improvements" in page
     assert versions.disk(documents.get(ident, "resume")) == (before["docx"], before["pdf"])
-    assert f"Kept #{original} current" in client.get(f"{url}/resume").text
     client.post(f"{url}/status", data={"status": "Applied"})
     assert (Path(applications.get(ident)["folder"]) / "Sent/Resume.docx").read_bytes() == before["docx"]
-    client.post(f"{url}/workflow/restore", data={"version": history[0]["id"]})
-    assert versions.current(ident, "resume")["fingerprint"] == history[0]["fingerprint"]
+    client.post(f"{url}/workflow/restore", data={"version": original})
+    assert versions.current(ident, "resume")["fingerprint"] == before["fingerprint"]
 
 
-def test_a_better_revision_needs_no_pdf_and_leaves_the_exported_files(scenario, monkeypatch):
+def test_a_revision_needs_no_pdf_and_leaves_the_exported_files(scenario, monkeypatch):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
     before = versions.disk(documents.get(ident, "resume"))
-    fake.responses["review_resume"] = lambda _: _result(4)
-    fake.responses["verify_resume"] = {"issues": [], "opportunities": []}
     monkeypatch.setattr(resume_doc, "to_pdf", _no_word)
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     finish()
@@ -728,7 +732,7 @@ def test_a_better_revision_needs_no_pdf_and_leaves_the_exported_files(scenario, 
     assert "Your text is newer than Resume.docx and Resume.pdf." in client.get(url).text
 
 
-def test_clean_improvement_requires_a_new_selection_each_round(scenario):
+def test_each_revision_needs_a_review_and_a_new_selection(scenario):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
     fake.responses["review_resume"] = lambda _: _result(4)
@@ -739,8 +743,13 @@ def test_clean_improvement_requires_a_new_selection_each_round(scenario):
     current = versions.current(ident, "resume")
     assert current["id"] != original and not current["approved_at"]
     assert versions.fetch(ident, original)["approved_at"]
-    assert reviews.latest(current["id"])["score"] == 95
     assert "Revised Python" in versions.word_text(current_word(ident))
+    client.post(f"{url}/workflow/revise", data={"version": current["id"], "changes": "1"})
+    finish()
+    assert versions.current(ident, "resume")["id"] == current["id"]  # nothing to choose from before its review
+    client.post(f"{url}/workflow/review", data={"version": current["id"]})
+    finish()
+    assert reviews.latest(current["id"])["score"] == 95
     page = client.get(f"{url}/resume").text
     assert "Unselected change A" in page and 'name="rounds"' not in page
     client.post(f"{url}/workflow/revise", data={"version": current["id"], "changes": "1"})
@@ -751,42 +760,35 @@ def test_clean_improvement_requires_a_new_selection_each_round(scenario):
 
 
 @pytest.mark.parametrize("pause", [False, True])
-def test_retry_pending_revision_after_review_failure(scenario, pause):
+def test_a_failed_revision_keeps_the_resume_and_can_be_retried(scenario, pause):
     from jobdesk.ai.engine import UsageLimitError
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
-    fake.responses["verify_resume"] = {"issues": [], "opportunities": []}
-    fake.responses["review_resume"] = UsageLimitError("limit") if pause else lambda _: {**_result(4), "ratings": []}
+    good, fake.responses["tailor_resume"] = fake.responses["tailor_resume"], UsageLimitError("limit") if pause else RuntimeError("No answer")
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     tasks.run_pending_sync()
     task = tasks.latest_for("application", ident, "revise_resume")
     assert task["status"] == ("waiting" if pause else "error")
-    assert versions.approved_resume(ident)["id"] == original
-    pending = versions.history(ident, "resume")[0]
-    assert pending["publication"] == "pending"
-    assert sum(t == "review_resume" for t,_,_ in fake.calls) == (3 if pause else 4)
-    fake.responses["review_resume"] = lambda _: _result(4)
+    assert versions.approved_resume(ident)["id"] == original and len(versions.history(ident, "resume")) == 1
+    fake.responses["tailor_resume"] = good
     tasks.retry_now(task["id"])
     finish()
     assert tasks.get(task["id"])["status"] == "done"
-    assert versions.current(ident, "resume")["id"] == pending["id"]
-    assert sum(t == "tailor_resume" for t,_,_ in fake.calls) == 2
-    assert len(versions.history(ident, "resume")) == 2
+    assert versions.current(ident, "resume")["label"] == "Revised with AI" and len(versions.history(ident, "resume")) == 2
 
 
-def test_user_edit_during_revision_review_wins(scenario):
+def test_user_edit_during_a_revision_wins(scenario):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
 
     def user_edit(_):
         documents.save_resume_edits(ident, {"summary": "Keep this manual draft."})
-        return _result(4)
+        return RESUME
 
-    fake.responses["review_resume"] = user_edit
-    fake.responses["verify_resume"] = {"issues": [], "opportunities": []}
+    fake.responses["tailor_resume"] = user_edit
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     tasks.run_pending_sync()
-    assert "newer draft" in tasks.latest_for("application", ident, "revise_resume")["error"]
+    assert "Your newer draft was kept." in tasks.latest_for("application", ident, "revise_resume")["error"]
     assert documents.get(ident, "resume")["content_data"]["summary"] == "Keep this manual draft."
 
 
@@ -917,9 +919,9 @@ def test_each_fix_is_shown_once_with_its_checkbox_in_its_box(scenario):
     boxes = page.split('<div class="callout warn"><dl')[1:]
     assert [f'name="changes" value="{n}" form="revise" checked>Apply this fix' in box for n, box in zip((2, 3), boxes, strict=True)] == [True, True]
     assert "Not in (Entry 1, achievement 1)" in boxes[0] and "Remove the claim (Entry 1, achievement 1)" in boxes[0]
-    edits = page.partition("Choose edits to apply")[2].partition("</form>")[0]
+    edits = page.partition("Optional improvements")[2].partition("</form>")[0]
     assert 'value="0">Explain a decision' in edits and 'value="1">Work (Entry 1, achievement 1): Mention APIs' in edits
-    assert "2023 - 2025" not in edits and "checked" not in edits and "The fixes you ticked above are included." in edits
+    assert "2023 - 2025" not in edits and "checked" not in edits
     old = c.get(f"{url}/versions/{original}").text
     assert aid not in page + old and "Entry 1, achievement 1" in old and "Apply this fix" not in old
     two = add_entry("project", "Tide Clock", achievements=["Built a clock", "Measured the tide"])
@@ -936,8 +938,8 @@ def test_a_review_with_only_other_edits_ticks_nothing(scenario):
     c, _, url, fake = scenario
     fake.responses["verify_resume"] = {"issues": [], "opportunities": ["Mention APIs"]}
     _prepare_revision(scenario)
-    edits = c.get(f"{url}/resume").text.partition("Choose edits to apply")[2].partition("</form>")[0]
-    assert "Mention APIs" in edits and "checked" not in edits and "fixes you ticked" not in edits
+    edits = c.get(f"{url}/resume").text.partition("Optional improvements")[2].partition("</form>")[0]
+    assert "Mention APIs" in edits and "checked" not in edits
 
 
 def test_only_the_resume_page_tucks_the_menu_away(scenario):

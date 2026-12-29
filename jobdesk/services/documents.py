@@ -392,9 +392,7 @@ def write_resume(task, app, job, entries, expected, revision=None):
     notes = data.get("notes", "")
     content = _prepare(data, entries, job)
     warnings = _draft_warnings(content, entries)
-    if revision:
-        return versions.stage_revision(task, content, notes, warnings, _render("resume", content))
-    return _save(app["id"], "resume", content, notes, warnings, "AI draft", expected=expected)
+    return _save(app["id"], "resume", content, notes, warnings, versions.REVISED if revision else "AI draft", expected=expected)
 
 
 @tasks.register("shorten_resume")

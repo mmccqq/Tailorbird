@@ -8,10 +8,8 @@
 {% set at = namespace(work=none) %}
 {% for task in work.review_tasks if task and task.kind == review_kind and task.status in ('queued', 'running') and current and not state.modified %}{% set at.work = task %}{% endfor %}
 <div data-live="{{ kind }}">
-{% if not letter and current %}
-  {% for task in work.review_tasks if task and task.kind == 'revise_resume' and task.status == 'done' and task.progress and task.updated_at >= current.created_at %}
-    <div class="callout">{{ task.progress }}</div>
-  {% endfor %}
+{% if not letter and work.ai_changed and work.ai_changed.word == 'revised' %}
+  <div class="callout"><strong>The AI revised your resume.</strong> <a href="{{ prefix }}/versions/{{ current.id }}?compare={{ work.ai_changed.before }}">See what changed</a>{% if not report %}, then click Review resume to check the new text{% endif %}.</div>
 {% endif %}
 {% if state.modified %}
   <div class="callout warn"><strong>You edited the exported file in Word.</strong> Save a snapshot to review or approve that version.
@@ -47,12 +45,11 @@
     <form id="revise" action="{{ prefix }}/workflow/revise" method="post" class="stack" data-live-form>
       <input type="hidden" name="version" value="{{ current.id }}">
       <input type="hidden" name="review_id" value="{{ report.review_id }}">
-      <h3>Choose edits to apply</h3>
-      {% if state.first_fix < state.suggestions|length %}<small class="muted">The fixes you ticked above are included.</small>{% endif %}
+      {% if state.first_fix %}<h3>Optional improvements</h3>{% endif %}
       {% for suggestion in state.suggestions[:state.first_fix] %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
-      <small class="muted">One revision per selection. Your current text stays in place unless the score improves and the factual check passes.</small>
+      <small class="muted">The AI rewrites your resume with everything you ticked above. This version stays in Version history.</small>
       <div class="actions">
-      <button class="btn">Revise and review</button></div>
+      <button class="btn">Revise with AI</button></div>
     </form>
   {% endif %}
 {% endif %}

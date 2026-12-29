@@ -11,6 +11,13 @@
     <div>Reviewed<small>{{ report.reviewed|replace('T',' ') }} · {{ report.model }}</small></div>
   </div>
   {% if report.score is none %}<p>Insufficient posting requirements to score. Check the job analysis.</p>{% endif %}
+  <details><summary>Scoring breakdown</summary>
+    {% for name,row in report.breakdown.items() %}
+    <div class="rating"><span>{{ name }} · weight {{ row.weight }}</span><progress value="{{ row.rating }}" max="4"></progress>
+    <b>{{ row.rating|round(1) }}/4</b></div><p class="small muted">{{ row.reason }}</p>
+    {% endfor %}
+    <small>Scores use applicable weights only. They do not predict interview odds.</small>
+  </details>
   {% set issues = report.verification.issues if report.verification else report.issues %}
   {% for issue in issues %}
     <div class="callout warn"><dl class="props">
@@ -34,13 +41,6 @@
     </tbody></table></div>
   </details>
   {% endif %}
-  <details><summary>Scoring breakdown</summary>
-    {% for name,row in report.breakdown.items() %}
-    <div class="rating"><span>{{ name }} · weight {{ row.weight }}</span><progress value="{{ row.rating }}" max="4"></progress>
-    <b>{{ row.rating|round(1) }}/4</b></div><p class="small muted">{{ row.reason }}</p>
-    {% endfor %}
-    <small>Scores use applicable weights only. They do not predict interview odds.</small>
-  </details>
   <details><summary>File readability and text preview</summary>
     {% if not inspection.pdf %}<p class="muted small">Export the PDF to check its pages, text and reading order.</p>{% endif %}
     {% for check,result in inspection.checks.items() %}

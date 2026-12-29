@@ -814,9 +814,13 @@ def tracker_page(request: Request) -> Any:
     )
 
 
+def _section(app_id: int, kind: str) -> str:
+    return f"/applications/{app_id}#" + ("cover" if kind == "cover_letter" else "resume")
+
+
 def _place(app_id: int, kind: str) -> str:
-    """Where the user works on a document: the resume has its own page."""
-    return f"/applications/{app_id}#cover" if kind == "cover_letter" else f"/applications/{app_id}/resume"
+    """Where the user works on the text of a document: the resume has its own page."""
+    return _section(app_id, kind) if kind == "cover_letter" else f"/applications/{app_id}/resume"
 
 
 @app.get("/applications/{app_id}")
@@ -835,7 +839,7 @@ def application_page(request: Request, app_id: int) -> Any:
         app=app_row,
         resume=resume,
         preview=documents.preview(app_id, "resume") if resume else None,
-        resume_tasks=[t for t in (written, work["shorten_task"], *work["review_tasks"][:2]) if t and t["status"] != "done"],
+        resume_tasks=[t for t in (written, *work["review_tasks"][:2]) if t and t["status"] != "done"],
         work=work,
         cover=cover,
         cover_task=tasks.latest_for("application", app_id, "cover_letter"),
@@ -952,7 +956,7 @@ def export_file(app_id: int, kind: str = Form("resume"), file: str = Form("docx"
     app_row = applications.get(app_id)
     if app_row is None or kind not in versions.NAMES:
         raise HTTPException(404)
-    url = _place(app_id, kind)
+    url = _section(app_id, kind)
     if file == "docx":
         try:
             versions.write_word(app_id, kind)
@@ -997,7 +1001,7 @@ async def open_in_finder(request: Request, app_id: int) -> Any:
         folder.mkdir(parents=True, exist_ok=True)
         cmd = ["open", str(folder)]
     subprocess.run(cmd, check=False)
-    return go(_place(app_id, "resume") if data.get("back") == "resume" else f"/applications/{app_id}#files")
+    return go(_section(app_id, "resume") if data.get("back") == "resume" else f"/applications/{app_id}#files")
 
 
 # ---------------------------------------------------------------- interview
@@ -1374,7 +1378,7 @@ async def workflow(app_id: int, action: str, request: Request):
         raise HTTPException(404)
     raw = await request.form()
     kind = "cover_letter" if raw.get("kind") == "cover_letter" else "resume"
-    url = _place(app_id, kind)
+    url = _section(app_id, kind) if action == "shorten" else _place(app_id, kind)  # its button is beside Export
     try:
         ident = int(raw.get("version") or 0)
         if action == "capture":

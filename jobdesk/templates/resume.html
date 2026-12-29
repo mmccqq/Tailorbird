@@ -9,6 +9,7 @@
   <form method="post" action="/applications/{{ app.id }}/resume/generate">
     <button class="btn {{ '' if resume else 'primary' }}">{{ 'Regenerate with AI' if resume else 'Generate with AI' }}</button></form></div>
 {{ task_status(resume_task) if resume_task and (resume_task.status != 'done' or not resume) }}
+{{ task_status(work.shorten_task) if work.shorten_task }}
 <div class="resume-layout">
 <section class="card detail">
   <div data-part>
@@ -29,8 +30,6 @@
   </div>
   {% if resume %}
   {% set c = resume.content_data %}
-  <h3>Export</h3>
-  {% with kind='resume' %}{% include 'export.html' %}{% endwith %}
   {% if resume.warnings_list or resume.notes_list or c.citations or (keywords and not c.external) %}<h3>Notes and keywords</h3>{% endif %}
   {% if resume.warnings_list %}<div class="callout warn"><strong>Check before sending</strong><ul>{% for w in resume.warnings_list %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
   {% if resume.notes_list %}<div class="callout"><strong>AI notes</strong><ol>{% for n in resume.notes_list %}<li>{{ n }}</li>{% endfor %}</ol></div>{% endif %}

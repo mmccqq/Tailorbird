@@ -36,7 +36,9 @@
       <a class="btn" href="/applications/{{ app.id }}/resume">Details</a>
     </div></div>
   {% for task in resume_tasks %}{{ task_status(task) }}{% endfor %}
-  {% if resume %}{% include 'preview.html' %}
+  {% if resume %}
+    {% with kind='resume' %}{% include 'export.html' %}{% endwith %}
+    {% include 'preview.html' %}
   {% elif not resume_tasks %}<p class="muted">No resume yet. The AI picks your most relevant experience for this job and writes the text.</p>{% endif %}
 </section>
 

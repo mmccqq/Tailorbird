@@ -243,6 +243,8 @@ ul.files { padding-left: 18px; }
 /* Review and version controls */
 /* The resume as a sheet of letter paper: its text grows and shrinks with the sheet, down to a size that can be read. */
 .paper-box { container-type: inline-size; max-width: 816px; margin: 0 auto; }
+.card > .paper-box { margin-top: 12px; }
+nav.tabs ~ .card { scroll-margin-top: 72px; }  /* a jump to a section stops below the tabs, which stay at the top */
 .paper { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6.2% 7.4%; min-height: 129cqw;
   font: max(10.5px, 1.634cqw)/1.32 Calibri, Carlito, "Helvetica Neue", Arial, sans-serif; overflow-wrap: anywhere; }
 .paper p, .paper ul, .paper li { margin: 0; white-space: pre-line; }

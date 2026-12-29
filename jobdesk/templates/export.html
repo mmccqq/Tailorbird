@@ -22,7 +22,7 @@
     <div class="callout warn"><strong>{{ f.name }} has {{ f.pages }} pages.</strong>
     {% if doc.content_data.external %}Shorten the text in Word, then export the PDF again.
     {% elif kind == 'cover_letter' %}Shorten the text below, then export the PDF again.
-    {% else %}Shorten the text below, or let the AI do it.
+    {% else %}Shorten the text in <a href="/applications/{{ app.id }}/resume">Details</a>, or let the AI do it.
       <form method="post" action="/applications/{{ app.id }}/workflow/shorten" class="inline"><input type="hidden" name="version" value="{{ state.current.id }}"><button class="btn small">Shorten with AI</button></form>
     {% endif %}</div>
   {% endif %}

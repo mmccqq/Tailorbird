@@ -64,7 +64,7 @@
     </div>
     {% if resume.pdf_error %}<div class="callout warn"><strong>PDF export didn't work:</strong> {{ resume.pdf_error }}<br><span class="small">The .docx is ready. Fix the issue (see Settings → Test PDF export), then press "Save and export" again.</span></div>{% endif %}
     {% if resume.warnings_list %}<div class="callout warn"><strong>Check before sending</strong><ul>{% for w in resume.warnings_list %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
-    {% if resume.notes %}<div class="callout"><strong>AI notes:</strong> {{ resume.notes }}</div>{% endif %}
+    {% if resume.notes_list %}<div class="callout"><strong>AI notes</strong><ol>{% for n in resume.notes_list %}<li>{{ n }}</li>{% endfor %}</ol></div>{% endif %}
     {% if c.citations %}<details><summary>Evidence behind each bullet</summary>
       {% for cite in c.citations %}<p>{{ cite.bullet }}<br>
         {% for ident in cite.entries %}<a href="/library/entries/{{ ident }}">Entry #{{ ident }}</a> {% endfor %}
@@ -82,27 +82,27 @@
     <details {{ 'open' if request.query_params.get('edit') }}><summary><strong>Edit the text</strong> <span class="muted small">(use **double asterisks** for bold)</span></summary>
     <form method="post" action="/applications/{{ app.id }}/resume/save" class="stack resume-form">
       <label>Summary <textarea name="summary" rows="3">{{ c.summary }}</textarea></label>
-      <label>Skills (one line each: <code>Category: item, item</code>)
-        <textarea name="skills" rows="{{ (c.skills|length) + 1 }}">{% for s in c.skills %}{{ s.category }}: {{ s['items'] }}
+      <label><span>Skills (one line each: <code>Category: item, item</code>)</span>
+        <textarea name="skills" rows="2">{% for s in c.skills %}{{ s.category }}: {{ s['items'] }}
 {% endfor %}</textarea></label>
       <h3>Projects</h3>
       {% for p in c.projects %}
         <fieldset>
-          <div class="cols3"><label>Name <input name="proj-{{ loop.index0 }}-name" value="{{ p.name }}"></label>
+          <div class="form-grid"><label>Name <input name="proj-{{ loop.index0 }}-name" value="{{ p.name }}"></label>
           <label>Role <input name="proj-{{ loop.index0 }}-role" value="{{ p.role }}"></label>
-          <label>Tech <input name="proj-{{ loop.index0 }}-tech" value="{{ p.tech }}"></label></div>
-          <label>Bullets (one per line) <textarea name="proj-{{ loop.index0 }}-bullets" rows="{{ p.bullets|length + 1 }}">{{ p.bullets|join('\n') }}</textarea></label>
+          <label class="wide">Tech <input name="proj-{{ loop.index0 }}-tech" value="{{ p.tech }}"></label></div>
+          <label>Bullets (one per line) <textarea name="proj-{{ loop.index0 }}-bullets" rows="2">{{ p.bullets|join('\n') }}</textarea></label>
           <label class="check small"><input type="checkbox" name="proj-{{ loop.index0 }}-remove"> Remove this project</label>
         </fieldset>
       {% endfor %}
       <h3>Experience</h3>
       {% for e in c.experience %}
         <fieldset>
-          <div class="cols4"><label>Title <input name="exp-{{ loop.index0 }}-title" value="{{ e.title }}"></label>
+          <div class="form-grid"><label>Title <input name="exp-{{ loop.index0 }}-title" value="{{ e.title }}"></label>
           <label>Company <input name="exp-{{ loop.index0 }}-company" value="{{ e.company }}"></label>
           <label>Location <input name="exp-{{ loop.index0 }}-location" value="{{ e.location }}"></label>
           <label>Dates <input name="exp-{{ loop.index0 }}-dates" value="{{ e.dates }}"></label></div>
-          <label>Bullets (one per line) <textarea name="exp-{{ loop.index0 }}-bullets" rows="{{ e.bullets|length + 1 }}">{{ e.bullets|join('\n') }}</textarea></label>
+          <label>Bullets (one per line) <textarea name="exp-{{ loop.index0 }}-bullets" rows="2">{{ e.bullets|join('\n') }}</textarea></label>
           <label class="check small"><input type="checkbox" name="exp-{{ loop.index0 }}-remove"> Remove this job</label>
         </fieldset>
       {% endfor %}
@@ -150,7 +150,7 @@
     {% if l.external %}<p class="callout warn">Word edits are preserved in the file. The editor below contains the last in-app draft.</p>{% endif %}
     <form method="post" action="/applications/{{ app.id }}/cover/save" class="stack">
       <label>Greeting <input name="greeting" value="{{ l.greeting }}"></label>
-      <label>Body (blank line between paragraphs) <textarea name="body" rows="14">{{ l.paragraphs|join('\n\n') }}</textarea></label>
+      <label>Body (blank line between paragraphs) <textarea name="body" rows="3">{{ l.paragraphs|join('\n\n') }}</textarea></label>
       <label>Closing <input name="closing" value="{{ l.closing }}"></label>
       <div><button class="btn primary">Save and export (Word + PDF)</button>
         <span class="muted small">{{ (l.paragraphs|join(' ')).split()|length }} words</span></div>
@@ -189,7 +189,7 @@
         </div></div>
       {{ task_status(q.active_task or (q.last_task if q.last_task and q.last_task.status == 'error' else none)) }}
       <form method="post" action="/questions/{{ q.id }}" class="stack">
-        <textarea name="answer" rows="{{ 6 if q.answer else 2 }}" placeholder="Your answer">{{ q.answer }}</textarea>
+        <textarea name="answer" rows="2" placeholder="Your answer">{{ q.answer }}</textarea>
         <textarea name="notes" rows="2" placeholder="Notes" class="small">{{ q.notes }}</textarea>
         <div><button class="btn small">Save</button></div>
       </form>

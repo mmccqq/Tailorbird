@@ -40,7 +40,7 @@
 {% endif %}
 {% if job.stage == 'review' or editing %}
   {% if problems %}<div class="callout bad"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-  <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid tall-text">
+  <form method="post" action="/jobs/{{ job.id }}/review" class="card form-grid">
     <h2 class="wide">{{ 'Edit the details' if job.match_data else 'Check the details' }}</h2>
     <label>Company <input name="company" value="{{ job.company }}" required></label>
     <label>Job title <input name="title" value="{{ job.title }}" required></label>

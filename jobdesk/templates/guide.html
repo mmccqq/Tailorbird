@@ -65,7 +65,7 @@
                 <div class="callout warn small">An update brought a newer default after you edited this prompt. Compare it below, then keep yours or restore the default.</div>
               {% endif %}
               <form method="post" action="/guide/prompts/{{ p.key }}" class="stack">
-                <textarea name="content" class="mono" spellcheck="false" rows="{{ [[p.text.count('\n') + 2, 30]|min, 4]|max }}">{{ p.text }}</textarea>
+                <textarea name="content" class="mono" spellcheck="false" rows="4">{{ p.text }}</textarea>
                 <div class="actions">
                   <button class="btn small primary">Save</button>
                   <span class="muted small wc" aria-live="polite">{{ p.words }} words</span>

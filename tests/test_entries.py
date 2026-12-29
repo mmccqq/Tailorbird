@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from jobdesk import db
+from jobdesk import config, db
 from jobdesk.ai import prompts
 from jobdesk.main import app
 from jobdesk.services import applications, basics, documents, entry_types, interview, jobs, library, reviews, versions
@@ -106,14 +106,15 @@ def test_errors_keep_everything_typed_and_save_nothing(client):
     assert "Choose a type." in client.post("/library/entries", data={**FIELDS, "type": ""}).text
 
 
-def test_text_boxes_grow_with_their_text(client):
-    entry_id = add_entry("project", "Tide Clock")
-    new = client.post("/library/entries", data={"type": "project", "redraw": "1"}).text
-    for page in [new, client.get(f"/library/entries/{entry_id}?edit=summary").text, client.get("/library/stories/new").text]:
-        form = re.search(r'<form class="editor.*?</form>|<form[^>]*data-form.*?</form>', page, re.S).group()
-        assert "<textarea" in form and "tall-text" in form.split(">")[0]
-    rule = re.search(r"\.tall-text textarea \{(.*?)\}", client.get("/static/style.css").text, re.S).group(1)
-    assert "field-sizing: content" in rule and "min-height" in rule
+def test_every_text_box_grows_with_its_text(client):
+    css = re.sub(r"/\*.*?\*/", "", client.get("/static/style.css").text, flags=re.S)
+    rules = [(who.strip(), what) for who, what in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if "textarea" in who]
+    # One rule for all pages, and no other rule or page gives a text box its own height.
+    [everywhere] = [what for who, what in rules if who == "textarea"]
+    assert "field-sizing: content" in everywhere and "min-height" in everywhere
+    assert not [who for who, what in rules if who != "textarea" and re.search(r"height\s*:", what.replace("line-height", ""))]
+    boxes = [tag for page in (config.PACKAGE_DIR / "templates").glob("*.html") for tag in re.findall(r"<textarea[^>]*>", page.read_text())]
+    assert len(boxes) > 15 and not [tag for tag in boxes if "style=" in tag]
 
 
 def test_lines_between_the_parts_and_the_items_of_an_entry(client):

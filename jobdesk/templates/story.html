@@ -4,7 +4,7 @@
 {% block content %}
 <div class="crumbs"><span><a href="/library">Library</a> › <a href="/library#stories">Behavioral stories</a> › {{ story.title if story else 'New story' }}</span></div>
 <h1 class="break">{{ story.title if story else 'New story' }}</h1>
-<form method="post" action="/library/stories/{{ story.id if story else 'new' }}" class="tall-text" novalidate data-form {{ 'data-unsaved' if errors }}>
+<form method="post" action="/library/stories/{{ story.id if story else 'new' }}" novalidate data-form {{ 'data-unsaved' if errors }}>
   <section class="card">
     <div class="form-grid">
       {{ field(errors, 'title', 'Title', v.title, must=True) }}

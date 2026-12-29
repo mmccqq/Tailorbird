@@ -8,7 +8,7 @@
 {% macro edit_link(part, what, at_too='') %}{% if edit != part %}<a class="edit" href="{{ here }}?edit={{ part|urlencode }}" aria-label="Edit {{ what }}"{{ ' autofocus' if at and at in (part, at_too) }}>Edit</a>{% if saved and at == part %} <span class="muted small" role="status">Saved</span>{% endif %}{% endif %}{% endmacro %}
 
 {% macro editor(part) %}
-<form class="editor tall-text" method="post" action="{{ here }}?part={{ part|urlencode }}" novalidate {{ 'data-unsaved' if typed }}>
+<form class="editor" method="post" action="{{ here }}?part={{ part|urlencode }}" novalidate {{ 'data-unsaved' if typed }}>
   {{ caller() }}
   <div class="actions"><button class="btn primary">Save</button><a class="btn" href="{{ here }}?at={{ part|urlencode }}">Cancel</a>
     {% if part.startswith('own:') and part != 'own:new' %}<button class="btn danger" form="remove-own" data-confirm="Remove this field and its text? You can’t undo this.">Remove…</button>{% endif %}</div>

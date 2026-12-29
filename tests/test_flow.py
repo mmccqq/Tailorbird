@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -101,8 +100,6 @@ def test_full_flow(env, client):
 
     # Edit details from the match analysis: Cancel goes back, and Save keeps the analysis.
     page = client.get(f"{job_url}?edit=1").text
-    # The requirement boxes are as tall as their text.
-    assert re.search(r'<form[^>]*/review" class="[^"]*tall-text', page)
     assert "Edit the details" in page and f'href="{job_url}">Cancel' in page and "Save and analyze again" in page
     matches_before = len([c for c in fake.calls if c[0] == "match_job"])
     r = client.post(f"{job_url}/review", data={**form, "location": "Burnaby", "deadline": "2026-12-15", "analyze": "0"})

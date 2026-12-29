@@ -11,7 +11,7 @@ from docx import Document
 from jobdesk import db, tasks
 from jobdesk.ai import engine as ai_engine
 from jobdesk.ai import prompts, schemas
-from jobdesk.services import jobs, lark, library, projects, resume_doc, sources
+from jobdesk.services import documents, jobs, lark, library, projects, resume_doc, sources
 from conftest import add_entry, add_two_entries
 
 
@@ -182,6 +182,18 @@ def test_match_summary_points():
     # Older analyses stored a paragraph: it is split into sentences.
     old = "A partial fit (score 60). Strength: Python. Main gap: no Java projects."
     assert jobs.summary_points(old) == ["A partial fit (score 60).", "Strength: Python.", "Main gap: no Java projects."]
+
+
+@pytest.mark.parametrize("notes,points", [
+    ("1) No Kafka in the library. 2) It took 5 weeks (see course 5008). 3) Fix version 2. The entry has two.",
+     ["No Kafka in the library.", "It took 5 weeks (see course 5008).", "Fix version 2. The entry has two."]),
+    ("Please check: 1. Dates. 2. Team size.\nCheck coverage after shortening: Go", ["Please check:", "Dates.", "Team size.", "Check coverage after shortening: Go"]),
+    ("(1) One; (2) two\n\n1) Shorter now.\n2) No loss.", ["One;", "two", "1) Shorter now.", "2) No loss."]),
+    ("The score was 1. Then 3) came. No Kubernetes.", ["The score was 1. Then 3) came. No Kubernetes."]),
+    ("", []),
+])
+def test_ai_notes_are_shown_as_points(notes, points):
+    assert documents.note_points(notes) == points
 
 
 # ------------------------------------------------------------------- engine

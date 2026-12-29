@@ -54,7 +54,25 @@ def get(app_id: int, kind: str) -> dict[str, Any] | None:
     if doc:
         doc["content_data"] = db.loads(doc["content"], {})
         doc["warnings_list"] = db.loads(doc["warnings"], [])
+        doc["notes_list"] = note_points(doc["notes"])
     return doc
+
+
+def note_points(notes: str) -> list[str]:
+    """The AI's notes as separate points. It often numbers them in one paragraph: "1) … 2) …"."""
+    points = []
+    for line in notes.splitlines():
+        cuts = []
+        for mark in re.finditer(r"(?:^|(?<=\s))\(?(\d{1,2})[.)]\s+", line):
+            # Only 1, 2, 3 … in a row count, so "version 2. " in a sentence stays in its point.
+            starts = cuts or not line[:mark.start()].strip() or line[:mark.start()].rstrip()[-1] in ".:;!?"
+            if starts and int(mark[1]) == len(cuts) + 1:
+                cuts.append(mark)
+        if len(cuts) < 2:
+            cuts = []
+        ends = [mark.start() for mark in cuts] + [len(line)]
+        points += [line[:ends[0]], *(line[mark.end():end] for mark, end in zip(cuts, ends[1:]))]
+    return [p.strip() for p in points if p.strip()]
 
 
 def _save(app_id, kind, content, notes, warnings, result, label, resume_id=None, expected=None):

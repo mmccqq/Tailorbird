@@ -907,6 +907,39 @@ def test_a_working_review_is_on_the_line_of_its_button(scenario):
     assert "data-text" not in line() and "disabled" not in line() and "Review resume</strong>" in part() and "Try again now" in part()
 
 
+def test_each_fix_is_shown_once_with_its_checkbox_in_its_box(scenario):
+    c, ident, url, fake = scenario
+    aid = library.get_entry(1)["achievements_list"][0]["id"]
+    issue = {"claim": "Unsupported", "problem": f"Not in (Entry 1, {aid})", "correction": f"Remove the claim ({aid})", "source": "Entry 1"}
+    fake.responses["verify_resume"] = {"issues": [issue, {**issue, "correction": "2023 - 2025"}], "opportunities": [f"Work (entry 1 achievement {aid}): Mention APIs"]}
+    original = _prepare_revision(scenario)
+    page = c.get(f"{url}/resume").text
+    boxes = page.split('<div class="callout warn"><dl')[1:]
+    assert [f'name="changes" value="{n}" form="revise" checked>Apply this fix' in box for n, box in zip((2, 3), boxes, strict=True)] == [True, True]
+    assert "Not in (Entry 1, achievement 1)" in boxes[0] and "Remove the claim (Entry 1, achievement 1)" in boxes[0]
+    edits = page.partition("Choose edits to apply")[2].partition("</form>")[0]
+    assert 'value="0">Explain a decision' in edits and 'value="1">Work (Entry 1, achievement 1): Mention APIs' in edits
+    assert "2023 - 2025" not in edits and "checked" not in edits and "The fixes you ticked above are included." in edits
+    old = c.get(f"{url}/versions/{original}").text
+    assert aid not in page + old and "Entry 1, achievement 1" in old and "Apply this fix" not in old
+    two = add_entry("project", "Tide Clock", achievements=["Built a clock", "Measured the tide"])
+    names = library.achievement_names()  # the same numbers as on the entry's page
+    assert [names[a["id"]] for a in library.get_entry(two)["achievements_list"]] == [f"Entry {two}, achievement 1", f"Entry {two}, achievement 2"]
+    assert "Measured the tide" in c.get(f"/library/entries/{two}").text.partition("<h4>Achievement 2</h4>")[2]
+    library.delete_entry(two)  # so the review is up to date again
+    c.post(f"{url}/workflow/revise", data={"version": original, "changes": ["0", "3"]})
+    chosen = db.loads(tasks.latest_for("application", ident, "revise_resume")["options"], {})["chosen"]
+    assert chosen == ["Explain a decision", "2023 - 2025"]
+
+
+def test_a_review_with_only_other_edits_ticks_nothing(scenario):
+    c, _, url, fake = scenario
+    fake.responses["verify_resume"] = {"issues": [], "opportunities": ["Mention APIs"]}
+    _prepare_revision(scenario)
+    edits = c.get(f"{url}/resume").text.partition("Choose edits to apply")[2].partition("</form>")[0]
+    assert "Mention APIs" in edits and "checked" not in edits and "fixes you ticked" not in edits
+
+
 def test_only_the_resume_page_tucks_the_menu_away(scenario):
     c, _, url, _ = scenario
     page = c.get(f"{url}/resume").text

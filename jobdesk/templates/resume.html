@@ -38,7 +38,7 @@
   {% if c.citations %}<details><summary>Evidence behind each bullet</summary>
     {% for cite in c.citations %}<p>{{ cite.bullet }}<br>
       {% for ident in cite.entries %}<a href="/library/entries/{{ ident }}">Entry #{{ ident }}</a> {% endfor %}
-      {{ cite.achievements|join(', ') }} · {{ cite.requirements|join(', ') }}</p>{% endfor %}
+      {% for ident in cite.achievements %}{{ work.achievements.get(ident, ident) }}{{ ', ' if not loop.last }}{% endfor %} · {{ cite.requirements|join(', ') }}</p>{% endfor %}
   </details>{% endif %}
   {% if keywords and not c.external %}
     <div class="keywords">

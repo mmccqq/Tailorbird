@@ -15,7 +15,8 @@
   {% for issue in issues %}
     <div class="callout warn"><dl class="props">
       {% for label, text in [('In your resume' if kind == 'resume' else 'In your letter', issue.claim), ('Problem', issue.problem), ('Suggested fix', issue.correction), ('Source', issue.source)] if text %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
-    </dl></div>
+    </dl>{% if first_fix|default(none) is not none and issue.correction %}
+    <label class="check"><input type="checkbox" name="changes" value="{{ first_fix + loop.index0 }}" form="revise" checked>Apply this fix</label>{% endif %}</div>
   {% else %}<p class="small">The source check flagged no discrepancies. Verify names, dates and measurements yourself.</p>{% endfor %}
   {% for r in report.eligibility %}<p><span class="tag">{{ r.status }}</span> {{ r.text }} · {{ r.reason }}</p>{% endfor %}
   {% if report.ratings %}

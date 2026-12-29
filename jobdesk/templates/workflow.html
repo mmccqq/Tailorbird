@@ -41,13 +41,15 @@
   {% if not letter and not report %}<p class="muted small">Review resume: the AI scores this resume and your base resume (the Word file in Settings) against this job, and checks each claim against your library.</p>{% endif %}
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
   {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
-  {% with inspection=state.inspection %}{% include 'report.html' %}{% endwith %}
-  {% if state.suggestions and not state.stale %}
-    <form action="{{ prefix }}/workflow/revise" method="post" class="stack" data-live-form>
+  {% set can_revise = state.suggestions and not state.stale %}
+  {% with inspection=state.inspection, first_fix=state.first_fix if can_revise else none %}{% include 'report.html' %}{% endwith %}
+  {% if can_revise %}
+    <form id="revise" action="{{ prefix }}/workflow/revise" method="post" class="stack" data-live-form>
       <input type="hidden" name="version" value="{{ current.id }}">
       <input type="hidden" name="review_id" value="{{ report.review_id }}">
       <h3>Choose edits to apply</h3>
-      {% for suggestion in state.suggestions %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
+      {% if state.first_fix < state.suggestions|length %}<small class="muted">The fixes you ticked above are included.</small>{% endif %}
+      {% for suggestion in state.suggestions[:state.first_fix] %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
       <small class="muted">One revision per selection. Your current text stays in place unless the score improves and the factual check passes.</small>
       <div class="actions">
       <button class="btn">Revise and review</button></div>

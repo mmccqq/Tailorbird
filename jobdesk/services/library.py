@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -64,6 +65,22 @@ def list_entries(confirmed_only: bool = False) -> list[dict[str, Any]]:
 
 def confirmed_entries() -> list[dict[str, Any]]:
     return list_entries(confirmed_only=True)
+
+
+def achievement_names() -> dict[str, str]:
+    """What the user sees instead of an achievement's id, such as "Entry 4, achievement 1"."""
+    return {a["id"]: f"Entry {e['id']}, achievement {n}" for e in list_entries() for n, a in enumerate(e["achievements_list"], 1)}
+
+
+def with_names(value: Any, names: dict[str, str]) -> Any:
+    """AI texts name an achievement by its id. Put in its name, also inside lists and dicts."""
+    if isinstance(value, dict):
+        return {key: with_names(x, names) for key, x in value.items()}
+    if isinstance(value, list):
+        return [with_names(x, names) for x in value]
+    if not isinstance(value, str):
+        return value
+    return re.sub(r"(?:\bentry \d+[,:]? )?(?:\bachievement )?\b([0-9a-f]{12})\b", lambda m: names.get(m[1], m[0]), value, flags=re.I)
 
 
 def get_entry(entry_id: int) -> dict[str, Any] | None:

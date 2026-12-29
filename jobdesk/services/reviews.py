@@ -281,6 +281,7 @@ def workspace(app, resume, cover):
     state["review_tasks"] = [tasks.latest_for("application", app["id"], k)
                              for k in ("review_resume", "revise_resume", "review_letter")]
     digest = library.content_hash(prompts.format_entries(entries))
+    names = state["achievements"] = library.achievement_names()
     match = job["match_data"] or {}
     state["outdated_plan"] = (match.get("evidence_hash") != digest
                               or match.get("posting_hash") != library.content_hash(prompts._job_block(job)))
@@ -294,10 +295,13 @@ def workspace(app, resume, cover):
         stale = modified or (report and _stale(report, job, seen))
         if kind == "cover_letter" and report:
             stale = stale or report["context_hash"] != library.content_hash(db.dumps(documents.letter_context(app)))
+        report = library.with_names(report, names)
+        edits = suggestions(report)
         state[kind] = {"history": history, "current": active, "report": report, "modified": modified, "files": files,
                        "inspection": inspection(app, versions.fetch(app["id"], active["id"])) if report else None,
                        "stale": bool(stale), "approved": active and active["approved_at"] and not modified,
-                       "suggestions": suggestions(report)}
+                       "suggestions": edits,
+                       "first_fix": len(edits) - len(report.get("verification", {}).get("issues", []))}
     old = state["cover_letter"]
     if old["current"] and (not state["resume"]["approved"] or
                            old["current"]["resume_id"] != state["resume"]["current"]["id"]):

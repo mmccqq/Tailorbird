@@ -141,6 +141,7 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
 .callout.warn { background: var(--warn-soft); color: var(--warn); }
 .callout ul, .callout ol { margin: 6px 0 0; padding-left: 20px; }
 .callout ol li + li { margin-top: 4px; }
+.callout .check { margin-top: 8px; }
 .ok-text { color: var(--ok); font-weight: 600; }
 .bad-text { color: var(--bad); font-weight: 600; }
 .urgent { color: var(--bad); font-weight: 600; }

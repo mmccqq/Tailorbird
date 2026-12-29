@@ -1367,9 +1367,12 @@ def version_page(request: Request, app_id: int, ident: int, compare: int = 0, fi
     if file in ("pdf", "docx") and row[file]:
         return Response(row[file], media_type="application/pdf" if file == "pdf" else "application/octet-stream",
                         headers={"Content-Disposition": f'inline; filename="{versions.NAMES[row["kind"]]}-{row["number"]}.{file}"'})
-    return page(request, "version.html", nav="tracker", version=row, diff=diff, compare=compare, report=report,
+    names = library.achievement_names()
+    return page(request, "version.html", nav="tracker", version=row, diff=diff, compare=compare,
+                report=library.with_names(report, names),
                 inspection=reviews.inspection(applications.get(app_id), row) if report else None,
-                history=versions.history(app_id, row["kind"]), content=db.loads(row["content"], {}))
+                history=versions.history(app_id, row["kind"]),
+                content=library.with_names(db.loads(row["content"], {}), names))
 
 
 @app.post("/applications/{app_id}/workflow/{action}")

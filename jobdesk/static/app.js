@@ -54,7 +54,10 @@
     const next = fresh && fresh.querySelector(`[data-live="${part.dataset.live}"]`);
     if (!next) return false;
     const folds = () => [...part.querySelectorAll("details")], open = folds().map((fold) => fold.open);
+    const boxes = () => [...part.querySelectorAll("[name=changes]")], ticked = boxes().map((box) => box.checked);
+    const review = () => part.querySelector("[name=review_id]")?.value, before = review();
     part.replaceChildren(...next.childNodes);
+    if (before && review() === before) boxes().forEach((box, i) => { box.checked = ticked[i]; });
     if (folds().length === open.length) folds().forEach((fold, i) => { fold.open = open[i]; });
     showNote(fresh.querySelector("main > .flash"));
     part.querySelectorAll("[data-task-id]").forEach(watch);

@@ -116,6 +116,15 @@ def test_text_boxes_grow_with_their_text(client):
     assert "field-sizing: content" in rule and "min-height" in rule
 
 
+def test_lines_between_the_parts_and_the_items_of_an_entry(client):
+    entry_id = add_entry("project", "Tide Clock", achievements=["I built it.", "I tested it."])
+    page = client.get(f"/library/entries/{entry_id}").text
+    assert page.count('<div class="ach" data-part="achievement:') == 2
+    css = client.get("/static/style.css").text
+    for where in (".detail > :is(h3, [data-part]:not(.ach), .missing):not(:first-child)", ".ach + .ach, .ach + p + .ach"):
+        assert f"{where} {{ border-top: 1px solid var(--line);" in css
+
+
 @pytest.mark.parametrize("one,note", [
     ("achievement", "What challenge or problem you faced, what you did, and what the result was."),
     ("lesson", "What you learned, or what you would do better next time."),

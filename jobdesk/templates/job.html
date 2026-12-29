@@ -18,7 +18,6 @@
 {% if job.stage == 'error' %}
   <div class="callout bad"><strong>The AI couldn't read this posting.</strong> {{ job.error }}</div>
   <form method="post" action="/jobs/{{ job.id }}/retry" class="inline"><button class="btn primary">Try again</button></form>
-  <form method="post" action="/jobs/{{ job.id }}/delete" class="inline"><button class="btn ghost">Delete</button></form>
 {% endif %}
 
 {% if job.error and job.stage != 'error' and not task_active %}
@@ -109,9 +108,12 @@
 {% elif job.stage == 'tracked' and application_id %}
   <div class="callout ok">This job is in your tracker. <a href="/applications/{{ application_id }}">Open the application →</a></div>
 {% elif job.stage == 'skipped' %}
-  <div class="callout">You skipped this job. <form method="post" action="/jobs/{{ job.id }}/restore" class="inline"><button class="btn small">Restore</button></form>
-    <form method="post" action="/jobs/{{ job.id }}/delete" class="inline" onsubmit="return confirm('Delete this job?')"><button class="btn small ghost">Delete</button></form></div>
+  <div class="callout">You skipped this job. <form method="post" action="/jobs/{{ job.id }}/restore" class="inline"><button class="btn small">Restore</button></form></div>
 {% endif %}
 
 <details class="card"><summary>Job description</summary><pre class="jd">{{ job.description }}</pre></details>
+
+{% if removable %}
+<form class="form-end" method="post" action="/jobs/{{ job.id }}/delete"><button class="btn danger" data-confirm="Remove this job? Its details{{ ' and match analysis go' if job.match_data else ' go' }} too. You can’t undo this.">Remove job…</button></form>
+{% endif %}
 {% endblock %}

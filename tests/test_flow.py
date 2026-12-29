@@ -279,3 +279,44 @@ def test_copy_label_comes_from_the_environment():
     root = Path(__file__).parent.parent
     assert subprocess.check_output(show, env=env, cwd=root, text=True).strip() == "''"
     assert subprocess.check_output(show, env={**env, "JOBDESK_LABEL": "test"}, cwd=root, text=True).strip() == "'test'"
+
+
+def test_a_job_can_be_removed_unless_that_loses_an_application(env, client):
+    env["fake"].responses.update({"extract_job": extract, "match_job": MATCH})
+    add_two_entries()
+    job_url = client.post("/jobs", data={"description": JD, "url": JOB_LINK, "source": "LinkedIn"}, follow_redirects=False).headers["location"].split("?")[0]
+    button, saved = "Remove job…", lambda: db.query("SELECT stage FROM jobs")
+
+    # While the AI reads the posting: no button, and an old page can't remove the job either.
+    assert button not in client.get(job_url).text
+    assert "The AI is working on this job." in client.post(f"{job_url}/delete").text and saved()
+
+    # Check the details, Match ready and Skipped have one button, and it asks first.
+    tasks.run_pending_sync()
+    assert "Check the details" in (page := client.get(job_url).text) and page.count(button) == 1
+    assert 'data-confirm="Remove this job? Its details go too.' in page
+    client.post(f"{job_url}/review", data={"company": "Huawei Canada", "title": "Co-op Engineer", "source": "LinkedIn", "url": JOB_LINK, "posting_date": "2026-12-01"})
+    tasks.run_pending_sync()
+    assert "Go ahead: add to tracker" in (page := client.get(job_url).text) and page.count(button) == 1
+    assert "Its details and match analysis go too." in page
+    client.post(f"{job_url}/skip")
+    assert client.get(job_url).text.count(button) == 1
+
+    # In the tracker: removing the job would remove its application.
+    client.post(f"{job_url}/restore")
+    client.post(f"{job_url}/track")
+    assert button not in client.get(job_url).text
+    assert "This job is in your tracker" in client.post(f"{job_url}/delete").text and saved() and db.query("SELECT id FROM applications")
+
+    # Out of the tracker again, it can go.
+    client.post(f"/applications/{db.one('SELECT id FROM applications')['id']}/delete")
+    assert client.get(job_url).text.count(button) == 1
+    assert "Job removed." in client.post(f"{job_url}/delete").text and saved() == []
+
+
+def test_a_posting_that_could_not_be_read_can_be_removed(env, client):
+    env["fake"].responses["extract_job"] = lambda prompt: 1 / 0
+    job_url = client.post("/jobs", data={"description": JD, "url": JOB_LINK, "source": "LinkedIn"}, follow_redirects=False).headers["location"].split("?")[0]
+    tasks.run_pending_sync()
+    page = client.get(job_url).text
+    assert "Try again" in page and page.count("Remove job…") == 1

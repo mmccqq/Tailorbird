@@ -257,7 +257,16 @@ def restore(job_id: int) -> None:
         db.execute("UPDATE jobs SET stage = ?, updated_at = ? WHERE id = ?", (stage, db.now(), job_id))
 
 
+def why_kept(job_id: int) -> str:
+    """Why a job can't be removed now, or "". Removing it would also remove its application."""
+    if db.one("SELECT id FROM applications WHERE job_id = ?", (job_id,)):
+        return "This job is in your tracker, so it was not removed."
+    return "The AI is working on this job. Remove it when that is done." if tasks.active_for("job", job_id) else ""
+
+
 def delete(job_id: int) -> None:
+    if problem := why_kept(job_id):
+        raise ValueError(problem)
     db.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
 
 

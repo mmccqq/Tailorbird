@@ -742,6 +742,7 @@ def job_view(request: Request, job_id: int, editing: bool = False, problems: lis
         job_types=jobs.JOB_TYPES,
         requirement_fields=jobs.requirement_fields(job, submitted),
         application_id=app_row["id"] if app_row else None,
+        removable=not jobs.why_kept(job_id),
         relevant=relevant,
         editing=editing,
         problems=problems or [],
@@ -785,8 +786,11 @@ def job_action(job_id: int, action: str) -> Any:
     elif action == "retry":
         jobs.retry_extraction(job_id)
     elif action == "delete":
-        jobs.delete(job_id)
-        return go("/jobs", msg="Job deleted.")
+        try:
+            jobs.delete(job_id)
+        except ValueError as exc:
+            return go(f"/jobs/{job_id}", err=str(exc))
+        return go("/jobs", msg="Job removed.")
     else:
         raise HTTPException(404)
     return go(f"/jobs/{job_id}")

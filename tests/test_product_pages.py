@@ -7,6 +7,9 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+from jobdesk import workflows
+from jobdesk.ai import prompts
+
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCT = ROOT / "product"
 PROMPTS = ROOT / "jobdesk" / "prompts"
@@ -51,6 +54,16 @@ def test_prompt_details_match_the_prompt_files():
         used = set(PLACEHOLDER.findall(text))
         assert set(data[key]["includes"]) == used & shared, key
         assert {name for name, _ in data[key]["vars"]} == used - shared, key
+
+
+def test_prompt_details_say_the_same_as_the_app():
+    script = (PRODUCT / "product.js").read_text()
+    data = json.loads(re.search(r"^const DATA = (\{.*\});$", script, re.M).group(1))
+    for key, item in data["prompts"].items():
+        assert (item["title"], item["when"]) == (prompts.PROMPTS[key].title, prompts.PROMPTS[key].when)
+        assert all(text == prompts.VARIABLES[name] for name, text in item["vars"]), key
+    steps = {f"wf-{flow['id']}:{node}": dict(used) for flow in workflows.FLOWS for node, used in flow["prompts"].items()}
+    assert data["notes"] == steps
 
 
 def test_every_prompt_tag_in_the_diagrams_is_described():

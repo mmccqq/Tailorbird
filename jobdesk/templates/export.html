@@ -16,6 +16,7 @@
 {% if old %}<div class="callout warn"><strong>Your text is newer than {{ old }}.</strong> Export again before you send {{ 'them' if ' and ' in old else 'it' }}.</div>{% endif %}
 {% for f in state.files %}
   {% if f.state == 'other' %}<div class="callout warn"><strong>{{ f.name }} was changed outside Tailorbird.</strong> Export the PDF again to be sure it matches your text.</div>
+  {% elif f.state == 'no edit' %}<div class="callout warn"><strong>{{ f.name }} doesn't have your Word edit.</strong> Export the PDF again before you send it.</div>
   {% elif f.state == 'edited old' %}<div class="callout warn"><strong>{{ f.name }} was edited in Word, but your text here is newer.</strong> The next export replaces the file, and keeps your Word edit in the version history.</div>
   {% elif f.pdf and f.state == 'current' and (f.pages or 0) > 1 and not (kind == 'resume' and work.shorten_task) %}
     <div class="callout warn"><strong>{{ f.name }} has {{ f.pages }} pages.</strong>
@@ -30,7 +31,7 @@
   <div class="row-item">
     <div><strong>{{ f.name }}</strong> <span class="muted small">
       {%- if f.pages %}<span class="{{ ('ok-text' if f.pages == 1 else 'bad-text') if f.state == 'current' }}">{{ f.pages }} page{{ 's' if f.pages != 1 }}</span> · {% endif -%}
-      {{ 'exported' if f.state in ('current', 'old') else 'changed' }} {{ f.time }}</span></div>
+      {{ 'exported' if f.state in ('current', 'old', 'no edit') else 'changed' }} {{ f.time }}</span></div>
     <div>
       {% if f.pdf %}<a href="/applications/{{ app.id }}/file?name={{ f.name|urlencode }}" target="_blank">Open PDF</a>
       {% else %}<form method="post" action="/applications/{{ app.id }}/open" class="inline"><input type="hidden" name="name" value="{{ f.name }}"><button class="link">Open in Word</button></form>

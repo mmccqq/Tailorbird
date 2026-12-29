@@ -275,15 +275,22 @@ def queue_resume(app_id: int) -> int:
                          options={"expected": versions.capture(app_id, "resume") or 0})
 
 
-def queue_shorten(app_id: int) -> int:
+def _long_resume(app_id: int) -> tuple[int, int]:
+    """The current version and its number of pages, if there is something to shorten."""
     ident = versions.capture(app_id, "resume")
     doc = get(app_id, "resume")
-    if not doc or not doc["pdf_path"] or doc["page_count"] < 2:
-        raise ValueError("Export the PDF first. Shortening is for a resume of more than one page.")
+    if not doc or not doc["pdf_path"] or not doc["page_count"]:
+        raise ValueError("The text changed. Export the PDF first, so the AI knows how long it is.")
+    if doc["page_count"] == 1:
+        raise ValueError("The resume fits on one page, so there is nothing to shorten.")
     if doc["content_data"].get("external"):
         raise ValueError("This version was edited in Word. Shorten it there, then export the PDF again.")
-    return tasks.enqueue("shorten_resume", "Shorten resume", "application", app_id,
-                         options={"version": ident, "pages": doc["page_count"]})
+    return ident, doc["page_count"]
+
+
+def queue_shorten(app_id: int) -> int:
+    _long_resume(app_id)
+    return tasks.enqueue("shorten_resume", "Shorten resume", "application", app_id)
 
 
 def queue_cover_letter(app_id: int) -> int:
@@ -380,14 +387,12 @@ def write_resume(task, app, job, entries, expected, revision=None):
 @tasks.register("shorten_resume")
 def _shorten_resume(task: dict[str, Any]) -> None:
     app, job, entries = _context(task)
-    options = db.loads(task["options"], {})
-    if versions.capture(app["id"], "resume") != options["version"]:
-        raise ValueError("The text changed. Export the PDF again before shortening it.")
-    source = versions.fetch(app["id"], options["version"], "resume")
+    ident, pages = _long_resume(app["id"])  # the text of now: it can be another one than when the user clicked
+    source = versions.fetch(app["id"], ident, "resume")
     old, notes = db.loads(source["content"], {}), source["notes"]
     budget = _writing_brief(app, job, entries)
     tasks.set_progress(task["id"], "Shortening the resume…")
-    data = tasks.ai_call(task, prompts.shorten_resume(old, options["pages"], budget, job),
+    data = tasks.ai_call(task, prompts.shorten_resume(old, pages, budget, job),
                          schemas.RESUME, call_kind="tailor_resume")
     content = _prepare(data, entries, job)
     _keep_courses_and_links(content, old, preferences(app).get("courses", []))
@@ -396,7 +401,7 @@ def _shorten_resume(task: dict[str, Any]) -> None:
     for req in job["requirements_list"]:
         if req["id"] in prior - remaining and req["importance"] != "preferred":
             notes += "\nCheck coverage after shortening: " + req["text"]
-    _save(app["id"], "resume", content, notes, _draft_warnings(content, entries), versions.SHORTENED, expected=source["id"])
+    _save(app["id"], "resume", content, notes, _draft_warnings(content, entries), versions.SHORTENED, expected=ident)
 
 
 @tasks.register("cover_letter")

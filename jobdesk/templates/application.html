@@ -9,7 +9,7 @@
     <div class="muted">{{ app.company }}{% if app.location %} · {{ app.location }}{% endif %}{% if app.job_type and app.job_type != 'unknown' %} · {{ app.job_type }}{% endif %} · <a href="/jobs/{{ app.job_id }}">job details</a></div>
   </div>
   <form method="post" action="/applications/{{ app.id }}/status" class="status-form">
-    <select name="status" onchange="if (this.value !== 'Applied' || !this.dataset.warn || confirm(this.dataset.warn)) this.form.submit(); else this.form.reset()" {% if work.before_applied %}data-warn="{{ work.before_applied|join(' ') }} Mark it as Applied anyway? Only exported files are copied to the Sent folder."{% endif %}>
+    <select name="status" onchange="if (this.value !== 'Applied' || !this.dataset.warn || confirm(this.dataset.warn)) this.form.requestSubmit(); else this.form.reset()" {% if work.before_applied %}data-warn="{{ work.before_applied|join(' ') }} Mark it as Applied anyway? Only exported files are copied to the Sent folder."{% endif %}>
       {% for s in STATUSES %}<option {{ 'selected' if s == app.status }}>{{ s }}</option>{% endfor %}
     </select>
   </form>

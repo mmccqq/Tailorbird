@@ -17,6 +17,12 @@ from . import documents, jobs, library, resume_doc, scoring, versions
 RUBRIC_VERSION = "2026-12-26"
 
 
+def _font_size(run, paragraph, doc):
+    normal = doc.styles["Normal"] if "Normal" in doc.styles else None
+    styled = (run, run.style, paragraph.style, normal)  # a file that Word didn't make can lack the default styles
+    return next((s.font.size for s in styled if s is not None and s.font.size), None)
+
+
 def inspect_files(word, pdf, keywords):
     doc = Document(io.BytesIO(word))
     paragraphs = [p for p in doc.paragraphs if p.text.strip()]
@@ -53,8 +59,7 @@ def inspect_files(word, pdf, keywords):
         checks["Reading order"] = ("Review" if missing or positions != sorted(positions) else "Pass") if extracted else "Unavailable"
     columns = doc.element.xpath("//w:cols")
     checks["Simple layout"] = "Review" if doc.tables or any(c.get(qn("w:num"), "1") != "1" for c in columns) else "Pass"
-    sizes = [r.font.size or r.style.font.size or p.style.font.size or doc.styles["Normal"].font.size
-             for p in paragraphs for r in p.runs if r.text.strip()]
+    sizes = [_font_size(r, p, doc) for p in paragraphs for r in p.runs if r.text.strip()]
     checks["10 pt or larger"] = ("Review" if any(s and s.pt < 10 for s in sizes)
                                   else "Pass" if sizes and all(sizes) else "Unavailable")
     return {"text": extracted or versions.word_text(word), "checks": checks, "pdf": bool(pdf),
@@ -252,8 +257,21 @@ def _before_applied(state, docs):
             out.append(f"The {name} isn't approved, or it needs another review.")
         if not mine["files"]:
             out.append(f"The {name} was never exported.")
-        out += [f"{f['name']} isn't an export of your latest text." for f in mine["files"] if f["state"] != "current"]
+        out += [f"{f['name']} doesn't have your Word edit." if f["state"] == "no edit" else
+                f"{f['name']} isn't an export of your latest text."
+                for f in mine["files"] if f["state"] not in ("current", "edited")]
     return out
+
+
+def _shorten_task(app_id, resume, active):
+    """The task to show: while it works, and when it failed, until the user saves another text or the new PDF shows that
+    the AI has nothing to shorten."""
+    task = tasks.latest_for("application", app_id, "shorten_resume")
+    if not task or not active:
+        return None
+    over = resume["pdf_path"] and (resume["page_count"] == 1 or resume["content_data"].get("external"))
+    failed = task["status"] == "error" and task["updated_at"] >= active["created_at"] and not over
+    return task if task["status"] in tasks.ACTIVE or failed else None
 
 
 def workspace(app, resume, cover):
@@ -287,9 +305,7 @@ def workspace(app, resume, cover):
                            old["current"]["resume_id"] != state["resume"]["current"]["id"]):
         old["approved"] = False
     active = state["resume"]["current"]
-    task = tasks.latest_for("application", app["id"], "shorten_resume")
-    if active and task and task["status"] != "done" and db.loads(task["options"], {})["version"] == active["id"]:
-        state["shorten_task"] = task
+    state["shorten_task"] = _shorten_task(app["id"], resume, active)
     if active and active["label"] == versions.SHORTENED:
         state["shortened_from"] = next(v["id"] for v in state["resume"]["history"]
                                        if v["publication"] == "published" and v["id"] < active["id"])

@@ -9,11 +9,10 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from docx import Document
 from pypdf import PdfReader
 
 from .. import db
-from . import applications
+from . import applications, library
 
 LOCK = threading.RLock()
 NAMES = applications.DOC_FILES
@@ -29,7 +28,7 @@ def fingerprint(word, pdf):
 
 
 def word_text(blob):
-    return "\n".join(p.text for p in Document(io.BytesIO(blob)).paragraphs if p.text.strip())
+    return library.docx_text(io.BytesIO(blob))
 
 
 def pdf_text(blob):
@@ -73,7 +72,8 @@ def _known(app_id, kind):
 
 def files(doc, version):
     """The exported files in the folder, and how each one stands to the current text: "current", "old" (the text is newer),
-    or changed outside the app. A Word edit of the current text is "edited". A Word edit of an older one is "edited old"."""
+    or changed outside the app. A Word edit of the current text is "edited", and the PDF from before it is "no edit".
+    A Word edit of an older text is "edited old"."""
     words, pdfs = _known(doc["application_id"], doc["kind"])
     now = version["fingerprint"].split(":") if version else ["", ""]
     out = []
@@ -92,6 +92,8 @@ def files(doc, version):
         stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%b %-d, %Y, %H:%M")
         out.append({"name": path.name, "pdf": pdf, "state": state, "time": stamp,
                     "pages": doc["page_count"] if pdf and state != "other" else None})
+    if [f["state"] for f in out] == ["edited", "current"]:
+        out[1]["state"] = "no edit"
     return out
 
 

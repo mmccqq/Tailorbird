@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from docx import Document
 from docx.table import Table
@@ -27,7 +27,7 @@ def lines(text: str) -> list[str]:
             for ln in text.splitlines() if ln.strip()]
 
 
-def docx_text(path: Path) -> str:
+def docx_text(file: Path | BinaryIO) -> str:
     """All text of a Word file in its order, also in tables, which many resumes and syllabuses use."""
 
     def texts(part: Any) -> list[str]:
@@ -40,7 +40,7 @@ def docx_text(path: Path) -> str:
                 found.append(block.text)
         return found
 
-    return "\n".join(texts(Document(str(path))))
+    return "\n".join(texts(Document(str(file) if isinstance(file, Path) else file)))
 
 
 # -------------------------------------------------------------------- entries

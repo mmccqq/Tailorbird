@@ -245,6 +245,27 @@ def test_scoring_missing_and_invalid_quotes():
     assert resume_doc.keyword_in_text("AWS", "Amazon Web Services")
 
 
+def test_a_word_file_without_default_styles_still_gets_its_checks(env):
+    doc = Document()
+    doc.add_paragraph("Python services")
+    for style in list(doc.styles):
+        if style.name in ("Normal", "Default Paragraph Font"):
+            style.delete()
+    out = io.BytesIO()
+    doc.save(out)
+    result = reviews.inspect_files(out.getvalue(), None, ["Python"])
+    assert result["checks"]["10 pt or larger"] == "Unavailable" and result["terms"] == {"Python": ["Contact"]}
+
+
+def test_a_review_reads_the_text_in_word_tables(env):
+    doc = Document()
+    doc.add_paragraph("Education")
+    doc.add_table(rows=1, cols=2).rows[0].cells[1].text = "BSc Computer Science"
+    out = io.BytesIO()
+    doc.save(out)
+    assert versions.word_text(out.getvalue()) == "Education\nBSc Computer Science"
+
+
 def test_actual_pdf_text_and_mismatch(env):
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
@@ -359,8 +380,11 @@ def test_a_word_edit_of_the_current_text_is_what_gets_exported(scenario):
     finish()
     export(c, url, "docx", "pdf")
     _edit_in_word(ident, "Edited in Word")
-    assert "You edited the exported file in Word." in c.get(url).text
+    page = c.get(url).text.replace("&#39;", "'")
+    assert "You edited the exported file in Word." in page and "Resume.pdf doesn't have your Word edit. Mark" in page
+    assert "<strong>Resume.pdf doesn't have your Word edit.</strong>" in page and "newer than" not in page and "ok-text" not in page
     export(c, url, "pdf")
+    assert "have your Word edit" not in c.get(url).text
     assert versions.current(ident, "resume")["label"] == "External edit"
     assert "Edited in Word" in versions.word_text(current_word(ident)) and "This version was edited in Word" in c.get(url).text
     assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
@@ -502,6 +526,48 @@ def test_shortening_never_replaces_a_newer_text_or_a_word_edit(scenario, monkeyp
     assert "Shorten the text in Word" in page and "Shorten with AI" not in page
     r = c.post(f"{url}/workflow/shorten", data={"version": versions.current(ident, "resume")["id"]})
     assert "edited in Word. Shorten it there" in r.text and len(fake.calls) == calls
+
+
+def test_a_shorten_task_stays_on_the_page_when_the_text_changes(scenario, monkeypatch):
+    c, ident, url, fake = scenario
+    long = _two_pages(scenario, monkeypatch)
+    page = lambda: c.get(url).text
+    c.post(f"{url}/workflow/shorten", data={"version": long})
+    c.post(f"{url}/resume/save", data={"summary": "Saved while the AI waits."})
+    assert "waiting to start" in page()
+    tasks.run_pending_sync()
+    assert "The text changed. Export the PDF first" in page()
+    c.post(f"{url}/resume/save", data={"summary": "Saved after the user saw it."})
+    db.execute("UPDATE versions SET created_at = '2999-01-01T00:00:00' WHERE id = ?", (versions.current(ident, "resume")["id"],))
+    assert "The text changed" not in page()
+
+
+def test_a_shorten_task_that_waited_works_on_the_text_of_now(scenario, monkeypatch):
+    c, ident, url, fake = scenario
+    long = _two_pages(scenario, monkeypatch)
+    c.post(f"{url}/workflow/shorten", data={"version": long})
+    c.post(f"{url}/resume/save", data={"summary": "The newer text."})
+    export(c, url, "pdf")
+    assert "Resume.pdf has 2 pages." not in c.get(url).text  # the task is on the page, and it is for this text too
+    finish()
+    assert "The newer text." in fake.calls[-1][1] and versions.current(ident, "resume")["label"] == "Shortened with AI"
+
+
+def test_a_failed_shortening_goes_away_when_the_pdf_fits_on_a_page(scenario, monkeypatch):
+    c, ident, url, fake = scenario
+    long = _two_pages(scenario, monkeypatch)
+    c.post(f"{url}/workflow/shorten", data={"version": long})
+
+    def save_meanwhile(text):
+        c.post(f"{url}/resume/save", data={"summary": "Saved while the AI works."})
+        return RESUME
+    fake.responses["tailor_resume"] = save_meanwhile
+    tasks.run_pending_sync()
+    assert "Your newer draft was kept." in c.get(url).text
+    monkeypatch.setattr(resume_doc, "page_count", lambda path: 1)
+    export(c, url, "pdf")
+    assert "Your newer draft was kept." not in c.get(url).text
+    assert "fits on one page" in c.post(f"{url}/workflow/shorten", data={"version": versions.current(ident, "resume")["id"]}).text
 
 
 def test_shortening_keeps_the_coursework_and_link_of_entries_that_are_gone(scenario, monkeypatch):

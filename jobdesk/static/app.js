@@ -1,6 +1,7 @@
 // Watches AI tasks shown on the page and reloads it when one finishes.
 (function () {
   const ACTIVE = new Set(["queued", "running", "waiting"]);
+  const STATUS = { queued: "waiting to start", running: "working", waiting: "paused", done: "done", error: "failed" };
 
   function watch(el) {
     const id = el.dataset.taskId;
@@ -13,6 +14,15 @@
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
         const task = await res.json();
+        if (document.querySelector("form[data-typed]")) {  // a reload would lose the text, or ask in the middle of typing
+          const next = ACTIVE.has(task.status) ? "" : " You have unsaved text. Save it, or reload the page to see the result.";
+          if (task.status !== initial && el.matches(".task")) {
+            el.querySelector(".task-body").textContent = `${task.label} · ${STATUS[task.status]}.${next}`;
+            el.className = `task task-${task.status}`;
+            if (next) el.querySelector(".spinner")?.remove();
+          }
+          return;
+        }
         if (task.status !== initial || (task.status === "running" && task.progress !== el.dataset.progress)) {
           if (!ACTIVE.has(task.status) || task.status !== initial) {
             clearInterval(timer);
@@ -300,10 +310,15 @@
   // The resume and the letter: every other button of the page works with the saved text, so ask before typed text is lost.
   function draftForms() {
     const typed = new Set();
-    document.querySelectorAll("form[data-draft]").forEach((form) => form.addEventListener("input", () => typed.add(form)));
+    document.querySelectorAll("form[data-draft]").forEach((form) => form.addEventListener("input", () => {
+      typed.add(form);
+      form.dataset.typed = "1";
+    }));
     document.addEventListener("submit", (ev) => {
-      if ([...typed].some((form) => form !== ev.target) && !confirm("Leave without saving what you typed?")) ev.preventDefault();
-      else typed.clear();
+      if ([...typed].some((form) => form !== ev.target) && !confirm("Leave without saving what you typed?")) {
+        ev.preventDefault();
+        ev.target.querySelector("select[name=status]")?.form.reset();  // show the saved status again
+      } else typed.clear();
     });
     window.addEventListener("beforeunload", (ev) => { if (typed.size) ev.preventDefault(); });
   }

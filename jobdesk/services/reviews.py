@@ -277,6 +277,9 @@ def workspace(app, resume, cover):
              "courses": [e for e in entries if e["section"] == "coursework"],
              "notes": [n for n in library.personal_notes() if n["sharing"] != "private"],
              "requirements": job["requirements_list"], "unmatched": job["unmatched"]}
+    # Before the reports: a review that ends in between then still shows as working, and the page loads its result.
+    state["review_tasks"] = [tasks.latest_for("application", app["id"], k)
+                             for k in ("review_resume", "revise_resume", "review_letter")]
     digest = library.content_hash(prompts.format_entries(entries))
     match = job["match_data"] or {}
     state["outdated_plan"] = (match.get("evidence_hash") != digest
@@ -305,8 +308,6 @@ def workspace(app, resume, cover):
         state["shortened_from"] = next(v["id"] for v in state["resume"]["history"]
                                        if v["publication"] == "published" and v["id"] < active["id"])
     state["before_applied"] = _before_applied(state, {"resume": resume, "cover_letter": cover})
-    state["review_tasks"] = [tasks.latest_for("application", app["id"], k)
-                             for k in ("review_resume", "revise_resume", "review_letter")]
     shown = versions.numbers(app["id"])
     for task in filter(None, state["review_tasks"]):
         task["progress"] = versions.with_numbers(task["progress"], shown)

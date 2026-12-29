@@ -883,6 +883,30 @@ def test_the_application_page_shows_the_preview_and_the_export_of_the_resume(sce
     assert c.get("/applications/999/resume").status_code == 404
 
 
+def test_the_resume_page_says_which_entries_are_chosen_for_the_job(scenario):
+    c, ident, url, _ = scenario
+    page = lambda: c.get(f"{url}/resume").text
+    job = applications.get(ident)["job_id"]
+    assert "Entries chosen for this job</summary>" in page() and "Entries chosen for this job · 1 strength<" in c.get(f"/jobs/{job}").text
+    add_entry("project", "A newer project")
+    assert "Your library or this posting changed." in page() and "Entries chosen for this job</summary>" not in page()
+    db.execute("UPDATE jobs SET match = ''")
+    assert "No entries are chosen for this job yet." in page() and "posting changed" not in page()
+
+
+def test_a_working_review_is_on_the_line_of_its_button(scenario):
+    c, ident, url, fake = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    part = lambda: c.get(f"{url}/resume").text.partition('data-live="resume"')[2]
+    line = lambda: part().partition('class="actions"')[2].partition("</div>")[0]
+    c.post(f"{url}/workflow/review", data={"version": versions.current(ident, "resume")["id"]})
+    assert "Waiting to start" in line() and '<button class="btn small" disabled>Review resume' in line() and 'class="task ' not in part()
+    fake.responses["review_resume"] = lambda _: {}
+    tasks.run_pending_sync()
+    assert "data-text" not in line() and "disabled" not in line() and "Review resume</strong>" in part() and "Try again now" in part()
+
+
 def test_only_the_resume_page_tucks_the_menu_away(scenario):
     c, _, url, _ = scenario
     page = c.get(f"{url}/resume").text

@@ -4,9 +4,10 @@
 {% set prefix = '/applications/' ~ app.id %}
 {% set letter = kind == 'cover_letter' %}
 {% set outdated = letter and (not work.resume.approved or not current or current.resume_id != work.resume.current.id) %}
-{% for task in work.review_tasks if task and task.status != 'done' and ((task.kind == 'review_letter') == letter) %}
-  {{ task_status(task) }}
-{% endfor %}
+{% set review_kind = 'review_letter' if letter else 'review_resume' %}
+{% set at = namespace(work=none) %}
+{% for task in work.review_tasks if task and task.kind == review_kind and task.status in ('queued', 'running') and current and not state.modified %}{% set at.work = task %}{% endfor %}
+<div data-live="{{ kind }}">
 {% if not letter and current %}
   {% for task in work.review_tasks if task and task.kind == 'revise_resume' and task.status == 'done' and task.progress and task.updated_at >= current.created_at %}
     <div class="callout">{{ task.progress }}</div>
@@ -19,9 +20,9 @@
 {% elif current %}
   <div class="actions">
     <span class="tag">#{{ current.number }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
-    <form method="post" action="{{ prefix }}/workflow/review">
+    <form method="post" action="{{ prefix }}/workflow/review" data-live-form>
       <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
-      <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Review resume' }}</button>
+      <button class="btn small" {{ 'disabled' if at.work or (letter and not work.resume.approved) }}>{{ 'Review letter' if letter else 'Review resume' }}</button>
     </form>
     {% if not state.approved or outdated or (letter and state.stale) %}
     <form method="post" action="{{ prefix }}/workflow/approve">
@@ -29,13 +30,20 @@
       <button class="btn small primary" {{ 'disabled' if letter and (not work.resume.approved or not report or state.stale or report.resume_id != work.resume.current.id) }}>Approve {{ 'letter' if letter else 'resume' }}</button>
     </form>
     {% endif %}
+    {# On the line of the buttons, so nothing moves when the work starts or ends. #}
+    {% if at.work %}<span class="row small muted" data-task-id="{{ at.work.id }}" data-status="{{ at.work.status }}"><span class="spinner"></span>
+      <span><span data-text>{{ 'Waiting to start' if at.work.status == 'queued' else 'Reviewing…' }}</span>
+      <span class="elapsed" data-since="{{ at.work.created_at }}"></span></span></span>{% endif %}
   </div>
+{% endif %}
+{% for task in work.review_tasks if task and task.kind == review_kind and task.status != 'done' and not at.work %}{{ task_status(task) }}{% endfor %}
+{% if current and not state.modified %}
   {% if not letter and not report %}<p class="muted small">Review resume: the AI scores this resume and your base resume (the Word file in Settings) against this job, and checks each claim against your library.</p>{% endif %}
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
   {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
   {% with inspection=state.inspection %}{% include 'report.html' %}{% endwith %}
   {% if state.suggestions and not state.stale %}
-    <form action="{{ prefix }}/workflow/revise" method="post" class="stack">
+    <form action="{{ prefix }}/workflow/revise" method="post" class="stack" data-live-form>
       <input type="hidden" name="version" value="{{ current.id }}">
       <input type="hidden" name="review_id" value="{{ report.review_id }}">
       <h3>Choose edits to apply</h3>
@@ -46,6 +54,7 @@
     </form>
   {% endif %}
 {% endif %}
+{% for task in work.review_tasks if task and not letter and task.kind == 'revise_resume' and task.status != 'done' %}{{ task_status(task) }}{% endfor %}
 {% if state.history %}
   <details><summary>Version history · {{ state.history|length }}</summary>
   {% for v in state.history %}
@@ -57,3 +66,4 @@
   {% endfor %}
   </details>
 {% endif %}
+</div>

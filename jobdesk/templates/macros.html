@@ -52,7 +52,7 @@
       {% for r in m.ratings %}<p><strong>{{ r.id }} · {{ r.text }}</strong> · {{ r.importance }} · {{ r.rating }}/4<br>{{ r.reason }} <em>{{ r.quote }}</em></p>{% endfor %}
       {% for r in m.eligibility %}<p><strong>{{ r.text }}</strong> · {{ r.status }} · {{ r.reason }}</p>{% endfor %}
     </details>{% endif %}
-    {% if m.plan %}<details><summary>Resume plan · {{ m.plan|length }} strengths</summary>
+    {% if m.plan %}<details><summary>Entries chosen for this job · {{ m.plan|length }} strength{{ 's' if m.plan|length != 1 }}</summary>
       {% for point in m.plan %}<p><strong>{{ point.strength }}</strong><br>{{ point.section }} · {{ point.words }} words · {{ point.requirements|join(', ') }}
         {% for i in point.entries %}<a href="/library/entries/{{ i }}">#{{ i }}</a> {% endfor %}</p>{% endfor %}
       {% if m.exclusion %}<p>{{ m.exclusion }}</p>{% endif %}</details>{% endif %}

@@ -72,7 +72,7 @@ FLOWS: list[dict[str, Any]] = [
          "g": (6, "you", "Skipped", "end"),
          "h": (6, "app", "Add to the tracker,|create its folder", "end")},
      "edges": [("a", "b", {"text": "link required"}), ("b", "c", {"text": "details"}),
-               ("c", "d", {"text": "analyze"}), ("d", "e", {"text": "ratings + plan"}),
+               ("c", "d", {"text": "analyze"}), ("d", "e", {"text": "ratings + entries"}),
                ("e", "f", {"text": "score + advice"}), ("f", "g", {"text": "skip", "side": "left"}),
                ("f", "h", {"text": "go ahead"})],
      "prompts": {
@@ -83,7 +83,7 @@ FLOWS: list[dict[str, Any]] = [
      "caption": "Two gates shape this flow: a revision is kept only if it scores higher with no failed claim, and the letter is written only from an approved resume. You can export at any step.",
      "nodes": {
          "a": (0, "you", "Pick layout options|and relevant courses", "opt"),
-         "b": (1, "ai", "Write the resume|from the match plan"),
+         "b": (1, "ai", "Write the resume|from the chosen entries"),
          "c": (2, "app", "When you export: Word|makes the PDF, count pages", "opt"),
          "d": (3, "you", "Edit in the app|or in Word", "opt"),
          "e": (4, "ai", "Score this resume and your|base resume, check claims"),

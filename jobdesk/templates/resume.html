@@ -13,8 +13,10 @@
 <div class="resume-layout">
 <section class="card detail">
   <div data-part>
-  {% if work.outdated_plan %}<div class="callout warn">No current evidence plan. <a href="/jobs/{{ app.job_id }}">Analyze again</a> to use the latest confirmed entries.</div>
-  {% elif app.match_data.plan %}<details><summary>Content plan</summary>
+  {% if work.outdated_plan %}<div class="callout warn">
+    {%- if app.match_data %}<strong>Your library or this posting changed.</strong> <a href="/jobs/{{ app.job_id }}">Analyze the job again</a> to choose the best entries for this resume.
+    {%- else %}<strong>No entries are chosen for this job yet.</strong> <a href="/jobs/{{ app.job_id }}">Analyze the job</a> to let the AI choose them.{% endif %}</div>
+  {% elif app.match_data.plan %}<details><summary>Entries chosen for this job</summary>
     {% for p in app.match_data.plan %}<p><strong>{{ p.section }}</strong> · {{ p.strength }} · {{ p.words }} words
     {% for ident in p.entries %}<a href="/library/entries/{{ ident }}">#{{ ident }}</a> {% endfor %}</p>{% endfor %}
     <p class="muted">{{ app.match_data.exclusion }}</p></details>{% endif %}

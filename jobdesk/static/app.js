@@ -10,11 +10,20 @@
     const timer = setInterval(async () => {
       if (!el.isConnected) { clearInterval(timer); return; }  // the page was swapped in place
       if (document.querySelector("main.in-place .editor")) return;  // a part is open for editing: wait until it closes
-      if (document.querySelector(".stay > .flash.ok")) return;  // the message has its 3 seconds
       try {
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
         const task = await res.json();
+        const words = el.querySelector("[data-text]"), part = el.closest("[data-live]"), changed = task.status !== initial;
+        if (words && (task.status === "queued" || task.status === "running")) {  // the state beside the review button
+          words.textContent = task.status === "queued" ? "Waiting to start" : "Reviewing…";
+          return;
+        }
+        if (part && changed && (words || ACTIVE.has(task.status))) {
+          await refreshPart(part, location.pathname);
+          return;
+        }
+        if (document.querySelector(".stay > .flash.ok")) return;  // the message has its 3 seconds
         if (document.querySelector("form[data-typed]")) {  // a reload would lose the text, or ask in the middle of typing
           const next = ACTIVE.has(task.status) ? "" : " You have unsaved text. Save it, or reload the page to see the result.";
           if (task.status !== initial && el.matches(".task")) {
@@ -33,6 +42,24 @@
         }
       } catch (_) { /* server restarting; try again */ }
     }, 2500);
+  }
+
+  // The review part of a page changes alone, so the rest stays as it is, with its place and typed text.
+  async function refreshPart(part, url, options) {
+    let fresh;
+    try {
+      const res = await fetch(url, options);
+      fresh = res.ok && new DOMParser().parseFromString(await res.text(), "text/html");
+    } catch (_) { /* the server is restarting */ }
+    const next = fresh && fresh.querySelector(`[data-live="${part.dataset.live}"]`);
+    if (!next) return false;
+    const folds = () => [...part.querySelectorAll("details")], open = folds().map((fold) => fold.open);
+    part.replaceChildren(...next.childNodes);
+    if (folds().length === open.length) folds().forEach((fold, i) => { fold.open = open[i]; });
+    showNote(fresh.querySelector("main > .flash"));
+    part.querySelectorAll("[data-task-id]").forEach(watch);
+    elapsed();
+    return true;
   }
 
   const watchAll = () => document.querySelectorAll("[data-task-id]").forEach(watch);
@@ -352,13 +379,29 @@
       if (fold) fold.open = true;
       scrollTo(0, button ? scrollY + button.getBoundingClientRect().top - was.top : was.scroll);
     }
-    const note = main.querySelector(":scope > .flash");
-    if (note?.matches(".ok")) setTimeout(() => note.remove(), 3000);
-    else if (note) document.addEventListener("click", () => note.remove(), { once: true });
+    showNote(main.querySelector(":scope > .flash"));
+  }
+  function showNote(note) {
+    if (!note) return;
+    const main = document.querySelector("main");
+    main.querySelectorAll(":scope > .flash").forEach((old) => { if (old !== note) old.remove(); });
+    if (!note.isConnected || note.ownerDocument !== document) main.prepend(note);
+    if (note.matches(".ok")) setTimeout(() => note.remove(), 3000);
+    else document.addEventListener("click", () => note.remove(), { once: true });
   }
   function rememberPlace() {
-    document.addEventListener("submit", (ev) => {
+    document.addEventListener("submit", async (ev) => {
       if (ev.defaultPrevented || !document.querySelector("main.stay")) return;
+      const part = ev.target.matches("[data-live-form]") && ev.target.closest("[data-live]");
+      if (part && !document.querySelector("form[data-typed]")) {
+        ev.preventDefault();
+        const button = ev.submitter, body = new FormData(ev.target, button);
+        button.disabled = true;  // a second click does nothing
+        if (await refreshPart(part, ev.target.action, { method: "POST", body })) return;
+        button.disabled = false;
+        alert("Tailorbird didn't answer. Check that it is running, then try again.");
+        return;
+      }
       const action = ev.target.getAttribute("action"), button = ev.submitter || ev.target;
       sessionStorage.setItem("stay", JSON.stringify({ path: location.pathname, scroll: scrollY, top: button.getBoundingClientRect().top,
         action, form: sameForms(action).indexOf(ev.target), button: [...ev.target.querySelectorAll("button")].indexOf(ev.submitter) }));

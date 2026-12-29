@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from jobdesk import db, workflows
-from jobdesk.ai import prompts
+from jobdesk.ai import prompts, schemas
 from jobdesk.main import app
 
 JOB = {"company": "Acme", "title": "Engineer", "description": "Build {{library}} things.", "keywords": "[]"}
@@ -98,6 +101,34 @@ def test_guide_page_lists_every_prompt(env):
         assert "<span>Size</span>" not in page and "words</span>" in page
         assert client.post("/guide/prompts/nope", data={"content": "x"}).status_code == 404
         assert client.post("/guide/rules/resume", data={"content": "x"}).status_code in (404, 405)
+
+
+def test_the_guide_shows_the_output_format_that_the_app_sends(env):
+    used = {}
+    for file in (Path(prompts.__file__).parents[1] / "services").glob("*.py"):
+        for call in (n for n in ast.walk(ast.parse(file.read_text())) if isinstance(n, ast.Call)):
+            asked = [a.func.attr for a in call.args if isinstance(a, ast.Call) and ast.unparse(a.func).startswith("prompts.")]
+            sent = [a.attr for a in call.args if isinstance(a, ast.Attribute) and ast.unparse(a).startswith("schemas.")]
+            if asked and sent:
+                used[asked[0]] = getattr(schemas, sent[0])
+    used["review_letter"] = schemas.LETTER_REVIEW  # its prompt is built one line above the call
+    assert used == {key: p.output for key, p in prompts.PROMPTS.items() if p.output}
+    assert {key for key, p in prompts.PROMPTS.items() if not p.output} == {*prompts.SHARED, "rating_repair"}
+    with TestClient(app) as client:
+        page = client.get("/guide").text
+    body = lambda key: page.partition(f'id="prompt-{key}"')[2].partition('id="prompt-')[0]
+    assert "Output format (4 fields)" in body("review_resume") and "suggestions: a list of texts" in body("review_resume")
+    assert "issues: a list of\n  claim: text" in body("verify_resume") and "Output format (1 field)" in body("connection_test")
+    assert 'href="#prompt-review_resume"' in body("rating_repair") and "Output format" not in body("truth_rules")
+
+
+def test_an_output_format_in_plain_words():
+    shape = schemas._obj({"status": schemas.choice("yes", "no", "unknown"), "one": schemas.choice("only"), "rating": schemas.RATING,
+                          "day": schemas.NULLABLE_DATE, "ids": schemas.INT_LIST, "group": schemas._obj({"name": schemas.STR}),
+                          "rows": schemas.array({"anyOf": [schemas._obj({"a": schemas.STR}), schemas._obj({"b": schemas.STR_LIST})]})})
+    assert schemas.outline(shape).splitlines() == [
+        "status: yes, no or unknown", "one: only", "rating: 0 to 4", "day: ISO date YYYY-MM-DD, or null", "ids: a list of numbers",
+        "group:", "  name: text", "rows: a list of any of these", "  a: text", "  or", "  b: a list of texts"]
 
 
 def test_writing_rules_live_inside_the_prompts(env):

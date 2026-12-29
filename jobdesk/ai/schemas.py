@@ -27,6 +27,30 @@ def choice(*values: str) -> dict:
     return {"type": "string", "enum": list(values)}
 
 
+def outline(schema: dict, indent: str = "") -> str:
+    """An object's fields in plain words, one per line, for the Guide."""
+    lines = []
+    for name, field in schema["properties"].items():
+        many = field.get("type") == "array"
+        item = field["items"] if many else field
+        shapes = item.get("anyOf") or [item] * ("properties" in item)
+        if shapes:
+            lines.append(f"{indent}{name}:" + (" a list of" if many else "") + (" any of these" if len(shapes) > 1 else ""))
+            lines.append(f"\n{indent}  or\n".join(outline(shape, indent + "  ") for shape in shapes))
+        else:
+            lines.append(f"{indent}{name}: " + (f"a list of {_in_words(item)}s" if many else _in_words(item)))
+    return "\n".join(lines)
+
+
+def _in_words(field: dict) -> str:
+    if "enum" in field:
+        *first, last = field["enum"]
+        return f"{', '.join(first)} or {last}" if first else last
+    if "maximum" in field:
+        return f"{field['minimum']} to {field['maximum']}"
+    return field.get("description") or {"string": "text", "integer": "number"}[field["type"]]
+
+
 REQUIREMENTS = array(_obj({"text": STR, "importance": choice("required", "preferred", "eligibility")}))
 RATING = {"type": "integer", "minimum": 0, "maximum": 4}
 EVIDENCE = array(_obj({"id": STR, "rating": RATING, "quote": STR, "reason": STR}))

@@ -76,6 +76,13 @@
                   <span class="muted small push">jobdesk/prompts/{{ p.key }}.txt</span>
                 </div>
               </form>
+              {% if p.output %}
+                <details class="small vars-box"><summary>Output format ({{ p.output_fields }} field{{ '' if p.output_fields == 1 else 's' }})</summary>
+                  <p class="muted">The app sends this format with the prompt, and the AI must answer in it. It is in jobdesk/ai/schemas.py, so you can't edit it here.</p>
+                  <pre class="ptext">{{ p.output }}</pre></details>
+              {% elif p.key == 'rating_repair' %}
+                <p class="small muted">Output format: the same as the prompt it repeats, <a href="#prompt-match_job">Match you to a job</a> or <a href="#prompt-review_resume">Review the resume</a>.</p>
+              {% endif %}
               {% if p.edited %}<details class="small"><summary>Show the default</summary><pre class="ptext">{{ p.default }}</pre></details>{% endif %}
             </div>
           </details>

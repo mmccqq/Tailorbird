@@ -434,6 +434,7 @@ main.wide { max-width: 1720px; }
 .pbody .used ul { margin: 4px 0 10px; padding-left: 18px; }
 .pbody .used li { margin: 2px 0; }
 .vars-box { margin: 2px 0 8px; }
+form + .vars-box { margin-top: 12px; }
 .vars-box > summary { color: var(--accent); font-weight: 600; }
 @media (max-width: 1180px) {
   .guide-layout { grid-template-columns: 1fr; }

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, db
+from . import schemas
 
 DEFAULTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
@@ -33,6 +34,7 @@ class Prompt:
     group: str
     when: str
     variables: tuple[str, ...] = ()
+    output: dict[str, Any] | None = None  # the JSON schema of the answer; a shared part and rating_repair have none of their own
 
 
 # Groups follow the five workflows on the Guide page (see jobdesk/workflows.py).
@@ -46,53 +48,53 @@ GROUPS = {
 }
 
 PROMPTS = {p.key: p for p in [
-    Prompt("connection_test", "Test the AI connection", "setup", "You click Test AI connection in Settings."),
+    Prompt("connection_test", "Test the AI connection", "setup", "You click Test AI connection in Settings.", output=schemas.CONNECTION_TEST),
     Prompt("structure_document", "Organize a document", "library",
            "You import a file, a Lark page or pasted text. Writes new entries, which wait for you to confirm them.",
-           ("where", "title", "document")),
+           ("where", "title", "document"), output=schemas.STRUCTURE_DOC),
     Prompt("read_project", "Read a project folder", "library",
-           "You import a project folder. The AI opens its files (read-only) and writes one new entry.", ("folder",)),
+           "You import a project folder. The AI opens its files (read-only) and writes one new entry.", ("folder",), output=schemas.PROJECT),
     Prompt("read_course", "Read a course folder", "library",
            "You import a course folder. Writes the course's entry from its documents; no file tools.",
-           ("course", "projects", "documents")),
+           ("course", "projects", "documents"), output=schemas.COURSE),
     Prompt("suggest_from_text", "Suggest from a page or file", "library",
            "You click Read on an entry whose Source is a file, a Lark page or a course folder. Only suggests; you choose.",
-           ("title", "entry", "before", "document")),
+           ("title", "entry", "before", "document"), output=schemas.SUGGESTIONS),
     Prompt("suggest_from_folder", "Suggest from a project folder", "library",
            "You click Read on an entry whose Source is a folder. The AI opens its files (read-only). Only suggests; you choose.",
-           ("folder", "entry", "before")),
+           ("folder", "entry", "before"), output=schemas.SUGGESTIONS),
     Prompt("profile_summary", "Write the profile summary", "library",
-           "You click Update on the profile page.", ("library",)),
+           "You click Update on the profile page.", ("library",), output=schemas.PROFILE),
     Prompt("extract_job", "Read a job posting", "evaluate",
            "You add a job or click Analyze again. Pulls out company, dates, requirements and key terms.",
-           ("today", "source", "link", "posting")),
+           ("today", "source", "link", "posting"), output=schemas.EXTRACT_JOB),
     Prompt("match_job", "Match you to a job", "evaluate",
            "Right after the posting is read. Rates your evidence for each requirement and plans the resume.",
-           ("profile", "library", "job")),
+           ("profile", "library", "job"), output=schemas.MATCH),
     Prompt("rating_repair", "Fix missing ratings (retry)", "evaluate",
            "Only when a match or resume review returns missing or duplicate ratings. Sent once, after the original prompt.",
            ("prompt", "problems", "expected")),
     Prompt("tailor_resume", "Write the resume", "make",
            "You generate a resume, and again for each revision.",
-           ("words", "bullets", "skill_lines", "layout", "plan", "revision", "library", "job")),
+           ("words", "bullets", "skill_lines", "layout", "plan", "revision", "library", "job"), output=schemas.RESUME),
     Prompt("shorten_resume", "Shorten the resume to one page", "make",
            "You click Shorten with AI, after an exported PDF has more than one page.",
-           ("pages", "job", "plan", "target_words", "content")),
+           ("pages", "job", "plan", "target_words", "content"), output=schemas.RESUME),
     Prompt("review_resume", "Review the resume", "make",
            "You review a resume. Independent of your library; also scores your base resume, to compare.",
-           ("job", "resume")),
+           ("job", "resume"), output=schemas.REVIEW),
     Prompt("verify_resume", "Check resume claims", "make",
            "Part of every resume review. Checks each claim against your confirmed library.",
-           ("library", "citations", "resume")),
+           ("library", "citations", "resume"), output=schemas.VERIFY),
     Prompt("cover_letter", "Write the cover letter", "make",
            "You generate a cover letter (after the resume is approved).",
-           ("name", "today", "job", "resume", "library", "context")),
+           ("name", "today", "job", "resume", "library", "context"), output=schemas.COVER_LETTER),
     Prompt("review_letter", "Review the cover letter", "make",
-           "You review a cover letter.", ("job", "resume", "library", "context", "letter")),
+           "You review a cover letter.", ("job", "resume", "library", "context", "letter"), output=schemas.LETTER_REVIEW),
     Prompt("suggest_questions", "Suggest interview questions", "apply",
-           "You ask for likely interview questions.", ("library", "job")),
+           "You ask for likely interview questions.", ("library", "job"), output=schemas.QUESTIONS),
     Prompt("draft_answer", "Draft an interview answer", "apply",
-           "You ask the AI to draft an answer to one question.", ("kind", "question", "library", "job")),
+           "You ask the AI to draft an answer to one question.", ("kind", "question", "library", "job"), output=schemas.ANSWER),
     Prompt("truth_rules", "Truth rules", "shared", "Included wherever {{truth_rules}} appears."),
     Prompt("extract_evidence", "How to write achievements", "shared", "Included wherever {{extract_evidence}} appears."),
     Prompt("suggestion_rules", "What to suggest for an entry", "shared", "Included wherever {{suggestion_rules}} appears."),
@@ -210,6 +212,8 @@ def overview() -> list[dict[str, Any]]:
             "newer_default": bool(edit) and edit["default_hash"] != _hash(default(key)),
             "variables": [(v, VARIABLES[v]) for v in p.variables],
             "words": len(current.split()),
+            "output": schemas.outline(p.output) if p.output else "",
+            "output_fields": len(p.output["properties"]) if p.output else 0,
         })
     for row in rows:
         if row["group"] == "shared":

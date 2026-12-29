@@ -13,16 +13,12 @@
   {% endfor %}
 {% endif %}
 {% if state.modified %}
-  <div class="callout warn">Working files differ from the archive. Save a snapshot of the current Word and PDF files before continuing. Check that the PDF reflects any external edits.
+  <div class="callout warn"><strong>You edited the exported file in Word.</strong> Save a snapshot to review or approve that version.
     <form method="post" action="{{ prefix }}/workflow/capture"><input type="hidden" name="kind" value="{{ kind }}"><button class="btn small">Save snapshot</button></form>
   </div>
 {% elif current %}
   <div class="actions">
     <span class="tag">#{{ current.id }} · {{ 'Approved' if state.approved and not outdated and not (letter and state.stale) else 'Draft' }}</span>
-    <form method="post" action="{{ prefix }}/workflow/pdf">
-      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
-      <button class="btn small">Rebuild PDF from Word</button>
-    </form>
     <form method="post" action="{{ prefix }}/workflow/review">
       <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="kind" value="{{ kind }}">
       <button class="btn small" {{ 'disabled' if letter and not work.resume.approved }}>{{ 'Review letter' if letter else 'Compare with original' }}</button>
@@ -36,14 +32,14 @@
   </div>
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
   {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
-  {% include 'report.html' %}
+  {% with inspection=state.inspection %}{% include 'report.html' %}{% endwith %}
   {% if state.suggestions and not state.stale %}
     <form action="{{ prefix }}/workflow/revise" method="post" class="stack">
       <input type="hidden" name="version" value="{{ current.id }}">
       <input type="hidden" name="review_id" value="{{ report.review_id }}">
       <h3>Choose edits to apply</h3>
       {% for suggestion in state.suggestions %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
-      <small class="muted">One revision per selection. Your current file stays in place unless the score improves and the factual check passes.</small>
+      <small class="muted">One revision per selection. Your current text stays in place unless the score improves and the factual check passes.</small>
       <div class="actions">
       <button class="btn">Revise and review</button></div>
     </form>

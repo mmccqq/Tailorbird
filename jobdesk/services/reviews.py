@@ -20,16 +20,15 @@ RUBRIC_VERSION = "2026-12-26"
 def inspect_files(word, pdf, keywords):
     doc = Document(io.BytesIO(word))
     paragraphs = [p for p in doc.paragraphs if p.text.strip()]
-    source = versions.word_text(word)
     try:
         extracted, pages = versions.pdf_text(pdf)
     except Exception:
         extracted, pages = "", 0
     checks = {}
-    plain = scoring.normalize(extracted)
-    valid = bool(plain) and "\ufffd" not in plain
-    checks["Selectable PDF text"] = "Pass" if valid else ("Review" if pdf else "Unavailable")
-    checks["One page"] = ("Pass" if pages == 1 else "Review") if pages else "Unavailable"
+    if pdf:
+        plain = scoring.normalize(extracted)
+        checks["Selectable PDF text"] = "Pass" if plain and "\ufffd" not in plain else "Review"
+        checks["One page"] = ("Pass" if pages == 1 else "Review") if pages else "Unavailable"
     missing, positions = [], []
     terms = {keyword: [] for keyword in keywords}
     section = "Contact"
@@ -49,16 +48,17 @@ def inspect_files(word, pdf, keywords):
         for term in terms:
             if resume_doc.keyword_in_text(term, p.text) and section not in terms[term]:
                 terms[term].append(section)
-    checks["Word content in PDF"] = ("Review" if missing else "Pass") if extracted else "Unavailable"
-    checks["Reading order"] = ("Review" if missing or positions != sorted(positions) else "Pass") if extracted else "Unavailable"
+    if pdf:
+        checks["Word content in PDF"] = ("Review" if missing else "Pass") if extracted else "Unavailable"
+        checks["Reading order"] = ("Review" if missing or positions != sorted(positions) else "Pass") if extracted else "Unavailable"
     columns = doc.element.xpath("//w:cols")
     checks["Simple layout"] = "Review" if doc.tables or any(c.get(qn("w:num"), "1") != "1" for c in columns) else "Pass"
     sizes = [r.font.size or r.style.font.size or p.style.font.size or doc.styles["Normal"].font.size
              for p in paragraphs for r in p.runs if r.text.strip()]
     checks["10 pt or larger"] = ("Review" if any(s and s.pt < 10 for s in sizes)
                                   else "Pass" if sizes and all(sizes) else "Unavailable")
-    return {"text": extracted if valid else source, "provisional": not valid, "checks": checks,
-            "missing": missing if extracted else [], "terms": terms, "pages": pages, "preview": extracted}
+    return {"text": extracted or versions.word_text(word), "checks": checks, "pdf": bool(pdf),
+            "missing": missing if extracted else [], "terms": terms}
 
 
 def latest(ident):
@@ -108,13 +108,13 @@ def _baseline(task, job):
 
 
 def _review(task, job, entries, version):
-    info = inspect_files(version["docx"], version["pdf"], job["keywords_list"])
-    if not info["text"].strip():
+    text = versions.word_text(version["docx"])  # like the original, so the two scores compare the same thing
+    if not text.strip():
         raise ValueError("No readable text. Check your document before reviewing.")
     baseline = _baseline(task, job)
-    tasks.set_progress(task["id"], "Reviewing the exported resume against the posting…")
-    report = _rate(task, job, info["text"])
-    report.update(baseline=baseline, inspection=info)
+    tasks.set_progress(task["id"], "Reviewing the resume against the posting…")
+    report = _rate(task, job, text)
+    report["baseline"] = baseline
     # Compare only after the independent calls. Never put the candidate ratings in the reviewer prompt.
     match = job["match_data"] or {}
     if (match.get("evidence_hash") == library.content_hash(prompts.format_entries(entries))
@@ -132,7 +132,7 @@ def _review(task, job, entries, version):
                     row["gap"] = "Check the claim" if row["rating"] else "Unknown · ask for evidence"
     tasks.set_progress(task["id"], "Checking the claims against confirmed sources…")
     citations = db.loads(version["content"], {}).get("citations", [])
-    report["verification"] = tasks.ai_call(task, prompts.verify_resume(info["text"], entries, citations),
+    report["verification"] = tasks.ai_call(task, prompts.verify_resume(text, entries, citations),
                                            schemas.VERIFY, call_kind="verify_resume")
     _save(version["id"], report, entries, job)
     return report
@@ -202,9 +202,6 @@ def revise_resume(task):
             reason = "Cannot compare scores"
         elif after <= before:
             reason = f"Score did not improve ({before} → {after})"
-        elif (not result["inspection"]["pages"]
-              or not report["inspection"]["provisional"] and result["inspection"]["provisional"]):
-            reason = "The revised PDF could not be checked"
         else:
             versions.promote(app, candidate, source_id)
             tasks.set_progress(task["id"], f"Revision #{ident} improved the score from {before} to {after}. Check the draft.")
@@ -220,14 +217,19 @@ def review_letter(task):
     options = db.loads(task["options"], {})
     resume = versions.approved_resume(app["id"])
     version = versions.fetch(app["id"], options["version"], "cover_letter")
-    info = inspect_files(version["docx"], version["pdf"], [])
+    text = versions.word_text(version["docx"])
     context = documents.letter_context(app)
-    prompt = prompts.review_letter(job, info["text"], versions.word_text(resume["docx"]), context, entries)
+    prompt = prompts.review_letter(job, text, versions.word_text(resume["docx"]), context, entries)
     report = tasks.ai_call(task, prompt, schemas.LETTER_REVIEW)
-    scoring.score(report, [], info["text"], "letter")
-    report.update(resume_id=resume["id"], context_hash=library.content_hash(db.dumps(context)), inspection=info)
+    scoring.score(report, [], text, "letter")
+    report.update(resume_id=resume["id"], context_hash=library.content_hash(db.dumps(context)))
     db.execute("UPDATE versions SET approved_at=NULL WHERE id=?", (version["id"],))
     _save(version["id"], report, entries, job, letter=True)
+
+
+def inspection(app, version):
+    """The checks of a version's own files. They cost no AI, and they change when the user exports the PDF."""
+    return inspect_files(version["docx"], version["pdf"], app["keywords_list"] if version["kind"] == "resume" else [])
 
 
 def comparison(app_id, ident, other):
@@ -237,6 +239,21 @@ def comparison(app_id, ident, other):
     after = versions.word_text(row["docx"])
     diff = list(difflib.ndiff(before.splitlines(), after.splitlines()))
     return row, diff, latest(ident)
+
+
+def _before_applied(state, docs):
+    """What the user may have forgotten, asked before the status becomes Applied."""
+    out = []
+    for kind, name in (("resume", "resume"), ("cover_letter", "cover letter")):
+        if not docs[kind]:
+            continue
+        mine = state[kind]
+        if not mine["approved"] or (kind == "cover_letter" and mine["stale"]):
+            out.append(f"The {name} isn't approved, or it needs another review.")
+        if not mine["files"]:
+            out.append(f"The {name} was never exported.")
+        out += [f"{f['name']} isn't an export of your latest text." for f in mine["files"] if f["state"] != "current"]
+    return out
 
 
 def workspace(app, resume, cover):
@@ -254,19 +271,29 @@ def workspace(app, resume, cover):
     for kind, doc in (("resume", resume), ("cover_letter", cover)):
         history = versions.history(app["id"], kind)
         active = next((v for v in history if v["publication"] == "published"), None)
-        modified = versions.changed(doc, active)
+        files = versions.files(doc, active) if doc else []
+        modified = any(f["state"] == "edited" for f in files)
         report = latest(active["id"]) if active else {}
         seen = digest if kind == "resume" else library.content_hash(prompts.format_entries(entries, letter=True))
         stale = modified or (report and _stale(report, job, seen))
         if kind == "cover_letter" and report:
             stale = stale or report["context_hash"] != library.content_hash(db.dumps(documents.letter_context(app)))
-        state[kind] = {"history": history, "current": active, "report": report, "modified": modified,
+        state[kind] = {"history": history, "current": active, "report": report, "modified": modified, "files": files,
+                       "inspection": inspection(app, versions.fetch(app["id"], active["id"])) if report else None,
                        "stale": bool(stale), "approved": active and active["approved_at"] and not modified,
                        "suggestions": suggestions(report)}
     old = state["cover_letter"]
     if old["current"] and (not state["resume"]["approved"] or
                            old["current"]["resume_id"] != state["resume"]["current"]["id"]):
         old["approved"] = False
+    active = state["resume"]["current"]
+    task = tasks.latest_for("application", app["id"], "shorten_resume")
+    if active and task and task["status"] != "done" and db.loads(task["options"], {})["version"] == active["id"]:
+        state["shorten_task"] = task
+    if active and active["label"] == versions.SHORTENED:
+        state["shortened_from"] = next(v["id"] for v in state["resume"]["history"]
+                                       if v["publication"] == "published" and v["id"] < active["id"])
+    state["before_applied"] = _before_applied(state, {"resume": resume, "cover_letter": cover})
     state["review_tasks"] = [tasks.latest_for("application", app["id"], k)
                              for k in ("review_resume", "revise_resume", "review_letter")]
     return state

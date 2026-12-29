@@ -424,10 +424,7 @@ def test_text_typed_before_the_type_changed_is_not_lost(client):
 
 
 def run_every_step(client, ident, url, fake) -> dict[str, str]:
-    """Run every AI step that reads the library, and return the first prompt of each one.
-
-    The first, because shortening a resume counts as tailor_resume too, and that call gets no library.
-    """
+    """Run every AI step that reads the library, and return the first prompt of each one."""
     fake.calls.clear()
     fake.responses.update({
         "suggest_questions": {"questions": [{"question": "Why?", "kind": "behavioral", "why": "common"}]},

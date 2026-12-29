@@ -69,6 +69,21 @@ def finish():
     assert not db.query("SELECT kind,error FROM tasks WHERE status='error'")
 
 
+def export(client, url, *files, kind="resume"):
+    for file in files:
+        client.post(f"{url}/export", data={"kind": kind, "file": file})
+
+
+def current_word(ident, kind="resume"):
+    """The Word file of the current text, which is in the version history before any export."""
+    return versions.fetch(ident, versions.current(ident, kind)["id"])["docx"]
+
+
+def folder_files(ident):
+    folder = Path(applications.get(ident)["folder"])
+    return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
+
+
 def test_independent_review_and_revision(scenario):
     c, ident, url, fake = scenario
     c.post(f"{url}/resume/generate")
@@ -81,8 +96,8 @@ def test_independent_review_and_revision(scenario):
     finish()
     report = reviews.latest(old)
     assert report["score"] == report["baseline"]["score"] == 80
-    assert report["inspection"]["provisional"]
-    assert report["inspection"]["terms"]["Python"] == ["Summary", "Skills", "Projects"]
+    state = lambda: reviews.workspace(applications.get(ident), documents.get(ident, "resume"), None)["resume"]
+    assert state()["inspection"]["terms"]["Python"] == ["Summary", "Skills", "Projects"] and "One page" not in state()["inspection"]["checks"]
     assert len([t for t, _, _ in fake.calls if t == "review_resume"]) == 2
     for task, text, _ in fake.calls:
         if task == "review_resume":
@@ -90,7 +105,10 @@ def test_independent_review_and_revision(scenario):
         if task == "verify_resume":
             assert "Library-only detail" in text
     page = c.get(url).text
-    assert "Explain a decision" in page and "Unsupported" in page and "Provisional" in page
+    assert "Explain a decision" in page and "Unsupported" in page and "Export the PDF to check its pages" in page
+    export(c, url, "pdf")  # the checks of the file need no new review
+    assert state()["inspection"]["checks"]["One page"] == "Pass" and "Export the PDF to check its pages" not in c.get(url).text
+    assert reviews.latest(old)["review_id"] == report["review_id"] and not state()["stale"]
     c.post(f"{url}/workflow/revise", data={"version": old, "changes": "0", "rounds": "2"})
     finish()
     history = versions.history(ident, "resume")
@@ -116,7 +134,7 @@ def _with_course_and_link(scenario):
 
 def _shown(doc):
     """The coursework line and the links of the Word file."""
-    word = Document(doc["docx_path"])
+    word = Document(io.BytesIO(current_word(doc["application_id"])))
     return ([p.text for p in word.paragraphs if p.text.startswith("Relevant coursework")],
             [link.url for p in word.paragraphs for link in p.hyperlinks])
 
@@ -148,7 +166,7 @@ def test_saving_the_resume_as_the_page_shows_it_changes_nothing(scenario):
     c.post(f"{url}/resume/save", data=entry_form_data(c.get(url).text, "resume-form"))
     after = documents.get(ident, "resume")
     assert after["content_data"] == before and before["skills"] == RESUME["skills"]
-    assert "Python, Go" in resume_doc.docx_text(Path(after["docx_path"]))
+    assert "Python, Go" in versions.word_text(current_word(ident))
 
 
 def test_an_edit_follows_the_library_for_entries_that_are_there(scenario):
@@ -195,8 +213,8 @@ def test_layout_link_and_external_changes(scenario):
                                       "links":"on", "courses":"3", "limit":"1"})
     c.post(f"{url}/resume/generate")
     finish()
-    doc = documents.get(ident, "resume")
-    path = Path(doc["docx_path"])
+    export(c, url, "docx")
+    path = Path(documents.get(ident, "resume")["docx_path"])
     text = resume_doc.docx_text(path)
     assert "Summary" not in text and text.index("Education") < text.index("Technical Skills")
     assert "Relevant coursework: Networking" in text
@@ -238,7 +256,7 @@ def test_actual_pdf_text_and_mismatch(env):
     f = io.BytesIO()
     writer.write(f)
     result = reviews.inspect_files(env["resume"].read_bytes(), f.getvalue(), [])
-    assert result["text"] == "Visible in the PDF" and not result["provisional"]
+    assert result["text"] == "Visible in the PDF" and result["checks"]["Selectable PDF text"] == "Pass"
     assert result["checks"]["Word content in PDF"] == "Review" and result["missing"]
 
 
@@ -260,38 +278,240 @@ def test_version_protects_newer_user_edits(scenario):
     assert len(versions.history(ident, "resume")) == 2
 
 
-def test_failed_pdf_and_rebuild_preserves_word(scenario, monkeypatch):
-    c, ident, url, fake = scenario
+def _no_word(*args, **kwargs):
+    raise RuntimeError("Conversion unavailable")
+
+
+def test_only_an_export_makes_files_and_only_the_pdf_needs_word(scenario, monkeypatch):
+    c, ident, url, _ = scenario
+    with monkeypatch.context() as changes:
+        changes.setattr(resume_doc, "to_pdf", _no_word)
+        c.post(f"{url}/resume/generate")
+        finish()
+        c.post(f"{url}/resume/save", data={"summary": "Only text."})
+        assert folder_files(ident) == [] and "Not exported yet" in c.get(url).text
+        approved = versions.current(ident, "resume")["id"]
+        c.post(f"{url}/workflow/approve", data={"version": approved})
+        c.post(f"{url}/cover/generate")
+        finish()
+        c.post(f"{url}/cover/save", data={"body": "Only a letter."})
+        assert folder_files(ident) == [] and documents.get(ident, "cover_letter")["content_data"]["paragraphs"] == ["Only a letter."]
+        export(c, url, "docx")
+        assert folder_files(ident) == ["Resume.docx"]
+        export(c, url, "docx", kind="cover_letter")
+    export(c, url, "pdf", kind="cover_letter")
+    assert folder_files(ident) == ["Cover Letter.docx", "Cover Letter.pdf", "Resume.docx"]
+    export(c, url, "pdf")
+    assert versions.approved_resume(ident)["id"] == approved  # an export changes no text, so the approval stays
+    assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
+    assert "Not exported yet" not in c.get(url).text and "newer than" not in c.get(url).text
+
+
+def test_a_failed_pdf_export_says_why_and_keeps_the_last_files(scenario, monkeypatch):
+    c, ident, url, _ = scenario
     c.post(f"{url}/resume/generate")
     finish()
+    export(c, url, "docx", "pdf")
+    c.post(f"{url}/resume/save", data={"summary": "A newer text."})
+    before, version = versions.disk(documents.get(ident, "resume")), versions.current(ident, "resume")
     with monkeypatch.context() as changes:
-        def fail(*args, **kwargs):
-            raise RuntimeError("Conversion unavailable")
-        changes.setattr(resume_doc, "to_pdf", fail)
-        c.post(f"{url}/resume/save", data={"summary":"No PDF yet."})
-    doc = documents.get(ident, "resume")
-    version = versions.current(ident, "resume")
-    assert not doc["pdf_path"] and not version["has_pdf"]
-    assert not Path(doc["docx_path"]).with_suffix(".pdf").exists()
-    word = Path(doc["docx_path"]).read_bytes()
-    c.post(f"{url}/workflow/pdf", data={"version":version["id"]})
-    rebuilt = versions.current(ident, "resume")
-    assert rebuilt["has_pdf"] and versions.fetch(ident, rebuilt["id"])["docx"] == word
+        changes.setattr(resume_doc, "to_pdf", _no_word)
+        export(c, url, "pdf")
+    page = c.get(url).text
+    assert "The PDF wasn't exported." in page and "Conversion unavailable" in page
+    assert "Your text is newer than Resume.docx and Resume.pdf." in page
+    assert versions.disk(documents.get(ident, "resume")) == before and versions.current(ident, "resume") == version
+    export(c, url, "pdf")
+    page = c.get(url).text
+    assert "Conversion unavailable" not in page and "Your text is newer than Resume.docx." in page
+    now = versions.current(ident, "resume")
+    assert now["id"] == version["id"] and now["has_pdf"] and versions.disk(documents.get(ident, "resume"))[1] is not None
 
 
-def test_shortening_and_bound(scenario, monkeypatch):
+def test_a_text_saved_while_word_works_gets_no_old_pdf(scenario, monkeypatch):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    make = resume_doc.to_pdf
+
+    def slow(docx, pdf, timeout=60):
+        make(docx, pdf)
+        documents.save_resume_edits(ident, {"summary": "Saved meanwhile."})
+
+    monkeypatch.setattr(resume_doc, "to_pdf", slow)
+    export(c, url, "pdf")
+    assert folder_files(ident) == [] and "The text changed while Word made the PDF" in c.get(url).text
+    assert documents.get(ident, "resume")["content_data"]["summary"] == "Saved meanwhile."
+
+
+def _edit_in_word(ident, line):
+    path = versions.paths(ident, "resume")[0]
+    word = Document(path)
+    word.add_paragraph(line)
+    word.save(path)
+
+
+def test_a_word_edit_of_the_current_text_is_what_gets_exported(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    export(c, url, "docx", "pdf")
+    _edit_in_word(ident, "Edited in Word")
+    assert "You edited the exported file in Word." in c.get(url).text
+    export(c, url, "pdf")
+    assert versions.current(ident, "resume")["label"] == "External edit"
+    assert "Edited in Word" in versions.word_text(current_word(ident)) and "This version was edited in Word" in c.get(url).text
+    assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
+    c.post(f"{url}/resume/save", data={"summary": "From the app."})
+    export(c, url, "docx")
+    assert "Edited in Word" not in versions.word_text(versions.disk(documents.get(ident, "resume"))[0])
+
+
+def test_a_word_edit_of_an_older_export_is_kept_but_the_newer_text_stays(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    export(c, url, "docx")
+    c.post(f"{url}/resume/save", data={"summary": "A newer text."})
+    newer = versions.current(ident, "resume")["id"]
+    c.post(f"{url}/workflow/approve", data={"version": newer})
+    _edit_in_word(ident, "Edited the old file")
+    page = c.get(url).text
+    assert "Resume.docx was edited in Word, but your text here is newer." in page and "Save snapshot" not in page
+    export(c, url, "docx")
+    kept = versions.history(ident, "resume")[0]
+    assert (kept["label"], kept["publication"]) == ("Word edit of an older export", "held")
+    assert "Edited the old file" in versions.word_text(versions.fetch(ident, kept["id"])["docx"])
+    assert versions.approved_resume(ident)["id"] == newer and "A newer text." in versions.word_text(current_word(ident))
+    assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
+    c.post(f"{url}/workflow/restore", data={"version": kept["id"]})
+    assert "Edited the old file" in versions.word_text(current_word(ident))
+    assert len(versions.history(ident, "resume")) == 4  # draft, manual edit, Word edit, restored
+
+
+def test_a_pdf_from_elsewhere_is_kept_when_the_app_exports_its_own(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    export(c, url, "pdf")
+    versions.paths(ident, "resume")[1].write_bytes(b"%PDF my own")
+    assert "Resume.pdf was changed outside Tailorbird." in c.get(url).text
+    export(c, url, "pdf")
+    [mine] = [n for n in folder_files(ident) if n.startswith("Resume (replaced ")]
+    assert (Path(applications.get(ident)["folder"]) / mine).read_bytes() == b"%PDF my own"
+    assert "changed outside" not in c.get(url).text and len(versions.history(ident, "resume")) == 1
+
+
+def test_an_old_pdf_without_a_saved_page_count_still_shows(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    export(c, url, "pdf")
+    db.execute("UPDATE documents SET page_count = NULL")
+    page = c.get(url)
+    assert page.status_code == 200 and "Open PDF" in page.text and "Shorten with AI" not in page.text
+
+
+def test_restoring_the_exported_version_makes_the_files_current_again(scenario):
+    c, ident, url, _ = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    export(c, url, "docx", "pdf")
+    first = versions.current(ident, "resume")["id"]
+    c.post(f"{url}/resume/save", data={"summary": "Another text."})
+    assert "newer than" in c.get(url).text
+    c.post(f"{url}/workflow/restore", data={"version": first})
+    assert "newer than" not in c.get(url).text
+    versions.paths(ident, "resume")[0].unlink()  # the user moved the file: the text is still here
+    assert c.get(url).status_code == 200
+    export(c, url, "docx")
+    assert versions.disk(documents.get(ident, "resume"))[0] == current_word(ident)
+
+
+def test_applied_copies_what_was_exported_and_asks_first(scenario):
+    c, ident, url, _ = scenario
+    asked = lambda: c.get(url).text.partition('data-warn="')[2].partition('"')[0]
+    assert asked() == ""  # no resume from Tailorbird: nothing to ask
+    c.post(f"{url}/resume/generate")
+    finish()
+    c.post(f"{url}/workflow/approve", data={"version": versions.current(ident, "resume")["id"]})
+    assert "The resume was never exported." in asked().replace("&#39;", "'") and "approved" not in asked()
+    assert "nothing was copied" in c.post(f"{url}/status", data={"status": "Applied"}).text
+    export(c, url, "pdf")
+    assert asked() == ""
+    sent = versions.disk(documents.get(ident, "resume"))[1]
+    c.post(f"{url}/resume/save", data={"summary": "Changed after sending."})
+    text = asked().replace("&#39;", "'")
+    assert "Resume.pdf isn't an export of your latest text." in text and "The resume isn't approved" in text
+    c.post(f"{url}/status", data={"status": "Saved"})
+    assert "Copied to the &#39;Sent&#39; folder: Resume.pdf." in c.post(f"{url}/status", data={"status": "Applied"}).text
+    folder = Path(applications.get(ident)["folder"]) / "Sent"
+    assert [p.name for p in folder.iterdir()] == ["Resume.pdf"] and (folder / "Resume.pdf").read_bytes() == sent
+
+
+def _two_pages(scenario, monkeypatch):
     c, ident, url, fake = scenario
     monkeypatch.setattr(resume_doc, "page_count", lambda path: 2)
-    def writer(text):
-        if "Shorten it." in text:
-            assert JD in text and "Python services" in text and "R1" in text
-            return {**RESUME, "citations":[]}
-        return {**RESUME, "citations":[{"bullet":"Built a CLI.", "entries":[2], "requirements":["R1"]}]}
-    fake.responses["tailor_resume"] = writer
     c.post(f"{url}/resume/generate")
     finish()
-    assert len([t for t,_,_ in fake.calls if t == "tailor_resume"]) == 3
-    assert "Check coverage after shortening: Python" in documents.get(ident, "resume")["notes"]
+    assert "Shorten with AI" not in c.get(url).text  # nobody knows the pages yet
+    export(c, url, "pdf")
+    assert "Resume.pdf has 2 pages." in c.get(url).text and "Shorten with AI" in c.get(url).text
+    return versions.current(ident, "resume")["id"]
+
+
+def test_shorten_with_ai_is_one_run_after_a_click(scenario, monkeypatch):
+    c, ident, url, fake = scenario
+    def writer(text):
+        if "Shorten it." in text:
+            assert JD in text and "Python services" in text and "R1" in text and "renders to 2 pages" in text
+            return {**RESUME, "summary": "Short.", "citations":[]}
+        return {**RESUME, "citations":[{"bullet":"Built a CLI.", "entries":[2], "requirements":["R1"]}]}
+    fake.responses["tailor_resume"] = writer
+    runs = lambda: len([t for t,_,_ in fake.calls if t == "tailor_resume"])
+    long = _two_pages(scenario, monkeypatch)
+    assert runs() == 1  # neither writing nor exporting shortens by itself
+    c.post(f"{url}/workflow/shorten", data={"version": long})
+    assert "Shorten with AI" not in c.get(url).text and "waiting to start" in c.get(url).text
+    finish()
+    assert runs() == 2
+    doc, version = documents.get(ident, "resume"), versions.current(ident, "resume")
+    assert "Check coverage after shortening: Python" in doc["notes"] and doc["content_data"]["summary"] == "Short."
+    assert version["label"] == "Shortened with AI" and not version["has_pdf"] and versions.fetch(ident, long)["pdf"]
+    page = c.get(url).text
+    assert f"/versions/{version['id']}?compare={long}" in page and "Shorten with AI" not in page
+    assert "Your text is newer than Resume.pdf." in page
+    assert "Export the PDF first" in c.post(f"{url}/workflow/shorten", data={"version": version["id"]}).text and runs() == 2
+
+
+def test_shortening_never_replaces_a_newer_text_or_a_word_edit(scenario, monkeypatch):
+    c, ident, url, fake = scenario
+    long = _two_pages(scenario, monkeypatch)
+    calls = len(fake.calls)
+    c.post(f"{url}/workflow/shorten", data={"version": long})
+    c.post(f"{url}/resume/save", data={"summary": "Keep my edits."})
+    tasks.run_pending_sync()
+    assert "The text changed" in tasks.latest_for("application", ident, "shorten_resume")["error"]
+    assert len(fake.calls) == calls and documents.get(ident, "resume")["content_data"]["summary"] == "Keep my edits."
+    export(c, url, "docx")
+    _edit_in_word(ident, "Edited in Word")
+    export(c, url, "pdf")
+    page = c.get(url).text
+    assert "Shorten the text in Word" in page and "Shorten with AI" not in page
+    r = c.post(f"{url}/workflow/shorten", data={"version": versions.current(ident, "resume")["id"]})
+    assert "edited in Word. Shorten it there" in r.text and len(fake.calls) == calls
+
+
+def test_shortening_keeps_the_coursework_and_link_of_entries_that_are_gone(scenario, monkeypatch):
+    resume = _with_course_and_link(scenario)
+    c, ident, url, _ = scenario
+    monkeypatch.setattr(resume_doc, "page_count", lambda path: 2)
+    export(c, url, "pdf")
+    for entry in (2, 3):
+        library.delete_entry(entry)
+    c.post(f"{url}/workflow/shorten", data={"version": versions.current(ident, "resume")["id"]})
+    finish()
+    assert _shown(resume()) == (["Relevant coursework: Networking"], ["https://example.org/code"])
 
 
 def test_upgrading_pre_review_tables(env):
@@ -349,6 +569,7 @@ def _prepare_revision(scenario):
     client, ident, url, fake = scenario
     client.post(f"{url}/resume/generate")
     finish()
+    export(client, url, "docx", "pdf")
     version = versions.current(ident, "resume")["id"]
     client.post(f"{url}/workflow/review", data={"version": version})
     finish()
@@ -384,24 +605,19 @@ def test_held_revision_preserves_approved_working_files_and_sent(scenario, ratin
     assert versions.current(ident, "resume")["fingerprint"] == history[0]["fingerprint"]
 
 
-def test_revision_with_failed_pdf_preserves_current_files(scenario, monkeypatch):
+def test_a_better_revision_needs_no_pdf_and_leaves_the_exported_files(scenario, monkeypatch):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
     before = versions.disk(documents.get(ident, "resume"))
     fake.responses["review_resume"] = lambda _: _result(4)
     fake.responses["verify_resume"] = {"issues": [], "opportunities": []}
-
-    def fail(*args):
-        raise RuntimeError("Conversion unavailable")
-
-    monkeypatch.setattr(resume_doc, "to_pdf", fail)
+    monkeypatch.setattr(resume_doc, "to_pdf", _no_word)
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     finish()
-    held = versions.history(ident, "resume")[0]
-    assert held["publication"] == "held" and "PDF" in held["label"]
-    assert "Conversion unavailable" in versions.fetch(ident, held["id"])["warnings"]
-    assert versions.approved_resume(ident)["id"] == original
+    assert versions.current(ident, "resume")["id"] != original
+    assert "Revised Python" in versions.word_text(current_word(ident))
     assert versions.disk(documents.get(ident, "resume")) == before
+    assert "Your text is newer than Resume.docx and Resume.pdf." in client.get(url).text
 
 
 def test_clean_improvement_requires_a_new_selection_each_round(scenario):
@@ -416,7 +632,7 @@ def test_clean_improvement_requires_a_new_selection_each_round(scenario):
     assert current["id"] != original and not current["approved_at"]
     assert versions.fetch(ident, original)["approved_at"]
     assert reviews.latest(current["id"])["score"] == 95
-    assert "Revised Python" in versions.word_text(versions.disk(documents.get(ident, "resume"))[0])
+    assert "Revised Python" in versions.word_text(current_word(ident))
     page = client.get(url).text
     assert "Unselected change A" in page and 'name="rounds"' not in page
     client.post(f"{url}/workflow/revise", data={"version": current["id"], "changes": "1"})

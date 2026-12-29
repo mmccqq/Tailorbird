@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import Response, FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -845,12 +845,14 @@ def application_page(request: Request, app_id: int) -> Any:
 async def set_status(request: Request, app_id: int) -> Any:
     data = await form(request)
     try:
-        applications.set_status(app_id, data.get("status", ""))
+        copied = applications.set_status(app_id, data.get("status", ""))
     except ValueError as exc:
         return go(f"/applications/{app_id}", err=str(exc))
     msg = "Status updated."
-    if data.get("status") == "Applied":
-        msg += " A copy of the current resume and cover letter was saved in the 'Sent' folder."
+    if copied:
+        msg += f" Copied to the 'Sent' folder: {', '.join(copied)}."
+    elif copied is not None:
+        msg += " No exported files, so nothing was copied to the 'Sent' folder."
     return go(f"/applications/{app_id}", msg=msg)
 
 
@@ -895,7 +897,7 @@ async def save_resume(request: Request, app_id: int) -> Any:
         documents.save_resume_edits(app_id, content)
     except Exception as exc:  # noqa: BLE001
         return go(f"/applications/{app_id}#resume", err=f"Couldn't save: {exc}")
-    return go(f"/applications/{app_id}#resume", msg="Resume saved and exported.")
+    return go(f"/applications/{app_id}#resume", msg="Resume saved.")
 
 
 @app.post("/applications/{app_id}/cover/generate")
@@ -916,7 +918,26 @@ async def save_cover(request: Request, app_id: int) -> Any:
         documents.save_cover_edits(app_id, letter)
     except Exception as exc:  # noqa: BLE001
         return go(f"/applications/{app_id}#cover", err=f"Couldn't save: {exc}")
-    return go(f"/applications/{app_id}#cover", msg="Cover letter saved and exported.")
+    return go(f"/applications/{app_id}#cover", msg="Cover letter saved.")
+
+
+@app.post("/applications/{app_id}/export")
+def export_file(app_id: int, kind: str = Form("resume"), file: str = Form("docx")) -> Any:  # not async: Word can take a minute
+    app_row = applications.get(app_id)
+    if app_row is None or kind not in versions.NAMES:
+        raise HTTPException(404)
+    url = f"/applications/{app_id}#" + ("cover" if kind == "cover_letter" else "resume")
+    if file == "docx":
+        try:
+            versions.write_word(app_id, kind)
+        except (ValueError, OSError) as exc:
+            return go(url, err=f"Couldn't export the Word file: {exc}")
+        return go(url, msg=f"{versions.NAMES[kind]}.docx exported.")
+    try:
+        pages = documents.export_pdf(app_row, kind)
+    except Exception as exc:  # noqa: BLE001 - the page keeps showing the reason
+        return go(url, err=f"Couldn't export the PDF: {exc}")
+    return go(url, msg=f"{versions.NAMES[kind]}.pdf exported: {pages} page{'s' if pages != 1 else ''}.")
 
 
 def _app_file(app_id: int, name: str) -> Path:
@@ -1193,7 +1214,7 @@ def _pdf_test(task: dict[str, Any]) -> None:
         docx,
     )
     tasks.set_progress(task["id"], "Waiting for Word…")
-    resume_doc.to_pdf(docx, folder / "Template preview.pdf", timeout=240, force=True)
+    resume_doc.to_pdf(docx, folder / "Template preview.pdf", timeout=240)
     tasks.set_progress(task["id"], f"PDF made: {folder / 'Template preview.pdf'}")
 
 
@@ -1316,6 +1337,7 @@ def version_page(request: Request, app_id: int, ident: int, compare: int = 0, fi
         return Response(row[file], media_type="application/pdf" if file == "pdf" else "application/octet-stream",
                         headers={"Content-Disposition": f'inline; filename="Version-{ident}.{file}"'})
     return page(request, "version.html", nav="tracker", version=row, diff=diff, compare=compare, report=report,
+                inspection=reviews.inspection(applications.get(app_id), row) if report else None,
                 history=versions.history(app_id, row["kind"]), content=db.loads(row["content"], {}))
 
 
@@ -1331,18 +1353,15 @@ async def workflow(app_id: int, action: str, request: Request):
         ident = int(raw.get("version") or 0)
         if action == "capture":
             versions.capture(app_id, kind)
-            return go(url, msg="Working files saved to version history.")
+            return go(url, msg="Word file saved to the version history.")
         if action == "restore":
             versions.restore(row, ident)
             return go(url, msg="Restored a copy. Prior drafts remain in version history.")
         if not ident or versions.capture(app_id, kind) != ident:
             raise ValueError("The working file changed. Review the latest version first.")
-        if action == "pdf":
-            try:
-                documents.rebuild_pdf(row, kind, ident)
-            except Exception as exc:
-                return go(url, err=f"Could not regenerate the PDF: {exc}")
-            return go(url, msg="PDF rebuilt from the saved Word file.")
+        if action == "shorten":
+            documents.queue_shorten(app_id)
+            return go(url, msg="Shortening the resume. This can take a few minutes.")
         if action == "approve":
             if kind == "cover_letter":
                 resume = versions.approved_resume(app_id)

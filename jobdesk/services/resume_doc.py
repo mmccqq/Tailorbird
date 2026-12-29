@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-import time
+import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -500,38 +500,31 @@ def word_available() -> bool:
     return Path("/Applications/Microsoft Word.app").exists()
 
 
-# After Word fails to answer (usually because it is showing a dialog), skip PDF
-# export for a while instead of making every export wait for the timeout.
-WORD_PAUSE_SECONDS = 600
-_word_paused_until = 0.0
+_word = threading.Lock()  # one export at a time: the script saves the document that is active in Word
 
 WORD_DIALOG_HELP = (
     "Word didn't respond. It is probably showing a 'Grant File Access' dialog: click Select…, choose your "
-    "applications folder, then Grant Access. Then use Settings → Test PDF export, or press 'Save and export' again."
+    "applications folder, then Grant Access. Then use Settings → Test PDF export, or press 'Export PDF' again."
 )
 
 
-def to_pdf(docx: Path, pdf: Path, timeout: int = 60, force: bool = False) -> None:
+def to_pdf(docx: Path, pdf: Path, timeout: int = 60) -> None:
     """Convert with Microsoft Word on this Mac (keeps fonts and layout exactly)."""
-    global _word_paused_until
     if not word_available():
         raise RuntimeError("Microsoft Word is not installed, so the PDF can't be made automatically.")
-    if not force and time.time() < _word_paused_until:
-        raise RuntimeError("PDF skipped. " + WORD_DIALOG_HELP)
     pdf.parent.mkdir(parents=True, exist_ok=True)
     if pdf.exists():
         pdf.unlink()
     try:
-        proc = subprocess.run(
-            ["osascript", "-l", "JavaScript", "-e", _JXA, str(docx.resolve()), str(pdf.resolve())],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
+        with _word:
+            proc = subprocess.run(
+                ["osascript", "-l", "JavaScript", "-e", _JXA, str(docx.resolve()), str(pdf.resolve())],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
     except subprocess.TimeoutExpired as exc:
-        _word_paused_until = time.time() + WORD_PAUSE_SECONDS
         raise RuntimeError(WORD_DIALOG_HELP) from exc
-    _word_paused_until = 0.0
     if proc.returncode != 0 or not pdf.exists():
         detail = (proc.stderr or proc.stdout).strip()[-300:]
         hint = ""

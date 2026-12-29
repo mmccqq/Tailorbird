@@ -216,7 +216,7 @@ ul.req li span.muted { font-size: 13px; }
 .tabs { display: flex; gap: 4px; margin: 8px 0; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 2; }
 .tabs a { padding: 6px 12px; border-radius: 7px; color: var(--text); font-weight: 600; font-size: 14px; }
 .tabs a:hover { background: var(--card); text-decoration: none; }
-.doc-status { margin: 8px 0 12px; }
+.export { margin: 16px 0; }
 .keywords { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 8px 0 14px; }
 .resume-form h3 { margin-bottom: 0; }
 .question { border-top: 1px solid var(--line); padding: 12px 0; }

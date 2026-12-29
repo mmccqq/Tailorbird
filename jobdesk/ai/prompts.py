@@ -76,7 +76,7 @@ PROMPTS = {p.key: p for p in [
            "You generate a resume, and again for each revision.",
            ("words", "bullets", "skill_lines", "layout", "plan", "revision", "library", "job")),
     Prompt("shorten_resume", "Shorten the resume to one page", "make",
-           "The Word file runs over one page after writing.",
+           "You click Shorten with AI, after an exported PDF has more than one page.",
            ("pages", "job", "plan", "target_words", "content")),
     Prompt("review_resume", "Review the resume", "make",
            "You review a resume. Independent of your library; also scores your original resume as the baseline.",

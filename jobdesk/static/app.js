@@ -297,6 +297,29 @@
     if (wrong) wrong.focus();
   }
 
+  // The resume and the letter: every other button of the page works with the saved text, so ask before typed text is lost.
+  function draftForms() {
+    const typed = new Set();
+    document.querySelectorAll("form[data-draft]").forEach((form) => form.addEventListener("input", () => typed.add(form)));
+    document.addEventListener("submit", (ev) => {
+      if ([...typed].some((form) => form !== ev.target) && !confirm("Leave without saving what you typed?")) ev.preventDefault();
+      else typed.clear();
+    });
+    window.addEventListener("beforeunload", (ev) => { if (typed.size) ev.preventDefault(); });
+  }
+
+  // A button whose work takes a while says so, and can't be clicked twice.
+  function busyButtons() {
+    document.addEventListener("submit", (ev) => {
+      const btn = ev.submitter;
+      if (ev.defaultPrevented || !btn?.dataset.busy) return;
+      const text = btn.textContent;
+      const show = (busy) => [...ev.target.querySelectorAll("button")].forEach((el) => { el.disabled = busy; });
+      setTimeout(() => { btn.textContent = btn.dataset.busy; show(true); });  // after the browser has read the form
+      window.addEventListener("pageshow", () => { btn.textContent = text; show(false); }, { once: true });  // back to this page
+    });
+  }
+
   // A main button that says what it will do with the ticks on the page.
   function buttonTexts() {
     const some = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -390,6 +413,8 @@
     guide();
     openTarget();
     dataForm();
+    draftForms();
+    busyButtons();
     inPlace();
     window.addEventListener("hashchange", openTarget);
     document.querySelectorAll('a[href^="#"]').forEach((a) =>

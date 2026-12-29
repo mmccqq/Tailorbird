@@ -90,12 +90,13 @@ def counts() -> dict[str, int]:
     return {r["status"]: r["n"] for r in rows}
 
 
-def set_status(app_id: int, status: str) -> None:
+def set_status(app_id: int, status: str) -> list[str] | None:
+    """Returns the names of the files copied to Sent when the status becomes Applied."""
     if status not in STATUSES:
         raise ValueError(f"Unknown status: {status}")
     app = get(app_id)
     if app is None or app["status"] == status:
-        return
+        return None
     stamp = db.now()
     applied = app["applied_date"] or (db.today() if status == "Applied" else None)
     db.execute(
@@ -103,22 +104,21 @@ def set_status(app_id: int, status: str) -> None:
         (status, applied, stamp, app_id),
     )
     db.execute("INSERT INTO status_history (application_id, status, changed_at) VALUES (?, ?, ?)", (app_id, status, stamp))
-    if status == "Applied":
-        snapshot_sent(app)
+    return snapshot_sent(app) if status == "Applied" else None
 
 
 def snapshot_sent(app: dict[str, Any]) -> list[str]:
-    """Copy the current resume and cover letter into a 'Sent' folder: the exact files I applied with."""
+    """Copy the exported resume and cover letter into a 'Sent' folder: the exact files I applied with."""
     folder = folder_for(app)
     copied = []
-    for doc in db.query("SELECT * FROM documents WHERE application_id = ?", (app["id"],)):
-        for key in ("docx_path", "pdf_path"):
-            src = Path(doc[key]) if doc[key] else None
-            if src and src.is_file():
+    for doc in db.query("SELECT kind FROM documents WHERE application_id = ?", (app["id"],)):
+        for suffix in (".docx", ".pdf"):
+            src = folder / (DOC_FILES[doc["kind"]] + suffix)
+            if src.is_file():
                 dest = folder / "Sent" / src.name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dest)
-                copied.append(str(dest))
+                copied.append(src.name)
     return copied
 
 

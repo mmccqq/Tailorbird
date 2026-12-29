@@ -1,10 +1,11 @@
-"""Immutable copies of exported files, separate from the editable working files."""
+"""Every saved text as a version, and the files that the user exports from it into the application's folder."""
 from __future__ import annotations
 
 import hashlib
 import io
 import os
 import threading
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -15,11 +16,16 @@ from .. import db
 from . import applications
 
 LOCK = threading.RLock()
-NAMES = {"resume": "Resume", "cover_letter": "Cover Letter"}
+NAMES = applications.DOC_FILES
+SHORTENED = "Shortened with AI"
+
+
+def _sha(blob):
+    return hashlib.sha256(blob or b"").hexdigest()
 
 
 def fingerprint(word, pdf):
-    return hashlib.sha256(word).hexdigest() + ":" + hashlib.sha256(pdf or b"").hexdigest()
+    return _sha(word) + ":" + _sha(pdf)
 
 
 def word_text(blob):
@@ -49,21 +55,44 @@ def current(app_id, kind):
     return next((v for v in history(app_id, kind) if v["publication"] == "published"), None)
 
 
+def paths(app_id, kind):
+    """Where the exported Word file and PDF of an application go."""
+    word = Path(db.one("SELECT folder FROM applications WHERE id=?", (app_id,))["folder"]) / (NAMES[kind] + ".docx")
+    return word, word.with_suffix(".pdf")
+
+
 def disk(doc):
-    if not doc or not Path(doc["docx_path"]).is_file():
-        return None, None
-    word = Path(doc["docx_path"]).read_bytes()
-    pdf = Path(doc["pdf_path"])
-    if not doc["pdf_path"]:
-        pdf = Path(doc["docx_path"]).with_suffix(".pdf")
-    return word, pdf.read_bytes() if pdf.is_file() else None
+    return tuple(path.read_bytes() if path.is_file() else None for path in paths(doc["application_id"], doc["kind"]))
 
 
-def changed(doc, version):
-    if not doc:
-        return False
-    word, pdf = disk(doc)
-    return not word or not version or fingerprint(word, pdf) != version["fingerprint"]
+def _known(app_id, kind):
+    """The hashes of every Word file and PDF in the version history. A file with another hash was changed outside the app."""
+    pairs = [v["fingerprint"].split(":") for v in history(app_id, kind)]
+    return {word for word, _ in pairs}, {pdf for _, pdf in pairs}
+
+
+def files(doc, version):
+    """The exported files in the folder, and how each one stands to the current text: "current", "old" (the text is newer),
+    or changed outside the app. A Word edit of the current text is "edited". A Word edit of an older one is "edited old"."""
+    words, pdfs = _known(doc["application_id"], doc["kind"])
+    now = version["fingerprint"].split(":") if version else ["", ""]
+    out = []
+    for path, blob, known, mine in zip(paths(doc["application_id"], doc["kind"]), disk(doc), (words, pdfs), now):
+        if blob is None:
+            continue
+        pdf = path.suffix == ".pdf"
+        if _sha(blob) == mine:
+            state = "current"
+        elif _sha(blob) in known:
+            state = "old"
+        elif pdf:
+            state = "other"
+        else:
+            state = "edited" if doc["docx_path"] else "edited old"
+        stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%b %-d, %Y, %H:%M")
+        out.append({"name": path.name, "pdf": pdf, "state": state, "time": stamp,
+                    "pages": doc["page_count"] if pdf and state != "other" else None})
+    return out
 
 
 def _insert(conn, doc, word, pdf, label, resume_id):
@@ -74,13 +103,13 @@ def _insert(conn, doc, word, pdf, label, resume_id):
          word, pdf, fingerprint(word, pdf), resume_id, db.now())).lastrowid
 
 
-def stage_revision(task, content, notes, warnings, result):
-    """Persist the files and retry checkpoint together, without touching working files."""
+def stage_revision(task, content, notes, warnings, word):
+    """Persist the revision and retry checkpoint together, without touching the current text."""
     options = db.loads(task["options"], {})
     doc = {"application_id": task["ref_id"], "kind": "resume", "content": db.dumps(content),
            "notes": notes, "warnings": db.dumps(warnings)}
     with db.tx() as conn:
-        ident = _insert(conn, doc, result["docx"], result["pdf"], "Revision", None)
+        ident = _insert(conn, doc, word, None, "Revision", None)
         conn.execute("UPDATE versions SET publication='pending' WHERE id=?", (ident,))
         options["candidate"] = ident
         conn.execute("UPDATE tasks SET options=? WHERE id=?", (db.dumps(options), task["id"]))
@@ -89,33 +118,36 @@ def stage_revision(task, content, notes, warnings, result):
 
 def promote(app, candidate, source_id):
     return publish(app, "resume", db.loads(candidate["content"], {}), candidate["notes"],
-                   db.loads(candidate["warnings"], []), candidate["docx"], candidate["pdf"], "",
-                   "Revision", expected=source_id, staged=candidate["id"])
+                   db.loads(candidate["warnings"], []), candidate["docx"], "Revision",
+                   expected=source_id, staged=candidate["id"], pdf=candidate["pdf"])
 
 
 def capture(app_id, kind):
-    """Archive a pre-upgrade document or a Word edit before replacing or reviewing it."""
+    """Archive a Word edit, or a document from before the version history. Returns the current version."""
     with LOCK:
         doc = db.one("SELECT * FROM documents WHERE application_id=? AND kind=?", (app_id, kind))
         if not doc:
             return None
         word, pdf = disk(doc)
-        if not word:
-            raise ValueError("Working Word file is missing. Restore the file before continuing.")
         previous = current(app_id, kind)
-        if previous and previous["fingerprint"] == fingerprint(word, pdf):
+        if not previous:
+            if not word:
+                raise ValueError("Working Word file is missing. Restore the file before continuing.")
+            with db.tx() as conn:
+                return _insert(conn, doc, word, pdf, "Imported draft", None)
+        if not word or _sha(word) in _known(app_id, kind)[0]:
             return previous["id"]
+        content = db.loads(doc["content"], {})
+        content["external"] = True
+        content.pop("citations", None)
+        doc["content"] = db.dumps(content)
         with db.tx() as conn:
-            if previous:
-                old = conn.execute("SELECT docx FROM versions WHERE id=?", (previous["id"],)).fetchone()
-                if word != old["docx"]:
-                    content = db.loads(doc["content"], {})
-                    content["external"] = True
-                    content.pop("citations", None)
-                    doc["content"] = db.dumps(content)
-                    conn.execute("UPDATE documents SET content=? WHERE id=?", (doc["content"], doc["id"]))
-            return _insert(conn, doc, word, pdf, "External edit" if previous else "Imported draft",
-                           previous and previous["resume_id"])
+            if not doc["docx_path"]:  # an edit of an older export: keep it, but the newer text stays the current one
+                ident = _insert(conn, doc, word, None, "Word edit of an older export", previous["resume_id"])
+                conn.execute("UPDATE versions SET publication='held' WHERE id=?", (ident,))
+                return previous["id"]
+            conn.execute("UPDATE documents SET content=?, pdf_path='', pdf_error='' WHERE id=?", (doc["content"], doc["id"]))
+            return _insert(conn, doc, word, None, "External edit", previous["resume_id"])
 
 
 def _write(path, blob):
@@ -124,25 +156,18 @@ def _write(path, blob):
     os.replace(tmp.name, path)
 
 
-def publish(app, kind, content, notes, warnings, word, pdf, error, label, resume_id=None, expected=None, staged=None):
-    """Publish only after rendering succeeds and the draft is still current."""
-    folder = applications.folder_for(app)
-    folder.mkdir(parents=True, exist_ok=True)
-    docx_path = folder / (NAMES[kind] + ".docx")
-    pdf_path = docx_path.with_suffix(".pdf")
-    try:
-        pages = len(PdfReader(io.BytesIO(pdf)).pages) if pdf else None
-    except Exception as exc:
-        raise ValueError("Cannot restore an unreadable PDF. Rebuild the PDF from Word.") from exc
+def publish(app, kind, content, notes, warnings, word, label, resume_id=None, expected=None, staged=None, pdf=None):
+    """Make a text the current version, if the draft it was made from is still current. The files in the folder stay as they
+    are until the user exports."""
     doc = {"application_id": app["id"], "kind": kind, "content": db.dumps(content),
            "notes": notes, "warnings": db.dumps(warnings)}
     with LOCK:
-        if not docx_path.is_file() and label.startswith("Restored #"):
-            current_id = (current(app["id"], kind) or {}).get("id")
-        else:
-            current_id = capture(app["id"], kind)
+        current_id = capture(app["id"], kind)
         if expected is not None and (current_id or 0) != expected:
             raise ValueError("The document changed while working. Your newer draft was kept.")
+        # documents names a file only while it holds the current text, for example after restoring the version it came from.
+        docx_path, pdf_path = (str(path) if blob and blob == there else ""
+                               for path, blob, there in zip(paths(app["id"], kind), (word, pdf), disk(doc)))
         with db.tx() as conn:
             if staged is None:
                 ident = _insert(conn, doc, word, pdf, label, resume_id)
@@ -155,27 +180,47 @@ def publish(app, kind, content, notes, warnings, word, pdf, error, label, resume
                 if updated.rowcount != 1:
                     raise ValueError("The revision is no longer pending.")
             conn.execute(
-                "INSERT INTO documents(application_id,kind,content,notes,warnings,docx_path,pdf_path,page_count,"
-                "pdf_error,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                "INSERT INTO documents(application_id,kind,content,notes,warnings,docx_path,pdf_path,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(application_id,kind) DO UPDATE SET content=excluded.content, notes=excluded.notes, "
                 "warnings=excluded.warnings,docx_path=excluded.docx_path,pdf_path=excluded.pdf_path,"
-                "page_count=excluded.page_count,pdf_error=excluded.pdf_error,updated_at=excluded.updated_at",
-                (app["id"], kind, doc["content"], notes, doc["warnings"], str(docx_path),
-                 str(pdf_path) if pdf else "", pages, error, db.now(), db.now()))
-            _write(docx_path, word)
-            if pdf:
-                _write(pdf_path, pdf)
-            elif pdf_path.is_file() and current_id:
-                # Keep the previous PDF out of the working set after export failure.
-                pdf_path.rename(folder / f"{NAMES[kind]} (previous {current_id}).pdf")
+                "pdf_error='',updated_at=excluded.updated_at",
+                (app["id"], kind, doc["content"], notes, doc["warnings"], docx_path, pdf_path, db.now(), db.now()))
         return ident
+
+
+def write_word(app_id, kind):
+    """Export the Word file of the current version."""
+    with LOCK:
+        word = fetch(app_id, capture(app_id, kind), kind)["docx"]
+        path = paths(app_id, kind)[0]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with db.tx() as conn:
+            conn.execute("UPDATE documents SET docx_path=? WHERE application_id=? AND kind=?", (str(path), app_id, kind))
+            _write(path, word)
+
+
+def write_pdf(app_id, kind, ident, pdf, pages):
+    """Export the PDF of the current version, and keep it with that version. Its text, review and approval don't change."""
+    with LOCK:
+        if capture(app_id, kind) != ident:
+            raise ValueError("The text changed while Word made the PDF. Export it again.")
+        path = paths(app_id, kind)[1]
+        if path.is_file() and _sha(path.read_bytes()) not in _known(app_id, kind)[1]:
+            # The app didn't make this one, so it isn't in the version history: keep it under another name.
+            path.rename(path.with_name(f"{NAMES[kind]} (replaced {datetime.now():%Y-%m-%d %H.%M.%S}).pdf"))
+        word = fetch(app_id, ident, kind)["docx"]
+        with db.tx() as conn:
+            conn.execute("UPDATE versions SET pdf=?, fingerprint=? WHERE id=?", (pdf, fingerprint(word, pdf), ident))
+            conn.execute("UPDATE documents SET pdf_path=?, page_count=?, pdf_error='' WHERE application_id=? AND kind=?",
+                         (str(path), pages, app_id, kind))
+            _write(path, pdf)
 
 
 def restore(app, ident):
     row = fetch(app["id"], ident)
     return publish(app, row["kind"], db.loads(row["content"], {}), row["notes"], db.loads(row["warnings"], []),
-                   row["docx"], row["pdf"], "" if row["pdf"] else "This version has no PDF.",
-                   f"Restored #{ident}", row["resume_id"])
+                   row["docx"], f"Restored #{ident}", row["resume_id"], pdf=row["pdf"])
 
 
 def approve(app_id, kind, ident):

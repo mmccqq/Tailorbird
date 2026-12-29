@@ -153,7 +153,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     from jobdesk.services import projects  # never start the real macOS folder chooser in tests
     monkeypatch.setattr(projects, "warm_chooser", lambda: None)
 
-    def fake_pdf(docx: Path, pdf: Path, timeout: int = 120, force: bool = False) -> None:
+    def fake_pdf(docx: Path, pdf: Path, timeout: int = 60) -> None:
         from pypdf import PdfWriter
 
         writer = PdfWriter()

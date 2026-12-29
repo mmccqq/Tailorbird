@@ -125,9 +125,11 @@ def test_full_flow(env, client):
     app_id = int(app_url.rsplit("/", 1)[1])
     assert "Co-op Engineer" in client.get("/tracker").text
 
-    # Tailored resume: Word + PDF in the application's folder, keyword report, fact warnings.
+    # Tailored resume: the text, then Word + PDF in the application's folder on export, keyword report, fact warnings.
     client.post(f"{app_url}/resume/generate")
     tasks.run_pending_sync()
+    for file in ("docx", "pdf"):
+        client.post(f"{app_url}/export", data={"kind": "resume", "file": file})
     page = client.get(app_url).text
     assert "1 page" in page and "Open PDF" in page
     assert "Kubernetes" in page  # appears in found keywords
@@ -142,7 +144,7 @@ def test_full_flow(env, client):
     tailor_prompt = next(p for t, p, _ in fake.calls if t == "tailor_resume")
     assert "words in total" in tailor_prompt and "Kubernetes" in tailor_prompt
 
-    # Editing and re-exporting without AI.
+    # Editing without AI.
     edit = {"summary": "Edited summary.", "skills": "Backend: Python, Go", "proj-0-name": "Word Counter", "proj-0-role": "",
             "proj-0-tech": "Python", "proj-0-bullets": "Built a CLI.", "exp-0-title": "Software Engineer", "exp-0-company": "Acme Corp",
             "exp-0-location": "Vancouver", "exp-0-dates": "Jan 2020 - Dec 2022", "exp-0-bullets": "Shipped APIs.\nMentored interns."}
@@ -158,6 +160,7 @@ def test_full_flow(env, client):
     # Cover letter.
     client.post(f"{app_url}/cover/generate")
     tasks.run_pending_sync()
+    client.post(f"{app_url}/export", data={"kind": "cover_letter", "file": "docx"})
     assert (folder / "Cover Letter.docx").is_file()
     assert "Edited summary." in next(p for t, p, _ in fake.calls if t == "cover_letter")
     assert "I want this co-op." in client.get(app_url).text

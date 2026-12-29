@@ -253,7 +253,7 @@ ul.files { padding-left: 18px; }
 .p-center { text-align: center; }
 .p-row { display: flex; gap: 1em; }
 .p-right { margin-left: auto; text-align: right; }
-.resume-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+.resume-layout { display: grid; grid-template-columns: minmax(0, 4fr) minmax(400px, 3fr); gap: 16px; align-items: start; }
 .resume-layout .card { margin: 0; }
 .resume-layout .props { grid-template-columns: 110px minmax(0, 1fr); }
 /* Half a page is too narrow for five columns: what the reader sees goes under the ratings. */

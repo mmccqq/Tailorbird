@@ -290,6 +290,7 @@ def test_only_an_export_makes_files_and_only_the_pdf_needs_word(scenario, monkey
         finish()
         c.post(f"{url}/resume/save", data={"summary": "Only text."})
         assert folder_files(ident) == [] and "Not exported yet" in c.get(url).text
+        assert "<details open><summary><strong>Edit the text" in c.get(url).text
         approved = versions.current(ident, "resume")["id"]
         c.post(f"{url}/workflow/approve", data={"version": approved})
         c.post(f"{url}/cover/generate")

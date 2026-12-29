@@ -68,7 +68,7 @@
       </div>
     {% endif %}
 
-    <details {{ 'open' if request.query_params.get('edit') }}><summary><strong>Edit the text</strong> <span class="muted small">(use **double asterisks** for bold)</span></summary>
+    <details open><summary><strong>Edit the text</strong> <span class="muted small">(use **double asterisks** for bold)</span></summary>
     <form method="post" action="/applications/{{ app.id }}/resume/save" class="stack resume-form" data-draft>
       <label>Summary <textarea name="summary" rows="3">{{ c.summary }}</textarea></label>
       <label><span>Skills (one line each: <code>Category: item, item</code>)</span>

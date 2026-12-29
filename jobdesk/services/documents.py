@@ -58,20 +58,28 @@ def get(app_id: int, kind: str) -> dict[str, Any] | None:
     return doc
 
 
+NOTE_MARK = re.compile(r"(?:^|(?<=\s))\(?(\d{1,2})([.)])\s+")
+
+
 def note_points(notes: str) -> list[str]:
-    """The AI's notes as separate points. It often numbers them in one paragraph: "1) … 2) …"."""
-    points = []
-    for line in notes.splitlines():
+    """The AI's notes as separate points, without its own marks: "1) … 2) …" in one paragraph, or a mark on each line."""
+    points, last = [], 0
+    for line in map(str.strip, notes.splitlines()):
         cuts = []
-        for mark in re.finditer(r"(?:^|(?<=\s))\(?(\d{1,2})[.)]\s+", line):
-            # Only 1, 2, 3 … in a row count, so "version 2. " in a sentence stays in its point.
-            starts = cuts or not line[:mark.start()].strip() or line[:mark.start()].rstrip()[-1] in ".:;!?"
-            if starts and int(mark[1]) == len(cuts) + 1:
+        for mark in NOTE_MARK.finditer(line):
+            # A number inside a sentence is not a mark: "The team size is 2. …" or "entries (1 and 2) …".
+            before = line[:mark.start()].rstrip(" \"'”’)")
+            if int(mark[1]) == len(cuts) + 1 and (not before or before[-1] in ".:;,!?") and (not cuts or mark[2] == cuts[0][2]):
                 cuts.append(mark)
-        if len(cuts) < 2:
-            cuts = []
-        ends = [mark.start() for mark in cuts] + [len(line)]
-        points += [line[:ends[0]], *(line[mark.end():end] for mark, end in zip(cuts, ends[1:]))]
+        if len(cuts) > 1:
+            last = len(cuts)
+            ends = [mark.start() for mark in cuts] + [len(line)]
+            points += [line[:ends[0]], *(line[mark.end():end] for mark, end in zip(cuts, ends[1:]))]
+        elif (own := NOTE_MARK.match(line)) and int(own[1]) in (1, last + 1):
+            last = int(own[1])
+            points.append(line[own.end():])
+        else:
+            points.append(re.sub(r"^[-*•]\s+", "", line))
     return [p.strip() for p in points if p.strip()]
 
 

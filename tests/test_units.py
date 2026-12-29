@@ -188,7 +188,16 @@ def test_match_summary_points():
     ("1) No Kafka in the library. 2) It took 5 weeks (see course 5008). 3) Fix version 2. The entry has two.",
      ["No Kafka in the library.", "It took 5 weeks (see course 5008).", "Fix version 2. The entry has two."]),
     ("Please check: 1. Dates. 2. Team size.\nCheck coverage after shortening: Go", ["Please check:", "Dates.", "Team size.", "Check coverage after shortening: Go"]),
-    ("(1) One; (2) two\n\n1) Shorter now.\n2) No loss.", ["One;", "two", "1) Shorter now.", "2) No loss."]),
+    ("(1) One; (2) two\n\n1) Shorter now.\n2) No loss.", ["One;", "two", "Shorter now.", "No loss."]),
+    ("1) No Kafka.\n2) Dates are missing.\n3) Fix the entry.", ["No Kafka.", "Dates are missing.", "Fix the entry."]),
+    ("1) No Kafka. 2) No Go.\n3) Dates are missing.", ["No Kafka.", "No Go.", "Dates are missing."]),
+    ("- No Kafka.\n* Dates are missing.", ["No Kafka.", "Dates are missing."]),
+    ("1) Only one point.", ["Only one point."]),
+    # A number inside a sentence stays there.
+    ("1) The team size is 2. 2) Dates are missing.", ["The team size is 2.", "Dates are missing."]),
+    ("1) I used two entries (1 and 2) for this. 2) No Kafka.", ["I used two entries (1 and 2) for this.", "No Kafka."]),
+    ('1) It says "all day." 2) See step 2. It is new. 3) Done!', ['It says "all day."', "See step 2. It is new.", "Done!"]),
+    ("7) A number that starts late.", ["7) A number that starts late."]),
     ("The score was 1. Then 3) came. No Kubernetes.", ["The score was 1. Then 3) came. No Kubernetes."]),
     ("", []),
 ])

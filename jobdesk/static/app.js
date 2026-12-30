@@ -77,13 +77,27 @@
     return true;
   }
 
-  // The ticks for a revision are all over the resume's text, so the button says how many there are.
+  // The ticks for a revision are all over the resume's text, so the button says how many there are, and if there is a note.
   const ticks = () => [...document.querySelectorAll("[name=changes]")];
   function countTicks() {
-    const note = document.querySelector("[data-ticked]"), n = ticks().filter((box) => box.checked).length;
-    if (!note) return;
-    note.textContent = `${n} item${n === 1 ? "" : "s"} ticked`;
-    note.previousElementSibling.disabled = !n;
+    const count = document.querySelector("[data-ticked]"), n = ticks().filter((box) => box.checked).length;
+    if (!count) return;
+    const note = !!document.querySelector("[data-note]").value.trim();
+    count.textContent = ticks().length ? `${n} item${n === 1 ? "" : "s"} ticked${note ? ", and your note" : ""}` : note ? "Only your note" : "";
+    count.previousElementSibling.disabled = !n && !note;
+  }
+
+  // The note for a revision stays in the browser until a revision with it is done, so a Save or a failed revision doesn't lose it.
+  function revisionNote() {
+    const box = document.querySelector("[data-note]");
+    if (!box) return;
+    const key = `note-${box.dataset.note}`, { last, sent } = box.dataset, old = JSON.parse(localStorage.getItem(key));
+    if (old && (old.last === last || old.text.trim() !== sent)) box.value = old.text;
+    else localStorage.removeItem(key);
+    box.addEventListener("input", () => {
+      localStorage.setItem(key, JSON.stringify({ text: box.value, last }));
+      countTicks();
+    });
   }
 
   // Discard takes a point off the page at once. Typed text and the other ticks stay.
@@ -559,6 +573,7 @@
     dataForm();
     draftForms();
     busyButtons();
+    revisionNote();
     discardButtons();
     rememberPlace();  // after draftForms(), which can stop the click
     inPlace();

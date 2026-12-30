@@ -919,7 +919,7 @@ def slots(page):
     out = {}
     for part in page.split('<div data-slot="')[1:]:
         name, _, rest = part.partition('">')
-        text = re.split(r"<label>|<h3>|<p class=\"muted small\">|<label class=\"check small\">|</fieldset>|</form>", rest)[0]
+        text = re.split(r"<label>|<h3>|<p class=\"muted small\">|<label class=\"check small\">|</fieldset>|<small class=\"muted\">|</form>|</section>", rest)[0]
         out[name] = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", text)).split())
     return out
 
@@ -1001,6 +1001,51 @@ def test_the_points_stay_after_the_user_edits_the_text(scenario):
     assert "Unsupported" not in page()
 
 
+def test_a_note_for_the_ai_goes_into_the_revision(scenario):
+    c, ident, url, fake = scenario
+    c.post(f"{url}/resume/generate")
+    finish()
+    page = lambda: c.get(f"{url}/resume").text
+    revise = lambda **data: c.post(f"{url}/workflow/revise", data={"version": versions.current(ident, "resume")["id"], **data})
+    sent = lambda: [p for t, p, _ in fake.calls if t == "tailor_resume"][-1]
+    assert "Your note for the AI" in page() and 'form="revise" disabled>Revise with AI' in page() and "ticked</span>" not in page()
+    start = len(fake.calls)
+    assert "Tick at least one point, or write a note for the AI." in revise(note="  ").text
+    assert 'data-last="" data-sent=""' in page() and len(fake.calls) == start
+    fake.responses["tailor_resume"] = {**RESUME, "summary": "Revised Python and Go engineer."}
+    revise(note="Shorter bullets.\r\nLess <b>bold</b>.")  # a note alone needs no review
+    finish()
+    assert [t for t, _, _ in fake.calls[start:]] == ["tailor_resume"]
+    assert '"changes": [{"user_note": "Shorter bullets.\\nLess <b>bold</b>."}]' in sent() and "Revised Python" in versions.word_text(current_word(ident))
+    task = tasks.latest_for("application", ident, "revise_resume")
+    assert f'data-last="{task["id"]}" data-sent="Shorter bullets.\nLess &lt;b&gt;bold&lt;/b&gt;."' in page()  # so the browser forgets it
+    c.post(f"{url}/workflow/review", data={"version": versions.current(ident, "resume")["id"]})
+    finish()
+    review = reviews.shown(ident)[0]["review_id"]
+    assert "1 item ticked" in page()
+    revise(note="And my own idea.", changes="2", review_id=review)
+    finish()
+    assert '"changes": [{"part": "Skills", "claim": "Unsupported", "correction": "Remove"}, {"user_note": "And my own idea."}]' in sent()
+
+
+def test_a_note_works_when_the_review_is_out_of_date_and_survives_a_failure(scenario):
+    c, ident, url, fake = scenario
+    original = _prepare_revision(scenario)
+    review = reviews.latest(original)["review_id"]
+    db.set_setting("effort", "low")
+    good, fake.responses["tailor_resume"] = fake.responses["tailor_resume"], RuntimeError("Claude Code didn't answer.")
+    c.post(f"{url}/workflow/revise", data={"version": original, "review_id": review, "note": "My own idea."})
+    tasks.run_pending_sync()
+    page = c.get(f"{url}/resume").text
+    task = tasks.latest_for("application", ident, "revise_resume")
+    assert task["status"] == "error" and "answer." in page and 'data-last="" data-sent=""' in page  # so the browser keeps the note
+    fake.responses["tailor_resume"] = good
+    c.post(f"/tasks/{task['id']}/retry")
+    finish()
+    assert '{"user_note": "My own idea."}' in [p for t, p, _ in fake.calls if t == "tailor_resume"][-1]
+    assert versions.current(ident, "resume")["label"] == versions.REVISED
+
+
 def test_a_review_from_before_the_parts_shows_its_points_above_the_text(scenario):
     c, ident, url, fake = scenario
     original = _prepare_revision(scenario)
@@ -1013,7 +1058,7 @@ def test_a_review_from_before_the_parts_shows_its_points_above_the_text(scenario
     page = lambda: c.get(f"{url}/resume").text
     assert all(text in slots(page())["general"] for text in ("Explain a decision", "Mention APIs", "Unsupported")) and "1 item ticked" in page()
     db.set_setting("effort", "low")  # out of date: still there to read, with nothing to tick
-    assert "Refresh the review" in page() and "Unsupported" in slots(page())["general"] and 'name="changes"' not in page() and "Revise with AI" not in page()
+    assert "Refresh the review" in page() and "Unsupported" in slots(page())["general"] and 'name="changes"' not in page() and 'form="revise" disabled>Revise with AI' in page()
     assert "Discard" in slots(page())["general"]
 
 

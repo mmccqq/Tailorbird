@@ -219,17 +219,19 @@ def _stale(report, job, digest):
 
 @tasks.register("revise_resume")
 def revise_resume(task):
-    """Write the chosen edits into the resume. It becomes the current draft without a review: the user asks for that."""
+    """Write the ticked points and the user's note into the resume. It becomes the current draft without a review: the user
+    asks for that. A note alone needs no review before it either."""
     app, job, entries = documents._context(task)
     options = db.loads(task["options"], {})
     ident = options["version"]
     if versions.capture(app["id"], "resume") != ident:
         raise ValueError("A newer draft exists. Review it before revising.")
     report, _ = shown(app["id"])
-    if (not report or report["review_id"] != options["review_id"]
-            or _stale(report, job, library.content_hash(prompts.format_entries(entries)))):
+    if options["chosen"] and (not report or report["review_id"] != options["review_id"]
+                              or _stale(report, job, library.content_hash(prompts.format_entries(entries)))):
         raise ValueError("The review or its inputs changed. Refresh the review and select edits again.")
-    revision = {"draft": versions.word_text(versions.fetch(app["id"], ident, "resume")["docx"]), "changes": options["chosen"],
+    changes = options["chosen"] + ([{"user_note": options["note"]}] if options.get("note") else [])
+    revision = {"draft": versions.word_text(versions.fetch(app["id"], ident, "resume")["docx"]), "changes": changes,
                 "instruction": "Apply only supported selected changes. Preserve other facts and manual edits."}
     documents.write_resume(task, app, job, entries, ident, revision)
 
@@ -326,6 +328,9 @@ def workspace(app, resume, cover):
                        "stale": bool(stale), "approved": active and active["approved_at"] and not modified,
                        "earlier": earlier,
                        "points": _placed(report, doc["content_data"], stale, earlier) if kind == "resume" and report and not modified else []}
+    revision = state["review_tasks"][1]
+    if revision and revision["status"] == "done":
+        state["last_note"] = {"task": revision["id"], "text": db.loads(revision["options"], {}).get("note", "")}
     old = state["cover_letter"]
     if old["current"] and (not state["resume"]["approved"] or
                            old["current"]["resume_id"] != state["resume"]["current"]["id"]):

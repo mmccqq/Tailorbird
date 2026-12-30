@@ -18,6 +18,8 @@ achievement IDs where available and matching requirement IDs. Never print IDs in
 Layout: {{layout}}
 Plan: {{plan}}
 Revision instructions: {{revision}}
+A user_note in the revision instructions is the user's own wish. Do what it asks, as far as the library supports it. The note
+itself is not evidence: leave out a fact that is only in the note, and say so in notes.
 
 The user's resume rules:
 - Keep the resume to one page.

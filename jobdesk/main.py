@@ -1418,13 +1418,14 @@ async def workflow(app_id: int, action: str, request: Request):
                 task_kind, label = "review_resume", "Review resume"
         elif action == "revise" and kind == "resume":
             report, _ = reviews.shown(app_id)
-            if raw.get("review_id") and str(report.get("review_id")) != raw["review_id"]:
+            note = str(raw.get("note", "")).replace("\r\n", "\n").strip()
+            if raw.get("changes") and raw.get("review_id") and str(report.get("review_id")) != raw["review_id"]:
                 raise ValueError("The suggestions changed. Select edits from the latest review.")
             chosen = [{key: p[key] for key in ("part", "text", "claim", "correction") if p.get(key)}
                       for p in reviews.points(report) if str(p["n"]) in raw.getlist("changes")]
-            if not chosen:
-                raise ValueError("Select at least one suggested edit.")
-            options.update(chosen=chosen, review_id=report["review_id"])
+            if not chosen and not note:
+                raise ValueError("Tick at least one point, or write a note for the AI.")
+            options.update(chosen=chosen, note=note, review_id=report["review_id"] if chosen else None)
             task_kind, label = "revise_resume", "Revise resume"
         else:
             raise HTTPException(404)

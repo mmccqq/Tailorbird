@@ -89,19 +89,23 @@
         <label class="check small"><input type="checkbox" name="exp-{{ loop.index0 }}-remove"> Remove this job</label>
       </fieldset>
     {% endfor %}
-    {% set revising = work.review_tasks|select|selectattr('kind', 'equalto', 'revise_resume')|rejectattr('status', 'equalto', 'done')|first %}
-    {% set can_revise = points|selectattr('pick')|list %}
-    {% set ticked = points|selectattr('ticked')|list|length %}
-    <div class="actions"><button class="btn primary">Save</button>
-      <div data-slot="revise">{% if can_revise %}
-        <button class="btn" form="revise" {{ 'disabled' if not ticked or (revising and revising.status in ('queued', 'running')) }}>Revise with AI</button>
-        {% if not revising or revising.status not in ('queued', 'running') %}<span class="small muted" role="status" data-ticked>{{ ticked }} item{{ '' if ticked == 1 else 's' }} ticked</span>{% endif %}
-      {% endif %}</div></div>
+    <div><button class="btn primary">Save</button></div>
   </form>
-  <div data-slot="revise-state">
-    {% if can_revise %}<p class="muted small">Save keeps what you typed. Revise with AI rewrites the resume with everything you ticked above. This version stays in Version history.</p>{% endif %}
-    {{ task_status(revising) }}
+  {% if work.resume.current and not work.resume.modified %}
+  {% set revising = work.review_tasks|select|selectattr('kind', 'equalto', 'revise_resume')|rejectattr('status', 'equalto', 'done')|first %}
+  {% set ticked = points|selectattr('ticked')|list|length %}
+  <h3>Revise the text</h3>
+  <div class="stack">
+    <label>Your note for the AI (optional)
+      <textarea name="note" rows="3" form="revise" data-note="{{ app.id }}" data-last="{{ work.last_note.task if work.last_note }}" data-sent="{{ work.last_note.text if work.last_note }}" placeholder="For example: make the bullets of my first project shorter, and start each one with the result."></textarea></label>
+    <div class="actions"><div data-slot="revise">
+      {% if revising and revising.status in ('queued', 'running') %}<button class="btn" form="revise" disabled>Revise with AI</button>
+      {% else %}<button class="btn" form="revise" {{ 'disabled' if not ticked }}>Revise with AI</button><span class="small muted" role="status" data-ticked>{% if points|selectattr('pick')|list %}{{ ticked }} item{{ '' if ticked == 1 else 's' }} ticked{% endif %}</span>{% endif %}
+    </div></div>
+    <small class="muted">The AI rewrites the resume with your note and everything you ticked above. It uses only facts from your library. This version stays in Version history.</small>
   </div>
+  <div data-slot="revise-state">{{ task_status(revising) }}</div>
+  {% endif %}
   {% endif %}
 </section>
 <section class="preview" aria-label="Preview" tabindex="0">

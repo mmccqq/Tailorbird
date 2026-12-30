@@ -41,10 +41,10 @@
   {% if state.stale %}<p class="callout warn">Your library, the posting, your notes or the rules of the review changed since the last review. Refresh the review before relying on it.</p>
   {% elif state.earlier %}<div class="callout warn"><strong>You changed the text after this review.</strong> You may have fixed some of the points already, so nothing is ticked. Click Review resume to check the new text.</div>{% endif %}
   {% with inspection=state.inspection, beside_text=not letter %}{% include 'report.html' %}{% endwith %}
-  {% if not letter and report %}{# The ticks and buttons of these two forms are beside the text, see points.html. #}
+  {% if not letter %}{# The fields and buttons of these two forms are beside and under the text, see points.html and resume.html. #}
     <form id="revise" method="post" action="{{ prefix }}/workflow/revise" data-live-form>
-      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="review_id" value="{{ report.review_id }}"></form>
-    <form id="discard" method="post" action="{{ prefix }}/workflow/discard"><input type="hidden" name="review_id" value="{{ report.review_id }}"></form>
+      <input type="hidden" name="version" value="{{ current.id }}">{% if report %}<input type="hidden" name="review_id" value="{{ report.review_id }}">{% endif %}</form>
+    {% if report %}<form id="discard" method="post" action="{{ prefix }}/workflow/discard"><input type="hidden" name="review_id" value="{{ report.review_id }}"></form>{% endif %}
   {% endif %}
 {% endif %}
 {% if state.history %}

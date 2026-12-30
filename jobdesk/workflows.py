@@ -108,7 +108,7 @@ FLOWS: list[dict[str, Any]] = [
          "e": [("review_resume", "Scores this resume, and once per job your base resume."),
                ("verify_resume", "Checks every claim against your confirmed library."),
                ("rating_repair", "Only if a rating is missing, duplicated or unexpected.")],
-         "g": [("tailor_resume", "The same prompt, with your chosen edits as revision instructions.")],
+         "g": [("tailor_resume", "The same prompt, with your chosen edits and your note as revision instructions.")],
          "k": [("cover_letter", "")],
          "l": [("review_letter", "")]}},
     {"id": "apply", "tab": "Apply and prepare", "title": "Apply and prepare",

@@ -54,9 +54,9 @@ def scenario(env):
         "tailor_resume": {**RESUME, "citations": [{**source, "bullet": "Shipped APIs used by 1M users."}]},
         "cover_letter": {"greeting": "Hello,", "paragraphs": ["A useful example."], "closing": "Thanks,"},
         "review_resume": lambda _: {**ratings(), "dimensions": dimensions(schemas.RESUME_DIMENSIONS),
-                                    "suggestions": ["Explain a decision"]},
-        "verify_resume": {"issues": [{"source": "Entry 1", "claim": "Unsupported", "problem": "Check",
-                                      "correction": "Remove"}], "opportunities": ["Mention APIs"]},
+                                    "suggestions": [{"part": "General", "text": "Explain a decision"}]},
+        "verify_resume": {"issues": [{"part": "Skills", "source": "Entry 1", "claim": "Unsupported", "problem": "Check",
+                                      "correction": "Remove"}], "opportunities": [{"part": "Summary", "text": "Mention APIs"}]},
         "review_letter": {"dimensions": dimensions(schemas.LETTER_DIMENSIONS), "strongest": "A useful example.",
                           "generic": "Thanks", "revision": "Personalize", "issues": []},
     })
@@ -687,7 +687,7 @@ def _prepare_revision(scenario):
 
 def _result(rating):
     return {**ratings(), "dimensions": {k: {"rating": rating, "reason": "Test"} for k in schemas.RESUME_DIMENSIONS},
-            "suggestions": ["Unselected change A", "Unselected change B"]}
+            "suggestions": [{"part": "General", "text": "Unselected change A"}, {"part": "Summary", "text": "Unselected change B"}]}
 
 
 def test_a_revision_becomes_the_draft_without_a_review(scenario):
@@ -696,7 +696,7 @@ def test_a_revision_becomes_the_draft_without_a_review(scenario):
     before = versions.fetch(ident, original)
     page = client.get(f"{url}/resume").text
     assert ">Revise with AI</button>" in page and "The AI revised" not in page and "Unsupported" in page
-    assert page.index("Scoring breakdown") < page.index("Unsupported") < page.index("Optional improvements")
+    assert page.index("Scoring breakdown") < page.index("Edit the text") < page.index("Optional improvements") < page.index("Unsupported")
     start = len(fake.calls)
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0"})
     finish()
@@ -736,7 +736,7 @@ def test_each_revision_needs_a_review_and_a_new_selection(scenario):
     client, ident, url, fake = scenario
     original = _prepare_revision(scenario)
     fake.responses["review_resume"] = lambda _: _result(4)
-    fake.responses["verify_resume"] = {"issues": [], "opportunities": ["Unselected change C"]}
+    fake.responses["verify_resume"] = {"issues": [], "opportunities": [{"part": "Skills", "text": "Unselected change C"}]}
     client.post(f"{url}/workflow/revise", data={"version": original, "changes": "0", "rounds": "2"})
     finish()
     assert len(versions.history(ident, "resume")) == 2
@@ -909,18 +909,127 @@ def test_a_working_review_is_on_the_line_of_its_button(scenario):
     assert "data-text" not in line() and "disabled" not in line() and "Review resume</strong>" in part() and "Try again now" in part()
 
 
+def typed(c, url, **changed):
+    """What the browser sends when the user changes the text and clicks Save."""
+    return entry_form_data(c.get(f"{url}/resume").text, "resume-form") | changed
+
+
+def slots(page):
+    """The points of a review on the resume's page: for each place its text, without tags."""
+    out = {}
+    for part in page.split('<div data-slot="')[1:]:
+        name, _, rest = part.partition('">')
+        text = re.split(r"<label>|<h3>|<p class=\"muted small\">|<label class=\"check small\">|</fieldset>|</form>", rest)[0]
+        out[name] = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", text)).split())
+    return out
+
+
+def test_each_point_of_a_review_is_beside_the_text_it_is_about(scenario):
+    c, ident, url, fake = scenario
+    tip = lambda part, text: {"part": part, "text": text}
+    issue = lambda part, claim: {"part": part, "claim": claim, "problem": "Not there", "correction": "Correct it", "source": "Entry 1"}
+    fake.responses["review_resume"] = lambda _: {**_result(3), "suggestions": [tip("General", "Tip one"), tip("Projects", "Tip two"), tip("acme corp", "Tip three")]}
+    fake.responses["verify_resume"] = {"issues": [issue("Skills", "Claim one"), issue("Word Counter", "Claim two"), issue("Education", "Claim three"),
+                                                  issue("Moon Base", "Claim four")], "opportunities": [tip("Summary", "Tip four"), tip("Education", "Tip five")]}
+    original = _prepare_revision(scenario)
+    page = c.get(f"{url}/resume").text
+    found = {name: re.findall(r"(?:Claim|Tip) \w+", text) for name, text in slots(page).items()}
+    assert found == {"general": ["Claim three", "Claim four", "Tip one", "Tip five"], "summary": ["Tip four"], "skills": ["Claim one"],
+                     "projects": ["Tip two"], "projects-0": ["Claim two"], "experience": [], "experience-0": ["Tip three"], "revise": [], "revise-state": []}
+    # Education comes from the base resume: the AI can't change it, so there is nothing to tick.
+    assert page.count("The AI can't change Education.") == 2 and page.count('name="changes"') == 7 and page.count("checked>Apply this fix") == 3
+    assert slots(page)["revise"] == "Revise with AI 3 items ticked" and page.count(">Discard</button>") == 9
+    assert "Claim" not in page.partition('data-live="resume"')[2].partition("Edit the text")[0]  # only once, beside the text
+    assert "<details><summary>Evidence by requirement" in page
+    c.post(f"{url}/workflow/revise", data={"version": original, "changes": ["2", "5"]})
+    finish()
+    sent = [p for t, p, _ in fake.calls if t == "tailor_resume"][-1]
+    assert '{"part": "acme corp", "text": "Tip three"}, {"part": "Skills", "claim": "Claim one", "correction": "Correct it"}' in sent
+
+
+def test_where_a_point_goes():
+    content = {"projects": [{"name": "Trail **Finder**"}, {"name": "Study Planner"}],
+               "experience": [{"title": "Teaching Assistant", "company": "Example College"}, {"title": "Teaching Assistant", "company": "Example University"}]}
+    for part, where in {"General": "", "SKILLS": "skills", "Technical Skills": "skills", "Projects": "projects", "Trail Finder (project)": "projects-0",
+                        "Trail Finder and Study Planner": "projects", "Example University": "experience-1", "Teaching Assistant, Example College": "experience-0",
+                        "Teaching Assistant": "experience", "Trail Finder, Example College": "", "Moon Base": "", "": ""}.items():
+        assert reviews.place(part, content) == where, part
+    assert reviews.place("Trail Finder", {}) == ""
+
+
+def test_a_discarded_point_is_gone_for_this_review_only(scenario):
+    c, ident, url, fake = scenario
+    original = _prepare_revision(scenario)
+    review = reviews.latest(original)["review_id"]
+    page = lambda: c.get(f"{url}/resume").text
+    discard = lambda n, review: c.post(f"{url}/workflow/discard", data={"review_id": review, "point": n})
+    assert "Unsupported" in page() and "Explain a decision" in page() and "1 item ticked" in page()
+    calls = len(fake.calls)
+    assert "Unsupported" not in discard(2, review).text and "Explain a decision" not in discard(0, review).text
+    assert len(fake.calls) == calls and reviews.latest(original)["score"] == 80 and versions.fetch(ident, original)["approved_at"]
+    assert "Mention APIs" in page() and "0 items ticked" in page() and "flagged no discrepancies" not in page()
+    assert "Unsupported" not in c.get(f"{url}/versions/{original}").text
+    c.post(f"{url}/resume/save", data=typed(c, url, summary="Typed by hand."))
+    assert "Unsupported" not in page() and "Mention APIs" in page()  # also after an edit
+    current = versions.current(ident, "resume")["id"]
+    c.post(f"{url}/workflow/revise", data={"version": current, "review_id": review, "changes": ["0", "2"]})
+    assert not tasks.latest_for("application", ident, "revise_resume")  # nothing left that was ticked
+    c.post(f"{url}/workflow/review", data={"version": current})
+    finish()
+    assert "Unsupported" in page() and "Explain a decision" in page()
+    assert "Unsupported" not in "".join(p for t, p, _ in fake.calls[calls:] if t in ("review_resume", "verify_resume"))
+    assert "There is a newer review." in discard(1, review).text and "Mention APIs" in page()
+
+
+def test_the_points_stay_after_the_user_edits_the_text(scenario):
+    c, ident, url, fake = scenario
+    original = _prepare_revision(scenario)
+    page = lambda: c.get(f"{url}/resume").text
+    assert "You changed the text after this review." not in page()
+    for text in ("First edit.", "Second edit."):
+        c.post(f"{url}/resume/save", data=typed(c, url, summary=text))
+    assert "You changed the text after this review." in page() and "This resume<strong>80" in page()
+    assert "Unsupported" in slots(page())["skills"] and "0 items ticked" in page() and "checked>Apply" not in page()
+    current = versions.current(ident, "resume")
+    assert current["id"] != original and not current["approved_at"]
+    c.post(f"{url}/workflow/revise", data={"version": current["id"], "review_id": reviews.latest(original)["review_id"], "changes": "2"})
+    finish()
+    sent = [p for t, p, _ in fake.calls if t == "tailor_resume"][-1]
+    assert "Second edit." in sent and '"claim": "Unsupported"' in sent
+    assert "Unsupported" not in page() and "You changed the text" not in page()  # the AI's text needs a new review
+    c.post(f"{url}/resume/save", data=typed(c, url, summary="Third edit."))
+    assert "Unsupported" not in page()
+
+
+def test_a_review_from_before_the_parts_shows_its_points_above_the_text(scenario):
+    c, ident, url, fake = scenario
+    original = _prepare_revision(scenario)
+    report = reviews.latest(original)
+    ident_ = report.pop("review_id")
+    report["suggestions"] = ["Explain a decision"]
+    report["verification"]["opportunities"] = ["Mention APIs"]
+    del report["verification"]["issues"][0]["part"]
+    db.execute("UPDATE reviews SET report=? WHERE id=?", (db.dumps(report), ident_))
+    page = lambda: c.get(f"{url}/resume").text
+    assert all(text in slots(page())["general"] for text in ("Explain a decision", "Mention APIs", "Unsupported")) and "1 item ticked" in page()
+    db.set_setting("effort", "low")  # out of date: still there to read, with nothing to tick
+    assert "Refresh the review" in page() and "Unsupported" in slots(page())["general"] and 'name="changes"' not in page() and "Revise with AI" not in page()
+    assert "Discard" in slots(page())["general"]
+
+
 def test_each_fix_is_shown_once_with_its_checkbox_in_its_box(scenario):
     c, ident, url, fake = scenario
     aid = library.get_entry(1)["achievements_list"][0]["id"]
-    issue = {"claim": "Unsupported", "problem": f"Not in (Entry 1, {aid})", "correction": f"Remove the claim ({aid})", "source": "Entry 1"}
-    fake.responses["verify_resume"] = {"issues": [issue, {**issue, "correction": "2023 - 2025"}], "opportunities": [f"Work (entry 1 achievement {aid}): Mention APIs"]}
+    issue = {"part": "Skills", "claim": "Unsupported", "problem": f"Not in (Entry 1, {aid})", "correction": f"Remove the claim ({aid})", "source": "Entry 1"}
+    fake.responses["verify_resume"] = {"issues": [issue, {**issue, "correction": "2023 - 2025"}],
+                                       "opportunities": [{"part": "General", "text": f"Work (entry 1 achievement {aid}): Mention APIs"}]}
     original = _prepare_revision(scenario)
     page = c.get(f"{url}/resume").text
-    boxes = page.split('<div class="callout warn"><dl')[1:]
+    boxes = page.split('<div class="callout warn" data-point>')[1:]
     assert [f'name="changes" value="{n}" form="revise" checked>Apply this fix' in box for n, box in zip((2, 3), boxes, strict=True)] == [True, True]
     assert "Not in (Entry 1, achievement 1)" in boxes[0] and "Remove the claim (Entry 1, achievement 1)" in boxes[0]
-    edits = page.partition("Optional improvements")[2].partition("</form>")[0]
-    assert 'value="0">Explain a decision' in edits and 'value="1">Work (Entry 1, achievement 1): Mention APIs' in edits
+    edits = page.partition("Optional improvements")[2].partition("<form")[0]
+    assert 'value="0" form="revise">Explain a decision' in edits and 'value="1" form="revise">Work (Entry 1, achievement 1): Mention APIs' in edits
     assert "2023 - 2025" not in edits and "checked" not in edits
     old = c.get(f"{url}/versions/{original}").text
     assert aid not in page + old and "Entry 1, achievement 1" in old and "Apply this fix" not in old
@@ -931,15 +1040,16 @@ def test_each_fix_is_shown_once_with_its_checkbox_in_its_box(scenario):
     library.delete_entry(two)  # so the review is up to date again
     c.post(f"{url}/workflow/revise", data={"version": original, "changes": ["0", "3"]})
     chosen = db.loads(tasks.latest_for("application", ident, "revise_resume")["options"], {})["chosen"]
-    assert chosen == ["Explain a decision", "2023 - 2025"]
+    assert chosen == [{"part": "General", "text": "Explain a decision"}, {"part": "Skills", "claim": "Unsupported", "correction": "2023 - 2025"}]
 
 
 def test_a_review_with_only_other_edits_ticks_nothing(scenario):
     c, _, url, fake = scenario
-    fake.responses["verify_resume"] = {"issues": [], "opportunities": ["Mention APIs"]}
+    fake.responses["verify_resume"] = {"issues": [], "opportunities": [{"part": "Experience", "text": "Mention APIs"}]}
     _prepare_revision(scenario)
-    edits = c.get(f"{url}/resume").text.partition("Optional improvements")[2].partition("</form>")[0]
-    assert "Mention APIs" in edits and "checked" not in edits
+    page = c.get(f"{url}/resume").text
+    assert "Mention APIs" in slots(page)["experience"] and " checked" not in page.partition("Edit the text")[2]
+    assert "0 items ticked" in page and "flagged no discrepancies" in page and re.search(r'form="revise" disabled>Revise with AI', page)
 
 
 def test_only_the_resume_page_tucks_the_menu_away(scenario):

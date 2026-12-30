@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import task_status %}
+{% from "points.html" import beside %}
 {% block title %}Resume · {{ app.title }} · {{ app.company }}{% endblock %}
 {% block main_class %}wide stay{% endblock %}
 {% block sidebar %}id="menu" popover aria-label="Menu"{% endblock %}
@@ -48,25 +49,35 @@
     </div>
   {% endif %}
 
+  <h3 id="review">Review and approve</h3>
+  {% with kind='resume' %}{% include 'workflow.html' %}{% endwith %}
+
+  {% set points = work.resume.points %}
   <h3>Edit the text</h3>
   {% if c.external %}<p class="callout warn"><strong>This version was edited in Word.</strong> An export keeps the Word edits. The text editor here still has the text from before them, so saving it replaces them.</p>{% endif %}
+  {{ beside(points, '', 'education') }}
   <p class="muted small">Use **double asterisks** for bold. The preview changes when you save.</p>
   <form method="post" action="/applications/{{ app.id }}/resume/save" class="stack resume-form" data-draft>
     <label>Summary <textarea name="summary" rows="3">{{ c.summary }}</textarea></label>
+    {{ beside(points, 'summary') }}
     <label><span>Skills (one line each: <code>Category: item, item</code>)</span>
       <textarea name="skills" rows="2">{% for s in c.skills %}{{ s.category }}: {{ s['items'] }}
 {% endfor %}</textarea></label>
+    {{ beside(points, 'skills') }}
     <h3>Projects</h3>
+    {{ beside(points, 'projects') }}
     {% for p in c.projects %}
       <fieldset>
         <div class="form-grid"><label>Name <input name="proj-{{ loop.index0 }}-name" value="{{ p.name }}"></label>
         <label>Role <input name="proj-{{ loop.index0 }}-role" value="{{ p.role }}"></label>
         <label class="wide">Tech <input name="proj-{{ loop.index0 }}-tech" value="{{ p.tech }}"></label></div>
         <label>Bullets (one per line) <textarea name="proj-{{ loop.index0 }}-bullets" rows="2">{{ p.bullets|join('\n') }}</textarea></label>
+        {{ beside(points, 'projects-' ~ loop.index0) }}
         <label class="check small"><input type="checkbox" name="proj-{{ loop.index0 }}-remove"> Remove this project</label>
       </fieldset>
     {% endfor %}
     <h3>Experience</h3>
+    {{ beside(points, 'experience') }}
     {% for e in c.experience %}
       <fieldset>
         <div class="form-grid"><label>Title <input name="exp-{{ loop.index0 }}-title" value="{{ e.title }}"></label>
@@ -74,13 +85,23 @@
         <label>Location <input name="exp-{{ loop.index0 }}-location" value="{{ e.location }}"></label>
         <label>Dates <input name="exp-{{ loop.index0 }}-dates" value="{{ e.dates }}"></label></div>
         <label>Bullets (one per line) <textarea name="exp-{{ loop.index0 }}-bullets" rows="2">{{ e.bullets|join('\n') }}</textarea></label>
+        {{ beside(points, 'experience-' ~ loop.index0) }}
         <label class="check small"><input type="checkbox" name="exp-{{ loop.index0 }}-remove"> Remove this job</label>
       </fieldset>
     {% endfor %}
-    <div><button class="btn primary">Save</button></div>
+    {% set revising = work.review_tasks|select|selectattr('kind', 'equalto', 'revise_resume')|rejectattr('status', 'equalto', 'done')|first %}
+    {% set can_revise = points|selectattr('pick')|list %}
+    {% set ticked = points|selectattr('ticked')|list|length %}
+    <div class="actions"><button class="btn primary">Save</button>
+      <div data-slot="revise">{% if can_revise %}
+        <button class="btn" form="revise" {{ 'disabled' if not ticked or (revising and revising.status in ('queued', 'running')) }}>Revise with AI</button>
+        {% if not revising or revising.status not in ('queued', 'running') %}<span class="small muted" role="status" data-ticked>{{ ticked }} item{{ '' if ticked == 1 else 's' }} ticked</span>{% endif %}
+      {% endif %}</div></div>
   </form>
-  <h3>Review and approve</h3>
-  {% with kind='resume' %}{% include 'workflow.html' %}{% endwith %}
+  <div data-slot="revise-state">
+    {% if can_revise %}<p class="muted small">Save keeps what you typed. Revise with AI rewrites the resume with everything you ticked above. This version stays in Version history.</p>{% endif %}
+    {{ task_status(revising) }}
+  </div>
   {% endif %}
 </section>
 <section class="preview" aria-label="Preview" tabindex="0">

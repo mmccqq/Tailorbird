@@ -324,7 +324,7 @@ def save_resume_edits(app_id: int, content: dict[str, Any]) -> None:
     job["layout"] = layout(app, entries)
     content = _prepare({**old, **content}, entries, job)
     _keep_what_is_gone(content, old, preferences(app).get("courses", []))
-    _save(app_id, "resume", content, previous["notes"] if previous else "", fact_warnings(content, entries), "Manual edit",
+    _save(app_id, "resume", content, previous["notes"] if previous else "", fact_warnings(content, entries), versions.EDITED,
           expected=expected)
 
 
@@ -333,7 +333,7 @@ def save_cover_edits(app_id: int, letter: dict[str, Any]) -> None:
         raise ValueError("Application not found")
     expected = versions.capture(app_id, "cover_letter")
     current = versions.current(app_id, "cover_letter")
-    _save(app_id, "cover_letter", letter, "", [], "Manual edit", current and current["resume_id"], expected)
+    _save(app_id, "cover_letter", letter, "", [], versions.EDITED, current and current["resume_id"], expected)
 
 
 # ----------------------------------------------------------------- tasks

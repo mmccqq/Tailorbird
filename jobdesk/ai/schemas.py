@@ -174,9 +174,13 @@ def dimensions(weights: dict) -> dict:
     return _obj({name: _obj({"rating": RATING, "reason": STR}) for name in weights})
 
 
+PART = {"part": {"type": "string", "description": "where it is in the resume: Summary, Skills, Projects, Experience, Education, "
+                 "the name of one project, the title and company of one job, or General for several of these"}}
+TIPS = array(_obj({**PART, "text": STR}))
 REVIEW = _obj({"ratings": EVIDENCE, "eligibility": ELIGIBILITY, "dimensions": dimensions(RESUME_DIMENSIONS),
-               "suggestions": STR_LIST})
-ISSUES = array(_obj({"claim": STR, "source": STR, "problem": STR, "correction": STR}))
-VERIFY = _obj({"issues": ISSUES, "opportunities": STR_LIST})
+               "suggestions": TIPS})
+ISSUE = {"claim": STR, "source": STR, "problem": STR, "correction": STR}
+ISSUES = array(_obj(ISSUE))
+VERIFY = _obj({"issues": array(_obj({**PART, **ISSUE})), "opportunities": TIPS})
 LETTER_REVIEW = _obj({"dimensions": dimensions(LETTER_DIMENSIONS), "strongest": STR, "generic": STR,
                       "revision": STR, "issues": ISSUES})

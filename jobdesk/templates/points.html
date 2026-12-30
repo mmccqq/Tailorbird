@@ -1,0 +1,24 @@
+{# The points of a review: wrong claims in yellow, optional improvements in blue. #}
+{% macro issue_rows(issue, letter=false) %}<dl class="props">
+      {% for label, text in [('In your letter' if letter else 'In your resume', issue.claim), ('Problem', issue.problem), ('Suggested fix', issue.correction), ('Source', issue.source)] if text %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
+    </dl>{% endmacro %}
+
+{% macro fixed() %}The AI can't change Education. Change it in <a href="/settings">your base resume</a> (the Word file in Settings).{% endmacro %}
+
+{% macro discard(p, text) %}<button class="link edit" form="discard" name="point" value="{{ p.n }}" aria-label="Discard: {{ text }}">Discard</button>{% endmacro %}
+
+{# The points of the given places, under the text they are about. No forms in here: it is inside the form of the text. #}
+{% macro beside(points) %}
+{% set here = points|selectattr('place', 'in', varargs)|list %}
+<div data-slot="{{ varargs[0] or 'general' }}">
+  {% for p in here if 'claim' in p %}
+  <div class="callout warn" data-point>{{ issue_rows(p) }}
+    <div class="point">{% if p.pick %}<label class="check"><input type="checkbox" name="changes" value="{{ p.n }}" form="revise"{{ ' checked' if p.ticked }}>Apply this fix</label>{% elif p.place == 'education' %}<small>{{ fixed() }}</small>{% endif %}
+      {{ discard(p, p.claim) }}</div></div>
+  {% endfor %}
+  {% for p in here if 'text' in p %}{% if loop.first %}<div class="callout tip"><strong>Optional improvements</strong>{% endif %}
+    <div class="point" data-point>{% if p.pick %}<label class="check"><input type="checkbox" name="changes" value="{{ p.n }}" form="revise">{{ p.text }}</label>{% else %}<span>{{ p.text }}{% if p.place == 'education' %} <small>{{ fixed() }}</small>{% endif %}</span>{% endif %}
+      {{ discard(p, p.text) }}</div>
+  {% if loop.last %}</div>{% endif %}{% endfor %}
+</div>
+{% endmacro %}

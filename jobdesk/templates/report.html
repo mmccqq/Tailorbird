@@ -1,3 +1,4 @@
+{% from "points.html" import issue_rows %}
 {% if report %}
 <div class="review-panel">
   <div class="review-scores">
@@ -18,16 +19,11 @@
     {% endfor %}
     <small>Scores use applicable weights only. They do not predict interview odds.</small>
   </details>
-  {% set issues = report.verification.issues if report.verification else report.issues %}
-  {% for issue in issues %}
-    <div class="callout warn"><dl class="props">
-      {% for label, text in [('In your resume' if kind == 'resume' else 'In your letter', issue.claim), ('Problem', issue.problem), ('Suggested fix', issue.correction), ('Source', issue.source)] if text %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
-    </dl>{% if first_fix|default(none) is not none and issue.correction %}
-    <label class="check"><input type="checkbox" name="changes" value="{{ first_fix + loop.index0 }}" form="revise" checked>Apply this fix</label>{% endif %}</div>
-  {% else %}<p class="small">The source check flagged no discrepancies. Verify names, dates and measurements yourself.</p>{% endfor %}
+  {% for issue in report.issues if not beside_text %}<div class="callout warn">{{ issue_rows(issue, kind == 'cover_letter') }}</div>{% endfor %}
+  {% if not (report.verification or report).issues %}<p class="small">The source check flagged no discrepancies. Verify names, dates and measurements yourself.</p>{% endif %}
   {% for r in report.eligibility %}<p><span class="tag">{{ r.status }}</span> {{ r.text }} · {{ r.reason }}</p>{% endfor %}
   {% if report.ratings %}
-  <details open><summary>Evidence by requirement</summary>
+  <details{{ '' if beside_text else ' open' }}><summary>Evidence by requirement</summary>
     <div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Library</th><th>Base resume</th><th>This resume</th><th>What the reader sees</th></tr></thead><tbody>
       {% for r in report.ratings %}
         {% set old = (report.baseline.ratings or [])|selectattr('id','equalto',r.id)|first %}

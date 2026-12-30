@@ -38,22 +38,15 @@
 {% if current and not state.modified %}
   {% if not letter and not report %}<p class="muted small">Review resume: the AI scores this resume and your base resume (the Word file in Settings) against this job, and checks each claim against your library.</p>{% endif %}
   {% if outdated %}<p class="callout warn">The letter refers to an earlier resume or the current resume needs approval. Review both files again before approving.</p>{% endif %}
-  {% if state.stale %}<p class="callout warn">Your library, the posting or your notes changed since the last review. Refresh the review before relying on it.</p>{% endif %}
-  {% set can_revise = state.suggestions and not state.stale %}
-  {% with inspection=state.inspection, first_fix=state.first_fix if can_revise else none %}{% include 'report.html' %}{% endwith %}
-  {% if can_revise %}
-    <form id="revise" action="{{ prefix }}/workflow/revise" method="post" class="stack" data-live-form>
-      <input type="hidden" name="version" value="{{ current.id }}">
-      <input type="hidden" name="review_id" value="{{ report.review_id }}">
-      {% if state.first_fix %}<h3>Optional improvements</h3>{% endif %}
-      {% for suggestion in state.suggestions[:state.first_fix] %}<label class="check"><input type="checkbox" name="changes" value="{{ loop.index0 }}">{{ suggestion }}</label>{% endfor %}
-      <small class="muted">The AI rewrites your resume with everything you ticked above. This version stays in Version history.</small>
-      <div class="actions">
-      <button class="btn">Revise with AI</button></div>
-    </form>
+  {% if state.stale %}<p class="callout warn">Your library, the posting, your notes or the rules of the review changed since the last review. Refresh the review before relying on it.</p>
+  {% elif state.earlier %}<div class="callout warn"><strong>You changed the text after this review.</strong> You may have fixed some of the points already, so nothing is ticked. Click Review resume to check the new text.</div>{% endif %}
+  {% with inspection=state.inspection, beside_text=not letter %}{% include 'report.html' %}{% endwith %}
+  {% if not letter and report %}{# The ticks and buttons of these two forms are beside the text, see points.html. #}
+    <form id="revise" method="post" action="{{ prefix }}/workflow/revise" data-live-form>
+      <input type="hidden" name="version" value="{{ current.id }}"><input type="hidden" name="review_id" value="{{ report.review_id }}"></form>
+    <form id="discard" method="post" action="{{ prefix }}/workflow/discard"><input type="hidden" name="review_id" value="{{ report.review_id }}"></form>
   {% endif %}
 {% endif %}
-{% for task in work.review_tasks if task and not letter and task.kind == 'revise_resume' and task.status != 'done' %}{{ task_status(task) }}{% endfor %}
 {% if state.history %}
   <details><summary>Version history · {{ state.history|length }}</summary>
   {% for v in state.history %}

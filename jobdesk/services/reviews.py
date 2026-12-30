@@ -66,6 +66,16 @@ def latest(ident):
     return {**db.loads(row["report"], {}), "review_id": row["id"]} if row else {}
 
 
+def shown(app_id):
+    """The review on the resume's page, and whether it is from before the user's last edits. A text that the user edited keeps
+    the review of the text before, so they can work through its points one by one."""
+    for n, version in enumerate(v for v in versions.history(app_id, "resume") if v["publication"] == "published"):
+        report = latest(version["id"])
+        if report or version["label"] != versions.EDITED:
+            return report, bool(report and n)
+    return {}, False
+
+
 def _save(ident, report, entries, job, letter=False):
     report.update(model=db.get_setting("model"), rubric=RUBRIC_VERSION, effort=db.get_setting("effort"),
                   library_hash=library.content_hash(prompts.format_entries(entries, letter)),
@@ -138,10 +148,53 @@ def _review(task, job, entries, version):
     return report
 
 
-def suggestions(report):
+def points(report):
+    """The suggestions and issues of a resume's review, without the discarded ones. In older reviews a suggestion is only a text."""
     check = report.get("verification", {})
-    return [*report.get("suggestions", []), *check.get("opportunities", []),
-            *(issue["correction"] for issue in check.get("issues", []))]
+    tips = [tip if isinstance(tip, dict) else {"text": tip} for tip in (*report.get("suggestions", []), *check.get("opportunities", []))]
+    rows = [{"n": n, "part": "", **row} for n, row in enumerate([*tips, *check.get("issues", [])])]
+    return [row for row in rows if row["n"] not in report.get("discarded", [])]
+
+
+def discard(app_id, review_id, n):
+    """Take one point off this review. The next review doesn't know about it."""
+    report, _ = shown(app_id)
+    if str(report.pop("review_id", "")) != review_id:
+        raise ValueError("There is a newer review. Reload the page to see it.")
+    report["discarded"] = sorted({*report.get("discarded", []), int(n)})
+    db.execute("UPDATE reviews SET report=? WHERE id=?", (db.dumps(report), review_id))
+
+
+SECTIONS = ("summary", "skills", "projects", "experience", "education")
+
+
+def place(part, content):
+    """Where a point goes on the resume's page: a section, or one project or job such as "projects-0". "" is above the editor,
+    also for a name that isn't in the resume."""
+    said = scoring.normalize(resume_doc.plain(part))
+    if said in SECTIONS:
+        return said
+    hits = {}
+    for section, fields in (("projects", ("name",)), ("experience", ("title", "company"))):
+        for n, item in enumerate(content.get(section, [])):
+            names = [scoring.normalize(resume_doc.plain(item[field])) for field in fields]
+            hits[f"{section}-{n}"] = sum(resume_doc.keyword_in_text(name, said) or resume_doc.keyword_in_text(said, name) for name in names)
+    best = max(hits.values(), default=0)
+    found = [key for key, count in hits.items() if best and count == best]
+    if len(found) == 1:
+        return found[0]
+    sections = {key.partition("-")[0] for key in found} or {s for s in SECTIONS if resume_doc.keyword_in_text(s, said)}
+    return sections.pop() if len(sections) == 1 else ""
+
+
+def _placed(report, content, stale, earlier):
+    """The points for the page. The AI can change neither Education nor a text it wasn't told how to correct."""
+    out = []
+    for row in points(report):
+        where = place(row["part"], content)
+        pick = not stale and where != "education" and bool(row.get("text") or row.get("correction"))
+        out.append({**row, "place": where, "pick": pick, "ticked": pick and "claim" in row and not earlier})
+    return out
 
 
 @tasks.register("review_resume")
@@ -172,7 +225,7 @@ def revise_resume(task):
     ident = options["version"]
     if versions.capture(app["id"], "resume") != ident:
         raise ValueError("A newer draft exists. Review it before revising.")
-    report = latest(ident)
+    report, _ = shown(app["id"])
     if (not report or report["review_id"] != options["review_id"]
             or _stale(report, job, library.content_hash(prompts.format_entries(entries)))):
         raise ValueError("The review or its inputs changed. Refresh the review and select edits again.")
@@ -208,7 +261,9 @@ def comparison(app_id, ident, other):
     before = versions.word_text(first["docx"]) if first else ""
     after = versions.word_text(row["docx"])
     diff = list(difflib.ndiff(before.splitlines(), after.splitlines()))
-    return row, diff, latest(ident)
+    report = latest(ident)
+    issues = report.get("issues", []) if row["kind"] == "cover_letter" else [p for p in points(report) if "claim" in p]
+    return row, diff, {**report, "issues": issues} if report else {}
 
 
 def _before_applied(state, docs):
@@ -260,18 +315,17 @@ def workspace(app, resume, cover):
         active = next((v for v in history if v["publication"] == "published"), None)
         files = versions.files(doc, active) if doc else []
         modified = any(f["state"] == "edited" for f in files)
-        report = latest(active["id"]) if active else {}
+        report, earlier = shown(app["id"]) if kind == "resume" else (latest(active["id"]) if active else {}, False)
         seen = digest if kind == "resume" else library.content_hash(prompts.format_entries(entries, letter=True))
         stale = modified or (report and _stale(report, job, seen))
         if kind == "cover_letter" and report:
             stale = stale or report["context_hash"] != library.content_hash(db.dumps(documents.letter_context(app)))
         report = library.with_names(report, names)
-        edits = suggestions(report)
         state[kind] = {"history": history, "current": active, "report": report, "modified": modified, "files": files,
                        "inspection": inspection(app, versions.fetch(app["id"], active["id"])) if report else None,
                        "stale": bool(stale), "approved": active and active["approved_at"] and not modified,
-                       "suggestions": edits,
-                       "first_fix": len(edits) - len(report.get("verification", {}).get("issues", []))}
+                       "earlier": earlier,
+                       "points": _placed(report, doc["content_data"], stale, earlier) if kind == "resume" and report and not modified else []}
     old = state["cover_letter"]
     if old["current"] and (not state["resume"]["approved"] or
                            old["current"]["resume_id"] != state["resume"]["current"]["id"]):

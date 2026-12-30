@@ -142,6 +142,11 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
 .callout ul, .callout ol { margin: 6px 0 0; padding-left: 20px; }
 .callout ol li + li { margin-top: 4px; }
 .callout .check { margin-top: 8px; }
+.callout.tip { background: var(--accent-soft); }
+.point { display: flex; align-items: flex-start; gap: 16px; margin-top: 8px; }
+.point .check { margin: 0; }
+.point .link.edit { margin: -2px 0 0 auto; }
+[data-slot] { display: contents; }  /* an empty one takes no room */
 .ok-text { color: var(--ok); font-weight: 600; }
 .bad-text { color: var(--bad); font-weight: 600; }
 .urgent { color: var(--bad); font-weight: 600; }
@@ -229,6 +234,7 @@ ul.req li span.muted { font-size: 13px; }
 .row-item.exported { flex-wrap: wrap; justify-content: flex-start; gap: 8px 24px; }
 .keywords { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 8px 0 14px; }
 .resume-form h3 { margin-bottom: 0; }
+.resume-form .callout { margin: 0; }
 .question { border-top: 1px solid var(--line); padding: 12px 0; }
 .question textarea.small { font-size: 13px; }
 .row-item { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 8px 0; }

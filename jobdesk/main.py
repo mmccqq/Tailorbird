@@ -1391,6 +1391,9 @@ async def workflow(app_id: int, action: str, request: Request):
         if action == "restore":
             versions.restore(row, ident)
             return go(url, msg="Restored a copy. Prior drafts remain in version history.")
+        if action == "discard":
+            reviews.discard(app_id, raw.get("review_id"), raw.get("point"))
+            return go(url)
         if not ident or versions.capture(app_id, kind) != ident:
             raise ValueError("The working file changed. Review the latest version first.")
         if action == "shorten":
@@ -1414,11 +1417,11 @@ async def workflow(app_id: int, action: str, request: Request):
             else:
                 task_kind, label = "review_resume", "Review resume"
         elif action == "revise" and kind == "resume":
-            report = reviews.latest(ident)
+            report, _ = reviews.shown(app_id)
             if raw.get("review_id") and str(report.get("review_id")) != raw["review_id"]:
                 raise ValueError("The suggestions changed. Select edits from the latest review.")
-            choices = reviews.suggestions(report)
-            chosen = [v for n, v in enumerate(choices) if str(n) in raw.getlist("changes")]
+            chosen = [{key: p[key] for key in ("part", "text", "claim", "correction") if p.get(key)}
+                      for p in reviews.points(report) if str(p["n"]) in raw.getlist("changes")]
             if not chosen:
                 raise ValueError("Select at least one suggested edit.")
             options.update(chosen=chosen, review_id=report["review_id"])

@@ -117,8 +117,8 @@ def test_the_guide_shows_the_output_format_that_the_app_sends(env):
     with TestClient(app) as client:
         page = client.get("/guide").text
     body = lambda key: page.partition(f'id="prompt-{key}"')[2].partition('id="prompt-')[0]
-    assert "Output format (4 fields)" in body("review_resume") and "suggestions: a list of texts" in body("review_resume")
-    assert "issues: a list of\n  claim: text" in body("verify_resume") and "Output format (1 field)" in body("connection_test")
+    assert "Output format (4 fields)" in body("review_resume") and "suggestions: a list of\n  part: where it is in the resume: Summary, Skills" in body("review_resume")
+    assert "or General for several of these\n  claim: text" in body("verify_resume") and "Output format (1 field)" in body("connection_test")
     assert 'href="#prompt-review_resume"' in body("rating_repair") and "Output format" not in body("truth_rules")
 
 

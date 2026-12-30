@@ -19,6 +19,7 @@ LOCK = threading.RLock()
 NAMES = applications.DOC_FILES
 SHORTENED = "Shortened with AI"
 REVISED = "Revised with AI"
+EDITED = "Manual edit"
 
 
 def _sha(blob):

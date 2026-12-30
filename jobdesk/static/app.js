@@ -1,6 +1,7 @@
 // Watches AI tasks shown on the page and reloads it when one finishes.
 (function () {
   const ACTIVE = new Set(["queued", "running", "waiting"]);
+  const NO_ANSWER = "Tailorbird didn't answer. Check that it is running, then try again.";
   const STATUS = { queued: "waiting to start", running: "working", waiting: "paused", done: "done", error: "failed" };
 
   function watch(el) {
@@ -14,7 +15,8 @@
         const res = await fetch(`/api/tasks/${id}`);
         if (!res.ok) return;
         const task = await res.json();
-        const words = el.querySelector("[data-text]"), part = el.closest("[data-live]"), changed = task.status !== initial;
+        const words = el.querySelector("[data-text]"), changed = task.status !== initial;
+        const part = el.closest("[data-live]") || (el.closest("[data-slot]") && document.querySelector("[data-live]"));
         if (words && (task.status === "queued" || task.status === "running")) {  // the state beside the review button
           words.textContent = task.status === "queued" ? "Waiting to start" : "Reviewing…";
           return;
@@ -37,6 +39,10 @@
           if (!ACTIVE.has(task.status) || task.status !== initial) {
             clearInterval(timer);
             if (el.dataset.next && !ACTIVE.has(task.status)) history.replaceState(null, "", el.dataset.next);
+            if (task.status === "done" && el.closest("[data-slot]")) {  // the AI revised the text: show what comes next
+              history.scrollRestoration = "manual";
+              sessionStorage.setItem("stay", JSON.stringify({ path: location.pathname, to: "#review" }));
+            }
             location.reload();
           }
         }
@@ -44,25 +50,66 @@
     }, 2500);
   }
 
-  // The review part of a page changes alone, so the rest stays as it is, with its place and typed text.
-  async function refreshPart(part, url, options) {
-    let fresh;
+  async function fetchPage(url, options) {
     try {
       const res = await fetch(url, options);
-      fresh = res.ok && new DOMParser().parseFromString(await res.text(), "text/html");
+      return res.ok && new DOMParser().parseFromString(await res.text(), "text/html");
     } catch (_) { /* the server is restarting */ }
+  }
+
+  // The review changes alone, with its points beside the text, so the rest of the page keeps its place and typed text.
+  async function refreshPart(part, url, options) {
+    const fresh = await fetchPage(url, options);
     const next = fresh && fresh.querySelector(`[data-live="${part.dataset.live}"]`);
     if (!next) return false;
     const folds = () => [...part.querySelectorAll("details")], open = folds().map((fold) => fold.open);
-    const boxes = () => [...part.querySelectorAll("[name=changes]")], ticked = boxes().map((box) => box.checked);
+    const ticked = new Map(ticks().map((box) => [box.value, box.checked]));
     const review = () => part.querySelector("[name=review_id]")?.value, before = review();
     part.replaceChildren(...next.childNodes);
-    if (before && review() === before) boxes().forEach((box, i) => { box.checked = ticked[i]; });
+    const slots = part.dataset.live === "resume" ? [...document.querySelectorAll("[data-slot]")] : [];
+    slots.forEach((slot) => slot.replaceChildren(...(fresh.querySelector(`[data-slot="${slot.dataset.slot}"]`)?.childNodes || [])));
+    if (before && review() === before) ticks().forEach((box) => { box.checked = ticked.get(box.value) ?? box.checked; });
+    countTicks();
     if (folds().length === open.length) folds().forEach((fold, i) => { fold.open = open[i]; });
     showNote(fresh.querySelector("main > .flash"));
-    part.querySelectorAll("[data-task-id]").forEach(watch);
+    [part, ...slots].forEach((el) => el.querySelectorAll("[data-task-id]").forEach(watch));
     elapsed();
     return true;
+  }
+
+  // The ticks for a revision are all over the resume's text, so the button says how many there are.
+  const ticks = () => [...document.querySelectorAll("[name=changes]")];
+  function countTicks() {
+    const note = document.querySelector("[data-ticked]"), n = ticks().filter((box) => box.checked).length;
+    if (!note) return;
+    note.textContent = `${n} item${n === 1 ? "" : "s"} ticked`;
+    note.previousElementSibling.disabled = !n;
+  }
+
+  // Discard takes a point off the page at once. Typed text and the other ticks stay.
+  function discardButtons() {
+    document.addEventListener("change", (ev) => { if (ev.target.name === "changes") countTicks(); });
+    window.addEventListener("pageshow", countTicks);  // the browser can bring back old ticks
+    document.addEventListener("submit", async (ev) => {
+      if (ev.target.id !== "discard") return;
+      ev.preventDefault();
+      ev.stopPropagation();  // nothing typed is lost, so nothing asks about it
+      const button = ev.submitter, body = new FormData(ev.target, button);
+      button.disabled = true;
+      const fresh = await fetchPage(ev.target.action, { method: "POST", body }), error = fresh && fresh.querySelector("main > .flash.bad");
+      if (!fresh || error) {
+        button.disabled = false;
+        if (error) showNote(error);
+        else alert(NO_ANSWER);
+        return;
+      }
+      const all = [...document.querySelectorAll("[form=discard]")], next = all[all.indexOf(button) + 1] || all.at(-2);
+      const point = button.closest("[data-point]"), box = point.closest(".callout");
+      point.remove();
+      if (!box.querySelector("[data-point]")) box.remove();
+      countTicks();
+      next?.focus({ preventScroll: true });
+    }, true);
   }
 
   const watchAll = () => document.querySelectorAll("[data-task-id]").forEach(watch);
@@ -341,7 +388,8 @@
   // The resume and the letter: every other button of the page works with the saved text, so ask before typed text is lost.
   function draftForms() {
     const typed = new Set();
-    document.querySelectorAll("form[data-draft]").forEach((form) => form.addEventListener("input", () => {
+    document.querySelectorAll("form[data-draft]").forEach((form) => form.addEventListener("input", (ev) => {
+      if (ev.target.form !== form) return;  // a tick for a revision, beside the text
       typed.add(form);
       form.dataset.typed = "1";
     }));
@@ -368,6 +416,7 @@
 
   // The application and resume pages stay where they are when a button brings the user back to the same page. The message is
   // on top of the page: a good one for 3 seconds, an error until the next click.
+  const buttons = (form) => [...(form?.elements || [])].filter((el) => el.matches("button"));  // also those outside of it
   const sameForms = (action) => [...document.querySelectorAll("main form")].filter((form) => form.getAttribute("action") === action);
   function stay() {
     const was = JSON.parse(sessionStorage.getItem("stay"));
@@ -377,10 +426,13 @@
     const back = was?.path === location.pathname;
     history.replaceState(null, "", location.pathname + (back ? "" : location.hash));  // a reload doesn't say the message again
     if (back) {
-      const button = sameForms(was.action)[was.form]?.querySelectorAll("button")[was.button];
+      const button = buttons(sameForms(was.action)[was.form])[was.button];
       const fold = button?.closest("details");
       if (fold) fold.open = true;
-      scrollTo(0, button ? scrollY + button.getBoundingClientRect().top - was.top : was.scroll);
+      if (was.to) {
+        document.querySelector(was.to)?.scrollIntoView();
+        window.addEventListener("load", () => setTimeout(() => { history.scrollRestoration = "auto"; }));
+      } else scrollTo(0, button ? scrollY + button.getBoundingClientRect().top - was.top : was.scroll);
     }
     showNote(main.querySelector(":scope > .flash"));
   }
@@ -402,12 +454,12 @@
         button.disabled = true;  // a second click does nothing
         if (await refreshPart(part, ev.target.action, { method: "POST", body })) return;
         button.disabled = false;
-        alert("Tailorbird didn't answer. Check that it is running, then try again.");
+        alert(NO_ANSWER);
         return;
       }
       const action = ev.target.getAttribute("action"), button = ev.submitter || ev.target;
       sessionStorage.setItem("stay", JSON.stringify({ path: location.pathname, scroll: scrollY, top: button.getBoundingClientRect().top,
-        action, form: sameForms(action).indexOf(ev.target), button: [...ev.target.querySelectorAll("button")].indexOf(ev.submitter) }));
+        action, form: sameForms(action).indexOf(ev.target), button: buttons(ev.target).indexOf(ev.submitter) }));
     });
   }
 
@@ -450,7 +502,7 @@
       } catch (_) { /* told below */ }
       busy = false;
       if (!fresh) {
-        alert("Tailorbird didn't answer. Check that it is running, then try again.");
+        alert(NO_ANSWER);
         return;
       }
       const before = scrollY && el.closest("table") ? tableTop() : undefined;
@@ -507,6 +559,7 @@
     dataForm();
     draftForms();
     busyButtons();
+    discardButtons();
     rememberPlace();  // after draftForms(), which can stop the click
     inPlace();
     window.addEventListener("hashchange", openTarget);
